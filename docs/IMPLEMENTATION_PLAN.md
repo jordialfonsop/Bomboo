@@ -48,18 +48,26 @@ P0 Setup ─► P1 Spikes ─► P2 Structure ─► P3 Core logic + firmware v2
 
 ## P0 — Setup (≈ 1–2 days)
 
-- [ ] **Order:** 2 × Grove Button, 1 × Grove WS2813 RGB LED strip (30 LEDs, 1 m). See HARDWARE §2.
-- [ ] Unity 6 LTS with **Android Build Support** (SDK, NDK, OpenJDK). Meta Quest Developer Hub. Developer Mode on the Quest.
-- [ ] Unity project `unity/Bomboo` (Universal 3D). Android, IL2CPP, ARM64. OpenXR + Meta Quest feature group; Meta XR Core SDK + Interaction SDK; Project Setup Tool fixes applied (STRUCTURE_PLAN §2).
-- [ ] Repo layout:
+- [ ] **Order:** 2 × Grove Button, 1 × Grove WS2813 RGB LED strip (30 LEDs, 1 m). See HARDWARE §2. *(Still to do.)*
+- [x] Unity **6000.3.29f1** (6.3 LTS) with **Android Build Support** (SDK, NDK, OpenJDK). Meta Quest Developer Hub. Developer Mode on the Quest (it shows in `adb devices`).
+- [x] Unity project `unity/Bomboo` (URP template). Android, IL2CPP, ARM64, Vulkan, min API 32 / target 34, app id `com.bomboo.game`. OpenXR 1.18.1 + Meta Quest feature + Meta XR feature set; Meta XR Core SDK + Interaction SDK **v210**; Project Setup Tool fixes applied (STRUCTURE_PLAN §2). All of it is scripted: menu **Bomboo → Setup** (see the README).
+- [x] Repo layout:
   ```
   unity/Bomboo/          Unity project (its own .gitignore)
-  bridge/BombooBridge/   .NET 8 console app
-  firmware/BombooBomb/   firmware v2   (probe/ and tests/ already exist)
-  firmware/conformance.txt
+  bridge/BombooBridge/   .NET 8 console app (+ BombooBridge.Tests)
+  firmware/BombooBomb/   firmware v2   (created in P3; probe/ and tests/ already exist)
+  firmware/conformance.txt            (created in P3)
   docs/  tools/docs-pdf/
   ```
-- [ ] `.gitattributes` with Git LFS for images, audio and models.
+- [x] `.gitattributes` with Git LFS for images, audio, models, fonts and video.
+
+**P0 notes (10 Dec 2026)**
+- **Bridge:** skeleton builds with 0 warnings; 14 unit tests pass (line framing with the 64-byte limit, `#seq`/`ACK`, `HELLO` parsing, options). `--list-ports` sees COM11. The relay itself is P2.
+- **APK:** `Builds/Bomboo-dev.apk` (≈ 51 MB; first IL2CPP build ≈ 7 min, then ≈ 2 min) installs and runs on the Quest 3: the log shows `[Bomboo] P0 hello scene running. XR device: 'OpenXR Display'` and the OpenXR session reaches FOCUSED with the Meta XR feature on. The 90 Hz check moves to S1 (it needs someone wearing the headset). Scene `P0_Hello`: OVRCameraRig (floor level), floor, four coloured cubes 2 m away (N red, E green, S blue, W yellow), and a heartbeat that logs `[Bomboo] fps=… refresh=…Hz` every 5 s (`adb logcat -s Unity`).
+- **Gotcha 1:** Meta's fix *"Disable hand pinch detection through OVRInput"* adds the define `OVR_DISABLE_HAND_PINCH_BUTTON_MAPPING`. With SDK v210 on Unity 6000.3 the editor then **crashes on every start** (ucrtbase abort, 0xC0000409). Leave that item unfixed; `ApplyKnownWorkarounds` strips the define.
+- **Gotcha 2:** the URP template ships with Render Graph **Compatibility Mode** on, and Unity 6.3 refuses to build with it. `ApplyKnownWorkarounds` turns it off.
+- **Gotcha 3:** with nobody wearing the headset the Guardian dialog takes focus a couple of seconds after launch. Wear it, or set a stationary boundary, to check the 90 Hz heartbeat.
+- **Gotcha 4:** two adb versions on this PC: Android Studio's (34.0.5, on PATH) and Unity's (37.0.1). Each kills the other's server, and a Unity build once hung for 25 min waiting on adb. Use Unity's copy: `C:\Program Files\Unity\Hub\Editor\6000.3.29f1\Editor\Data\PlaybackEngines\AndroidPlayer\SDK\platform-tools\adb.exe` (or put it first on PATH).
 
 ✅ **Done when:** an empty APK installs and runs on the Quest, and the bridge project builds.
 
