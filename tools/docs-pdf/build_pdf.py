@@ -46,10 +46,12 @@ def find_browser(explicit):
     sys.exit("No Chrome/Edge found. Pass --browser PATH or set BOMBOO_BROWSER.")
 
 DOCS = [
-    ("GAME_DESIGN", "Part 1", "Game Design"),
-    ("TECHNICAL_PLAN", "Part 2", "Technical Plan"),
-    ("IMPLEMENTATION_PLAN", "Part 3", "Implementation Process"),
-    ("SETUP_GUIDE", "Part 4", "Setup Guide"),
+    ("STRUCTURE_PLAN", "Part 1", "Structural Plan"),
+    ("GAMEPLAY_PLAN", "Part 2", "Mechanics & Game Logic"),
+    ("VISUALS_PLAN", "Part 3", "Visuals Plan"),
+    ("IMPLEMENTATION_PLAN", "Part 4", "Implementation Plan"),
+    ("HARDWARE", "Part 5", "Hardware & Connectivity"),
+    ("SETUP_GUIDE", "Part 6", "Setup Guide"),
 ]
 
 LIST_RE = re.compile(r"^(\s*)([-*]|\d+\.)\s")
@@ -227,18 +229,20 @@ def main():
     cover = f"""
 <div class="cover"><div class="band"></div>
   <div class="inner">
-    <div class="kicker">Asymmetric co-op &middot; Quest 3 + Arduino</div>
+    <div class="kicker">Asymmetric co-op escape room &middot; Quest 3 + Arduino</div>
     <h1>Bomboo</h1>
-    <div class="sub">Complete plan: game design, technical architecture, implementation process and setup guide</div>
+    <div class="sub">Complete plan: structure, mechanics &amp; game logic, visuals, implementation, hardware and setup. Design source: Game Design Document_Bomboo.pdf</div>
     <div class="rule"></div>
-    <div class="meta">Plan version 1 &middot; built {today}<br>
-      Unity 6 (PC, Meta Quest Link, passthrough) &middot; Arduino Uno &middot; MR Utility Kit QR tracking</div>
+    <div class="meta">Plan version 2 &middot; built {today}<br>
+      Unity 6 (Quest 3 standalone) &middot; laptop bridge over Wi-Fi &middot; Arduino Uno + Grove</div>
   </div>
   <div class="contents">
-    <div><b>Part 1</b>Game Design</div>
-    <div><b>Part 2</b>Technical Plan</div>
-    <div><b>Part 3</b>Implementation Process</div>
-    <div><b>Part 4</b>Setup Guide</div>
+    <div><b>Part 1</b>Structure</div>
+    <div><b>Part 2</b>Mechanics &amp; Logic</div>
+    <div><b>Part 3</b>Visuals</div>
+    <div><b>Part 4</b>Implementation</div>
+    <div><b>Part 5</b>Hardware</div>
+    <div><b>Part 6</b>Setup Guide</div>
   </div>
   <div class="band bottom"></div></div>"""
 

@@ -1,398 +1,172 @@
-# Bomboo — Implementation Plan (zero → v1.0)
+# Bomboo — Implementation Plan
 
-The full process from an empty repo to a finished game you can set up and play. Each phase has **tasks** (checkboxes) and a **Done when** check. Don't start a phase until the previous phase's check passes, unless it's marked as a parallel track.
+The full process from today to a finished game, combining:
+- **Part 1** [STRUCTURE_PLAN.md](STRUCTURE_PLAN.md): platform, link, tracking, room and museum layout
+- **Part 2** [GAMEPLAY_PLAN.md](GAMEPLAY_PLAN.md): mechanics, game logic, sequence, protocol, firmware
+- **Part 3** [VISUALS_PLAN.md](VISUALS_PLAN.md): everything visual (style decided at the style-brief gate)
+- Plus [HARDWARE.md](HARDWARE.md) and [SETUP_GUIDE.md](SETUP_GUIDE.md)
 
-- What the game is: [GAME_DESIGN.md](GAME_DESIGN.md)
-- How it's built (architecture, protocol, pin map): [TECHNICAL_PLAN.md](TECHNICAL_PLAN.md)
+**Design source:** `docs/Game Design Document_Bomboo.pdf`.
+
+**Current situation (10 Dec 2026):**
+- Quest 3 available, to run **standalone**.
+- Arduino Uno + Grove shield connected to the laptop by USB. **Working and tested:** LCD 16×2 RGB, knob, 2 buttons, 2 LEDs, buzzer.
+- **The GDD needs 2 more buttons and an addressable LED strip** (HARDWARE §2). Every exhibit has a fallback until they arrive.
 
 ---
 
-## Overview
+## Strategy
+
+1. **Structure first, then mechanics in greybox, then visuals.** Nothing gets final art until the whole run is playable with blockouts and the style brief is in.
+2. **Build every exhibit against `FakeBridge` first** (in the Editor, no board needed), then against the real bridge and Arduino. Both use the same protocol, and the same conformance script checks both.
+3. **Device truth early.** A standalone APK at least twice a week; the Wi-Fi link (S2) and the serial link (S3) are proven in week 1.
+4. **Order the missing parts on day 1**, so the strip and the extra buttons are there before Exhibits 2 and 3.
 
 ```
-            ┌─ Hardware track ─────────────────────────────────────────────┐
-            │  P2 Breadboard → P3 Firmware ─────────────→ P9 Enclosure ────┤
-P0 Setup →  P1 Spikes                                                     ├→ P10 Test & tune → P11 Release
-            │  P4 Unity foundation → P5 Vertical slice → P6 AR → P7 Modules → P8 Polish ┘
-            └─ Software track ───────────────────────────────────────────────────────────┘
+P0 Setup ─► P1 Spikes ─► P2 Structure ─► P3 Core logic + firmware v2 ─► P4 Exhibits 1→5 ─► P5 Greybox playtests
+                                                                                              │
+                                    STYLE BRIEF GATE (you provide the style) ◄────────────────┘
+                                              │
+                                              ▼
+                                   P6 Visual production ─► P7 Audio, polish, performance ─► P8 Release
 ```
 
-| Phase | What | Est. (days) | Track |
+| Phase | What | Est. (days) | Part |
 |---|---|---|---|
-| P0 | Environment & repo setup | 1 | — |
-| P1 | Tech spikes (passthrough, QR, serial) | 1–2 | — |
-| P2 | Hardware on breadboard | 2–3 | Hardware |
-| P3 | Arduino firmware | 3–4 | Hardware |
-| P4 | Unity foundation | 3–4 | Software |
-| P5 | Vertical slice: one module, no headset | 2–3 | Software (needs P3) |
-| P6 | AR layer: anchoring + twin | 4–5 | Software |
-| P7 | Remaining 4 modules | 6–8 | Software |
-| P8 | Game flow, feedback, polish | 3–4 | Software |
-| P9 | Final enclosure | 3–5 | Hardware (start any time after P3) |
-| P10 | Testing, playtests, tuning | 4–5 | — |
-| P11 | Release packaging & setup guide | 1–2 | — |
-| | **Total** | **≈ 33–50 working days** | about 8–12 weeks part-time for one person; faster with two working in parallel tracks |
+| P0 | Setup: repo, Unity Android project, bridge skeleton, order parts | 1–2 | 1 |
+| P1 | Spikes S1–S5 (S6 when the strip arrives) | 2–3 | 1 |
+| P2 | Structure: rig, locomotion, museum greybox, link, pause/recovery, tools | 6–8 | 1 |
+| P3 | Core logic: run state machine, timer, exhibit framework, feedback, protocol v2, firmware v2 framework, NAV icons | 5–6 | 2 |
+| P4 | Exhibits 1–5 (Quest + firmware + tests each) | 14–18 | 2 |
+| P5 | Greybox playtests & tuning → **style brief gate** | 3–4 | 2 |
+| P6 | Visual production (scope depends on the style) | 12–20 | 3 |
+| P7 | Audio, polish, performance pass | 4–6 | 3 |
+| P8 | Release | 1–2 | — |
+| | **Total** | **≈ 48–69 working days** | |
 
 ---
 
-## Target repo layout
+## P0 — Setup (≈ 1–2 days)
 
-```
-Bomboo/
-├─ docs/                      design, technical plan, this plan, SETUP_GUIDE (P11)
-├─ firmware/
-│  ├─ BombooBomb/             final sketch (.ino + .h modules)
-│  └─ tests/                  one tiny sketch per component (P2)
-├─ unity/Bomboo/              Unity project
-├─ tools/bench/               optional Processing serial test bench
-└─ hardware/                  wiring diagram, BOM, enclosure cut files, printable QR + crosshair PDF
-```
+- [ ] **Order:** 2 × Grove Button, 1 × Grove WS2813 RGB LED strip (30 LEDs, 1 m). See HARDWARE §2.
+- [ ] Unity 6 LTS with **Android Build Support** (SDK, NDK, OpenJDK). Meta Quest Developer Hub. Developer Mode on the Quest.
+- [ ] Unity project `unity/Bomboo` (Universal 3D). Android, IL2CPP, ARM64. OpenXR + Meta Quest feature group; Meta XR Core SDK + Interaction SDK; Project Setup Tool fixes applied (STRUCTURE_PLAN §2).
+- [ ] Repo layout:
+  ```
+  unity/Bomboo/          Unity project (its own .gitignore)
+  bridge/BombooBridge/   .NET 8 console app
+  firmware/BombooBomb/   firmware v2   (probe/ and tests/ already exist)
+  firmware/conformance.txt
+  docs/  tools/docs-pdf/
+  ```
+- [ ] `.gitattributes` with Git LFS for images, audio and models.
 
----
+✅ **Done when:** an empty APK installs and runs on the Quest, and the bridge project builds.
 
-## P0 — Environment & repo setup (≈ 1 day)
+## P1 — Spikes (≈ 2–3 days)
 
-**Headset & Link**
-- [ ] Create or verify a Meta developer account (an organisation is needed for developer mode).
-- [ ] Turn on **Developer Mode** for the Quest 3 in the Meta Horizon phone app.
-- [ ] Install the **Meta Horizon Link** PC app. Connect the Link cable and run the cable test. You need a USB 3 port and roughly 2 Gbps or more.
-- [ ] In the Link app (Settings → Developer, or Beta on older versions), enable **Developer Runtime Features**, then **Passthrough over Link** and **Spatial data over Link**. Sign in with the developer account on both the PC app and the headset.
-- [ ] Check the PC meets Link's GPU requirements.
+The details are in STRUCTURE_PLAN §10.
+
+- [ ] **S1** Standalone APK at 90 Hz with the rig and teleport.
+- [ ] **S2** Quest ⇄ bridge over **your** Wi-Fi: discovery, latency, reconnect. *If client isolation blocks it, switch to the laptop hotspot or a travel router now.*
+- [ ] **S3** Bridge ⇄ Arduino: DTR-off connect, ACK/resend, 10,000 lines, no reset or chirp.
+- [ ] **S4** Throwing feel through a 25 cm gap.
+- [ ] **S5** Teleport onto tiles, fall and respawn comfort.
+
+🚦 **Gate:** S2 or S3 failing changes the architecture (e.g. a USB-tethered Quest with `adb reverse`), so don't continue until they pass or a fallback is chosen.
+
+## P2 — Structure (≈ 6–8 days)
+
+**Link** (STRUCTURE_PLAN §3–4)
+- [ ] `BombooBridge`: port scan by `HELLO`, TCP server, UDP discovery, `#seq` + ACK/resend, heartbeats, logs, operator commands, `--virtual` mode.
+- [ ] `BridgeClient`, `Discovery`, `Protocol`, `BombLink` (typed API), `FakeBridge` (Editor).
+- [ ] Capability check against the GDD profile, with warnings in the connection panel.
+- [ ] Pause and resume for all causes; `Checkpoint` save and "Resume run?".
+
+**Player** (STRUCTURE_PLAN §5)
+- [ ] Rig, recenter-on-start-marker, teleport with valid-area layer, snap turn, optional smooth locomotion + vignette, head-in-wall fade, fall-and-respawn.
+- [ ] Interaction SDK set up for grab/throw, poke, snap sockets, ray UI.
+
+**Museum greybox** (STRUCTURE_PLAN §7, VISUALS_PLAN §1)
+- [ ] Main Hall + 4 wings + the Egypt chasm at final sizes, colour-coded blockouts, teleport anchors, wing trigger volumes, occlusion partitions.
+- [ ] `WingController` with dormant / active / done states (placeholder lighting).
 
 **Tools**
-- [ ] Unity Hub + **Unity 6 LTS** with Windows Build Support.
-- [ ] Arduino IDE 2.x + the **hd44780** library (by Bill Perry).
-- [ ] *(Optional)* Processing 4, for the serial test bench.
-- [ ] Git LFS (`git lfs install`).
+- [ ] Wrist menu (settings, connection, debug page), bridge console commands, run log CSV.
 
-**Repo**
-- [ ] Create the folder layout above.
-- [ ] **Fix the .gitignore.** The current Unity `.gitignore` uses root-anchored paths (`/[Ll]ibrary/`), so it won't ignore anything inside `unity/Bomboo/`. Move it to `unity/Bomboo/.gitignore`, where nested gitignores resolve relative to their own folder, and add a small root `.gitignore` for OS and editor junk.
-- [ ] Add `.gitattributes` with LFS for `*.png *.psd *.fbx *.wav *.mp3 *.ogg *.tga *.exr *.pdf`.
-- [ ] Create the Unity project at `unity/Bomboo` from the **Universal 3D (URP)** template.
+✅ **Done when:** in the APK, the Explorer can recenter, teleport through the whole greybox museum, and see the bridge and Arduino status; pulling the USB or toggling Wi-Fi pauses and resumes cleanly.
 
-✅ **Done when:** the headset shows the Link home environment, the Unity project opens, and the Arduino IDE can upload Blink to the board.
+## P3 — Core logic + firmware v2 framework (≈ 5–6 days)
 
----
+(GAMEPLAY_PLAN §1–3, §5–7)
+- [ ] `GameManager` with every run state, `RunTimer` (sync to the Arduino every 5 s), penalties, difficulty config, `SeededRandom`.
+- [ ] `ExhibitBase`, registry, sequential waking, wing-entry detection, `DisplayCase` unlocking, `FeedbackService`.
+- [ ] Lobby (Defuser button + Explorer START), intro, DEFUSED / EXPLODED / RESULTS flows (greybox versions).
+- [ ] **Firmware v2 framework:** `Link` (ACK), `Buttons` (4, or 2 with fallback), `Dial`, `Lcd` (direct Wire), `Timer`, `Watchdog`, `Buzzer`, `Strip` (compiled out until the strip arrives), mode handlers `Lobby`, `Nav`, `Pause`, `End`.
+- [ ] **5 NAV icons + 4 mini emblems** designed and tested on the real LCD (VISUALS_PLAN §9.1).
+- [ ] `conformance.txt` for the common messages; passes on the bridge's virtual Arduino and the real board.
 
-## P1 — Tech spikes (≈ 1–2 days)
+✅ **Done when:** a run goes LOBBY → INTRO → 5 placeholder exhibits ("press ▶ to solve") → DEFUSED, with the right NAV icon on the LCD each time, and a timeout gives EXPLODED.
 
-Do these in a throwaway `Scenes/Sandbox_Spikes.unity`. The goal is to find out whether the risky parts work before building on them.
+## P4 — Exhibits (≈ 14–18 days)
 
-**S1 — Passthrough over Link**
-- [ ] Install **Meta XR Core SDK** and **Meta MR Utility Kit** (v83+).
-- [ ] Run the **Meta XR Project Setup Tool** and apply all fixes. Use the XR plug-in it recommends for your SDK version.
-- [ ] Add the Building Blocks **Camera Rig** and **Passthrough**, plus a 10 cm cube at 1 m.
-- [ ] Press Play and check you see passthrough with the cube.
-- [ ] Make a **Windows build** (scripting backend **Mono**). Run the `.exe` with Link active and check passthrough again.
+For each exhibit: logic class + `ISolver` + EditMode tests → Unity greybox set-piece → firmware mode handler → conformance lines → sandbox test with `FakeBridge` → test with the real board → test in a full run.
 
-**S2 — QR detection over Link**
-- [ ] Open the MRUK QR code sample (`MRUKSamples/QRCodeDetection`) or reproduce it: an MRUK prefab with QR code trackables enabled, subscribed to trackable-added and trackable-removed events.
-- [ ] Print a 10 cm QR with the payload `BOMBOO:BOX:v1` and tape it to a box.
-- [ ] On detection, spawn a cube at the trackable pose and log the payload.
-- [ ] Test: detect it, stop, Play again, and check it's detected again. If it isn't, reboot the headset and note whether that fixes it (this is Meta's documented workaround).
-- [ ] Test the same in the Windows `.exe`.
-- [ ] Measure the error: how far the cube centre is from the printed QR centre (target ≤ 1 cm).
+| # | Exhibit | Est. | Notes (GAMEPLAY_PLAN §4) |
+|---|---|---|---|
+| 4.1 | **The Safe** | 2–3 | Knob bands + hysteresis on the Arduino, live VR dial, lock lamp |
+| 4.2 | **The Glass Wall** | 3–4 | Pulse judged on the Arduino; throwing tuned from S4; gap timer and reset. **Strip spike S6 here** if it has arrived; otherwise the LCD bar fallback |
+| 4.3 | **The Alternating Sequence** | 3 | Turn state machine on the Quest; backlight colour flashes; out-of-turn detection; the 2-button fallback |
+| 4.4 | **The Trials of Maat** | 3–4 | Question bank asset (≥ 25 questions, written by you); tiles, fall, respawn |
+| 4.5 | **Four-Key Cable Defusal** | 3–4 | Code entry, port clues with emblems, cable eject, snap sockets, the win sequence |
 
-**S3 — Serial**
-- [ ] Arduino echo sketch: reply `PONG` to `PING`, and print `BTN` when a button is pressed.
-- [ ] Unity: Player Settings → **Api Compatibility Level = .NET Framework**, then a script using `System.IO.Ports.SerialPort` on a background read thread.
-- [ ] Measure the PING→PONG round trip with a `Stopwatch` (target < 30 ms).
-- [ ] Check the error message when the Arduino IDE serial monitor already has the port open.
+✅ **Done when:** a complete greybox run is playable start to finish on the Quest with the real board, with every exhibit's tests green.
 
-🚦 **Decision gate**
-- S2 ok → QR is the main anchoring method.
-- S2 flaky → controller calibration becomes the main method and QR is "nice to have".
-- S1 or S3 fails → stop and fix it. Nothing else works without them.
+## P5 — Greybox playtests → style brief gate (≈ 3–4 days)
 
----
+- [ ] At least 5 pairs who haven't seen the game. Use the run logs.
+- [ ] Tune the defaults in GAMEPLAY_PLAN §8: timer, penalties, sweep speed, sequence length, question difficulty, gap size.
+- [ ] Fix navigation problems: can every wing be found from the icon description alone?
+- [ ] **Style brief gate:** you provide the visual style; then VISUALS_PLAN §1 continues.
 
-## P2 — Hardware on breadboard (≈ 2–3 days) · *Hardware track*
+✅ **Done when:** most pairs finish Normal with 1–4 minutes left, and nobody gets lost or motion-sick.
 
-Order the parts from the BOM in TECHNICAL_PLAN §4.1, plus spares: 2 extra buttons and 6 extra jumpers. Wire **one component at a time** following the pin map, with a separate test sketch in `firmware/tests/` for each.
+## P6 — Visual production (≈ 12–20 days, depends on the style)
 
-- [ ] **LCD** (`test_lcd`): hd44780 HelloWorld. Adjust the contrast trimmer on the backpack, and write down the I2C address.
-- [ ] **Custom glyph** (`test_glyph`): show one 5×8 custom character, to confirm CGRAM works.
-- [ ] **Buttons** (`test_buttons`): `INPUT_PULLUP`, print press and release, and check there's no bouncing with 20 ms debounce.
-- [ ] **Buzzer** (`test_buzzer`): sweep 200→2000 Hz. Check the volume, and change the resistor (47–220 Ω) if it's too loud or too quiet.
-- [ ] **Dial** (`test_dial`): print `analogRead(A0)`. Note which direction is low, and check the noise (it should be ±2 after smoothing).
-- [ ] **Wires** (`test_wires`): pull and insert each of the 4 jumpers, and check you get clean transitions.
-- [ ] **LEDs** (`test_leds`).
-- [ ] **All together** (`test_selftest`): a combined test that cycles through everything. It becomes the firmware's self-test mode.
-- [ ] Draw the wiring diagram (Fritzing, or a clear photo plus a pin table) and save it in `hardware/`.
+(VISUALS_PLAN)
+- [ ] Style frame (one wing) on the device, meeting the budgets in VISUALS_PLAN §8.
+- [ ] Art bible.
+- [ ] Main Hall → wings 1–4 → finale pieces → state lighting → VFX → UI → player hands.
+- [ ] LCD icons, backlight and strip patterns restyled if the brief needs it.
+- [ ] Lighting bake, occlusion, LODs.
 
-✅ **Done when:** the self-test sketch exercises every component on one breadboard without glitches.
+✅ **Done when:** the whole museum is final-art and holds 90 Hz on the device.
 
----
+## P7 — Audio, polish, performance (≈ 4–6 days)
 
-## P3 — Arduino firmware (≈ 3–4 days) · *Hardware track*
+- [ ] Music states, ambience, every feedback sound, intro voice line.
+- [ ] Performance pass with OVR Metrics Tool; fix any area under 90 Hz.
+- [ ] Robustness: 1-hour soak with the strip, Wi-Fi drop, USB unplug, headset off/on, app restart → resume.
+- [ ] Second round of playtests (≥ 5 new pairs) with final visuals.
 
-Implement the protocol from TECHNICAL_PLAN §5 in `firmware/BombooBomb/`.
+✅ **Done when:** no blocker bugs, and every pause cause recovers.
 
-**Files**
-- `Config.h`: pins, timings and the firmware version.
-- `SerialLink.h`: 64-byte line buffer; lines that are too long are dropped with `ERR`; comma tokeniser; dispatch table.
-- `Display.h`: a 2×16 **shadow buffer**, so only changed characters are written (no flicker); `~0..~7` glyph escapes; `GLY` upload; local timer rendering `mm:ss` at any row and column; blinking.
-- `Buttons.h`: debounce, `BTN,<c>,<1|0>` events.
-- `Dial.h`: exponential smoothing; send when the value changes by more than 8, at most 20 Hz.
-- `Wires.h`: 100 ms stable-state filter, `WIRE,n,0|1` events, `WIRES,<mask>` on request.
-- `Buzzer.h`: pattern table in `PROGMEM` (TICK, BLIP, STRIKE, SOLVED, ARM, WIN, BOOM, LINKLOST) and a non-blocking step player. `TONE` overrides the current pattern.
-- `Leds.h`, `Watchdog.h` (no PING for 2 s → `LINK LOST` screen and timer frozen), `SelfTest.h` (hold R+G at boot).
+## P8 — Release (≈ 1–2 days)
 
-**Behaviour**
-- [ ] On boot, show `BOMBOO v1` / `WAITING FOR PC` and send `HELLO,BOMBOO,1` every 500 ms until the first `PING`.
-- [ ] Use `F("...")` for all constant strings, to keep RAM free (the Uno has only 2 KB).
-- [ ] No `delay()` anywhere.
+- [ ] Signed APK + `BombooBridge.exe` + firmware, attached to a GitHub release `v1.0`.
+- [ ] SETUP_GUIDE updated; PDF rebuilt (`python tools/docs-pdf/build_pdf.py`).
 
-**Testing**
-- [ ] Write a manual test script in `firmware/README.md`: a list of commands to paste into the Serial Monitor, with the expected result for each.
-- [ ] *(Optional)* Processing bench in `tools/bench/`: on-screen buttons that send each command, plus a live log of incoming events and round-trip time.
-- [ ] **Soak test:** run 30 min with PING at 4 Hz and random LCD, TONE and SND traffic. Check there are no resets, no lost lines and no frozen display.
-- [ ] Check free RAM is above 500 bytes. Report it in the self-test output.
-
-✅ **Done when:** every message in the protocol tables behaves as specified, and the soak test passes.
+✅ **Done when:** someone else sets up and plays using only the setup guide.
 
 ---
 
-## P4 — Unity foundation (≈ 3–4 days) · *Software track*
+## v1.0 Definition of Done
 
-**Project config**
-- [ ] Packages: Meta XR Core SDK, MR Utility Kit, TextMeshPro, Input System, Unity Test Framework.
-- [ ] Player Settings: .NET Framework API compatibility, Mono backend, Linear colour space.
-- [ ] Assembly definitions: `Bomboo.Runtime` (all game code), `Bomboo.Tests.EditMode` and `Bomboo.Tests.PlayMode`, so the rules logic is unit-testable.
-
-**Link layer** (`Scripts/Link/`)
-- [ ] `Protocol`: pure C# encoding and decoding of every message. **Unit tests** for round-trips and malformed lines.
-- [ ] `IBombDevice`, `DeviceEvent`, `Command` types.
-- [ ] `SerialBombDevice`:
-  - Port scan: try each COM port and wait 1.5 s for `HELLO`.
-  - Remember the last good port.
-  - Read thread feeds a `ConcurrentQueue`.
-  - PING at 4 Hz.
-  - PONG timeout raises a `Disconnected` event, and the device auto-reconnects.
-- [ ] `MockBombDevice`: a desktop UI panel with a 16×2 virtual LCD that renders custom glyphs, 4 buttons (keys `1`–`4`), a dial slider (mouse wheel), 4 wire toggles (`Q W E R`) and a buzzer log. It plays a synthesised beep for `TONE`.
-- [ ] `DeviceProvider`: picks the serial or mock device from config, and can switch at runtime.
-
-**Core** (`Scripts/Core/`)
-- [ ] `SeededRandom` (deterministic, with its own state, not `UnityEngine.Random`).
-- [ ] `Difficulty` + `RoundConfig` ScriptableObjects (Easy/Normal/Hard), holding every tunable from GAME_DESIGN §4 and §11.
-- [ ] `BombContext`: tag generator (format `L D - L D`, no I or O), seed, difficulty, strikes, hardware flags.
-- [ ] `BombTimer`: rate multiplier, events at 30 s and 0 s, and a `TMR` re-sync sent to the Arduino every 1 s.
-- [ ] `StrikeManager`: counts strikes, applies the speed-up, and fires events with a reason string.
-- [ ] `GameManager`: state machine `Linking → Lobby → Arming → Active → Defused/Exploded → Results`.
-- [ ] `LcdService`: a high-level API, `ShowScreen(line0, line1)`, which keeps the tag in the corner and only sends rows that changed.
-- [ ] `SoundService`: maps game events to an Arduino `SND` id plus a headset audio clip.
-
-**Desktop panel & config**
-- [ ] `DesktopDebugPanel`: device status, anchor status (stub for now), state, timer, strikes, a spoiler toggle showing the current solution, a serial log, and buttons for **force solve**, **add strike** and **restart with seed**.
-- [ ] `config.json` in `Application.persistentDataPath`. Fields: `comPort`, `useMock`, `hasWires`, `hasDial`, `defaultDifficulty`, `volumes`, `boxDimensionsOverride`. Write the defaults on first run.
-
-✅ **Done when:** on the desktop with the mock device, a round goes Lobby → Arming → Active → Defused (via a dummy module solved by pressing G) or Exploded (when the timer runs out) → Results → Lobby, and the protocol unit tests pass.
-
----
-
-## P5 — Vertical slice: Pressure Valve, no headset (≈ 2–3 days)
-
-This proves the game is fun **before** spending time on AR.
-
-- [ ] `BombModule` abstract class (TECHNICAL_PLAN §3.3), plus `ModuleVisual` and `FieldGuideCard` (ScriptableObject with the rule text for each difficulty).
-- [ ] `PressureValve`:
-  - Generator: word, colour and needle curve.
-  - Hold rule (GAME_DESIGN §11.5).
-  - Band logic, and the 300 ms accidental-press filter.
-  - Buzzer tick rate rises with the needle.
-- [ ] **Unit tests:** the hold rule for every word × colour × tag-parity combination, and band hit/miss at the edges.
-- [ ] Temporary **flat** visual: the gauge and the field guide drawn on the desktop window.
-- [ ] Play it with the **real Arduino**. One person holds the hardware, the other watches the desktop screen as a stand-in for Eyes.
-
-✅ **Done when:** two people play 5 rounds of Pressure Valve with the real Arduino, and both understand why each strike happened. Note whether it's fun and what to change, and feed that into P7.
-
----
-
-## P6 — AR layer: anchoring and twin (≈ 4–5 days)
-
-**Rig**
-- [ ] `Main.unity`: the camera rig with a passthrough underlay, the MRUK prefab with QR trackables on, and a desktop mirror view.
-
-**Test box**
-- [ ] Make a cardboard box at about the final size (22×14×12 cm). Put the 10 cm QR on the **back panel** and the wire header on top.
-- [ ] Create a `BoxDimensions` ScriptableObject: size, QR centre offset, wire hole positions and the crosshair positions.
-
-**Anchoring** (`Scripts/Anchoring/`)
-- [ ] `QrAnchorProvider`: filters for the `BOMBOO:BOX:v1` payload.
-- [ ] `PoseStabilizer`: about 1 s of samples, the spread check from TECHNICAL_PLAN §3.4, then lock with up snapped to world up.
-- [ ] `ControllerCalibrationAnchorProvider`: touch two crosshairs with the controller tip.
-- [ ] `AnchorManager`: states `Searching → Stabilizing → Locked`. Re-scan on controller **B** or desktop key **F5**. If QR finds nothing within 10 s, it offers calibration.
-- [ ] Eyes-side prompts: "Look at the back of the bomb" with a scan reticle, then "Locked ✓".
-
-**Twin** (`Scripts/Twin/`, `Prefabs/BombTwin`)
-- [ ] Build the twin procedurally from `BoxDimensions`, so a change to the real box only needs new numbers.
-- [ ] Depth-mask box, back "maintenance hatch" window, and sockets for `Top`, `Back`, `Left`, `Right` and `Guide`.
-- [ ] **Alignment gizmo** (debug toggle): a wireframe of the real box edges and the wire holes, to check the overlay error is ≤ 1 cm.
-- [ ] Eyes HUD on the back panel: timer, strike lights and `TAG: ?????`.
-- [ ] Status banners: Linking, Arduino disconnected, Anchor lost.
-- [ ] Field guide panel: a world-space uGUI canvas with TextMeshPro, to Eyes' left of the box, with the active card expanded.
-- [ ] Move Pressure Valve's gauge to a hologram above the lid.
-
-**Readability pass**
-- [ ] Emissive, bright materials. Field guide text ≥ 3 cm tall at 1 m.
-- [ ] Check it with Eyes **seated** at the real table distance.
-
-✅ **Done when:** Eyes, seated, sees the twin within about 1 cm of the real box edges for a 10-minute session, and a full Pressure Valve round can be played with the headset on.
-
----
-
-## P7 — Remaining modules (≈ 6–8 days)
-
-**Checklist for every module**
-1. [ ] Rules and generator in pure C#, following GAME_DESIGN §11 exactly.
-2. [ ] **Unit tests:** hand-written cases from the rule table, plus a **fuzz test over 10,000 seeds**. Every generated bomb must be solvable, have exactly one correct answer, and avoid impossible states.
-3. [ ] LCD screens (both rows, with the tag in the corner).
-4. [ ] Arduino feedback: SND/TONE/LED usage.
-5. [ ] AR visual on its socket, plus the field guide card text.
-6. [ ] Tested three ways: mock device on the desktop → real Arduino on the desktop → headset at the table.
-
-**Order and module-specific notes**
-
-1. **Sync Window** (easiest)
-   - Number stream with the "valid number at least every 4 numbers" guarantee, and the grace window.
-   - Hard twist: same-digit numbers.
-
-2. **Frequency Lock**
-   - Map the dial to pitch on a log scale.
-   - Rate-limit the `TONE` chirps to 10 Hz, so they don't overflow the serial link.
-   - AR scope: two sine traces drawn with LineRenderers, a coloured frame, and a green state when in tolerance.
-   - Hard: target drift.
-   - Button-only fallback when `hasDial = false`.
-
-3. **Glyph Relay**
-   - `GlyphLibrary` ScriptableObject: 12 glyphs stored as **8-byte arrays**, the same bytes that are uploaded with `GLY`.
-   - Generate the AR panel textures **from those same bytes**, so the hologram and the LCD always match pixel for pixel.
-   - Panel generator with decoys (exactly 3 of 4). Upload 4 glyphs to CGRAM when the module starts.
-   - Hard: blinking glyph via `Display` blink.
-
-4. **Live Wires**
-   - Use the wire hole positions from `BoxDimensions` to place the coloured overlay *on* the real jumpers, plus traces going down into the hatch.
-   - Lobby check: all 4 inserted (`WIRES` mask).
-   - Strike → re-evaluate the rules with the remaining wires.
-   - Virtual variant when `hasWires = false`: Eyes points the controller at a wire and pulls the trigger while Hands holds the safety button.
-
-✅ **Done when:** all 5 modules pass their checklist, and a Normal bomb (4 random modules) can be played start to finish with the headset.
-
----
-
-## P8 — Game flow, feedback and polish (≈ 3–4 days)
-
-**Flow**
-- [ ] **Lobby on the LCD:** R/B choose Easy/Normal/Hard/Training, and G confirms. Show `INSERT ALL WIRES` if the wire mask isn't full, and `WAITING FOR EYES` until the anchor is locked.
-- [ ] **Eyes ready:** a "READY" hologram button on the twin, pressed with the trigger or a pinch. The round only arms when both players are ready.
-- [ ] **Arming:** a 3-2-1 sequence on the LCD with the ARM sound. The tag appears and the shell "closes" in AR.
-- [ ] **Results:** both sides show the grade, time, strikes and seed. Hands presses G to return to the lobby; Eyes gets a "Play again" button.
-- [ ] **Training bomb:** Pressure Valve only, no timer, with the "how to talk" card.
-- [ ] **Interference** event on Hard (GAME_DESIGN §11.7).
-- [ ] **Pause:** if the Arduino disconnects or the headset is removed, pause the timer and show banners on both sides.
-
-**Feedback** (all of GAME_DESIGN §7)
-- [ ] Finalise the firmware sound patterns, tuned by ear on the real buzzer inside the box.
-- [ ] AR effects: strike shake and red flash, module-solved particles, under-30-s strobe, defuse confetti, explosion particles, and a red full-view tint on explode (a tinted quad in front of the camera).
-- [ ] Spatial audio from the twin's position: ticks, heartbeat under 30 s, explosion and win sting.
-
-**Logging & settings**
-- [ ] `RoundLogger`: CSV logs per round and per module (TECHNICAL_PLAN §3.7).
-- [ ] Desktop settings panel that edits and saves `config.json`.
-
-✅ **Done when:** you can go boot → lobby → round → results → another round **without touching the PC keyboard or mouse**.
-
----
-
-## P9 — Final enclosure (≈ 3–5 days) · *Hardware track, start any time after P3*
-
-**Design** (about 22×14×12 cm; generate a finger-joint box with a box generator and laser-cut 3 mm MDF, or 3D-print the panels)
-- [ ] **Measure the real parts before cutting.** A 1602 module's visible window and board size vary.
-- [ ] **Front panel:** LCD window, a **3 cm hood around the LCD** (blocks Eyes peeking from the side), 4 button holes, dial hole, LED holes, and R/B/Y/G labels.
-- [ ] **Top lid:** a slot for the female header, number stickers 1–4 readable from both sides, and screws (not glue) so you can get inside.
-- [ ] **Back panel:** a flat area for the QR plus the two calibration crosshairs, and a USB notch with strain relief.
-- [ ] Velcro strips on the bottom.
-
-**Build**
-- [ ] Move the circuit from the breadboard to perfboard or a screw-terminal shield, and mount the Uno on standoffs.
-- [ ] Hot-glue the connectors, label the wires inside, and add strain relief on the jumpers' GND bus.
-- [ ] Paint it a matte "bomb" colour, and keep the QR area matte white.
-- [ ] Print the QR at **100 % scale**, check it measures 10 cm, and glue it dead flat.
-
-**Calibrate the twin**
-- [ ] Measure the final box and enter the numbers in `BoxDimensions` (size, QR offset, wire holes, crosshairs).
-- [ ] Use the alignment gizmo to check the error is ≤ 1 cm.
-
-✅ **Done when:** the box survives 20 rounds of wire pulling and button mashing with nothing coming loose, and the twin lines up with it.
-
----
-
-## P10 — Testing, playtests and tuning (≈ 4–5 days)
-
-**Automated** (run before every playtest)
-- [ ] EditMode tests: protocol, every module's rules, and the 10,000-seed generator fuzz.
-- [ ] PlayMode test: run a whole Normal round with `MockBombDevice` and scripted correct inputs → Defused, and scripted wrong inputs → Exploded.
-
-**Robustness**
-- [ ] 1-hour soak test with the real hardware and repeated rounds.
-- [ ] Unplug the Arduino USB mid-round → pause → replug → resume.
-- [ ] Take the headset off and put it back on; quit and restart Link.
-- [ ] COM port busy (Arduino IDE open) shows a clear message.
-- [ ] Run a cold start of the whole setup with the setup guide (P11), done by someone other than you.
-
-**Playtests** (at least 5 pairs who haven't played before)
-- [ ] Protocol: a 1-minute briefing → training bomb → Easy → Normal. Observe without helping.
-- [ ] Note where people get confused, which strikes feel unfair, and what they say out loud. Use the CSV logs.
-- [ ] A short questionnaire covering the design's playtest questions (GAME_DESIGN §10).
-- [ ] Tune **only through the ScriptableObjects and config** (tolerances, bands, timers), so no code changes are needed.
-
-**Tuning targets**
-
-| Difficulty | First-try win rate |
-|---|---|
-| Easy | ~70 % |
-| Normal | ~40–50 % |
-| Hard | ~20 % |
-
-✅ **Done when:** the targets are roughly met, there are no blocker or crash bugs, and the strikes testers called unfair are fixed.
-
----
-
-## P11 — Release packaging (≈ 1–2 days)
-
-- [ ] Final Windows build in `Builds/`, which is gitignored. Zip it and attach it to a GitHub release `v1.0`.
-- [ ] Final firmware committed and tagged. Put the board, port and library versions in `firmware/README.md`.
-- [ ] `hardware/`: printable QR + crosshair PDF (with a "print at 100 %" note), wiring diagram, BOM and enclosure cut files.
-- [ ] `docs/SETUP_GUIDE.md`, for the day you play:
-  1. Place the box on the table with velcro, back panel facing Eyes' chair.
-  2. Plug the Arduino USB and the Link cable into the PC.
-  3. Start the Meta Horizon Link app, put the headset on and enable Link.
-  4. Launch `Bomboo.exe`. The desktop panel should show Arduino ✓.
-  5. Eyes sits down and looks at the back of the box until the anchor shows ✓ (or calibrates with the crosshairs).
-  6. Hands picks a difficulty on the LCD. Eyes presses READY.
-  - Plus a troubleshooting table: QR not detected → reboot the headset or use calibration; Arduino not found → close the Arduino IDE or check the cable; no passthrough → check the Link developer toggles.
-- [ ] Spare kit: extra jumper wires, a spare printed QR, a USB cable and a spare button.
-
-✅ **Done when:** someone else sets up and plays a full round using only `SETUP_GUIDE.md`.
-
----
-
-## v1.0 Definition of Done (the "fully functional game")
-
-- [ ] Two players sit face to face. Hands uses the real box, and Eyes sees an aligned X-ray twin in passthrough over Link.
-- [ ] The bomb anchors from the QR on the back panel, with working controller calibration as a fallback.
-- [ ] 5 modules (Frequency Lock, Glyph Relay, Live Wires, Pressure Valve, Sync Window), each following the GAME_DESIGN §11 rules, with a fallback for each piece of optional hardware.
-- [ ] Easy, Normal, Hard and Training modes. Seeded, replayable bombs.
-- [ ] A full loop with no keyboard: lobby → arming → round → results → lobby.
-- [ ] All feedback from GAME_DESIGN §7 on the LCD, buzzer, LEDs, AR and audio.
-- [ ] Survives disconnects (pause and resume), and passes the 1-hour soak.
-- [ ] Unit tests, the generator fuzz and the PlayMode test all pass.
-- [ ] Setup guide, printable assets, firmware and the Windows build all released.
-
-## After v1.0 (ideas, not scheduled)
-
-- More modules: a light sensor, a tilt switch, a second LCD.
-- Eyes does more: a virtual tool belt (scanner, multimeter) for poking at the twin.
-- A spectator screen on the PC that shows both views side by side, for events.
-- Building the headset app as a standalone Android version with the Arduino over Wi-Fi (ESP32), so no PC or cable is needed.
+- [ ] Quest 3 standalone app; the Arduino on the laptop via the bridge, over Wi-Fi.
+- [ ] All 5 exhibits from the GDD, in order, with the navigation loop and the display cases.
+- [ ] Timer, penalties, DEFUSED / EXPLODED / RESULTS, difficulty levels.
+- [ ] Pause and resume for every cause; checkpoint resume after a crash.
+- [ ] Comfortable locomotion: teleport, snap turn, safe falls.
+- [ ] Final visuals in the agreed style, at 90 Hz.
+- [ ] The hardware complete (4 buttons, LED strip), or the fallbacks documented.
+- [ ] Setup guide, APK, bridge and firmware released.

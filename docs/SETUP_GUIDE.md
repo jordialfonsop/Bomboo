@@ -1,6 +1,6 @@
 # Bomboo — Setup Guide
 
-How to set up and run Bomboo, from installing the software once to running a game session. It describes the finished v1.0 game (IMPLEMENTATION_PLAN, phase P11). Update it whenever a step changes during development.
+How to set up and run Bomboo: the Quest 3 runs the game **standalone**, and the Arduino bomb console plugs into a **laptop** that relays it to the headset over Wi-Fi. This describes the finished v1.0 (IMPLEMENTATION_PLAN, P8); update it whenever a step changes during development.
 
 ---
 
@@ -8,82 +8,60 @@ How to set up and run Bomboo, from installing the software once to running a gam
 
 | Item | Notes |
 |---|---|
-| Windows PC that can run Link | USB 3 port for the Link cable, plus a second USB port for the Arduino |
-| Meta Quest 3 + **Link cable** (USB-C, at least 3 m) | Charged, with Developer Mode on |
-| The **bomb box** | Arduino inside; LCD, buttons, dial, LEDs on the front; wires on top; QR on the back |
-| USB cable for the Arduino (2–3 m) | Plugged into the box's back notch |
-| 4 black jumper wires | Plugged into the lid, numbered 1–4 |
-| Table, about 80–120 cm across, and 2 chairs | Players sit facing each other |
-| Velcro strips | Already on the box's base. Put the matching strips on the table |
-| Spare kit | Extra jumpers, a spare printed QR, a spare USB cable, a spare button |
+| Meta Quest 3 + 2 controllers | Charged, Developer Mode on, `Bomboo.apk` installed |
+| Laptop (Windows) | Runs `BombooBridge.exe`. Plugged into power |
+| The **bomb console** | Arduino Uno + Grove shield: LCD, knob, 4 buttons (D-pad), LED strip, buzzer |
+| USB cable for the Arduino (1–2 m) | Into the laptop |
+| Wi-Fi | **Laptop hotspot** or a small travel router. Shared Wi-Fi often blocks devices from talking to each other |
+| Room | A clear play area of at least **2 × 2 m** (2.5 × 2.5 m is better), plus a table and chair for the Defuser outside it |
+| Spares | Grove cables, a spare USB cable, controller batteries |
 
 ---
 
-## 2. One-time setup (on a new PC)
+## 2. One-time setup
 
-### 2.1 Headset and Link
-1. In the **Meta Horizon** phone app, turn on **Developer Mode** for the headset (this needs a Meta developer account).
-2. Install the **Meta Horizon Link** app on the PC and sign in with the same developer account.
-3. Connect the Link cable and run the cable test in the Link app. It should report a USB 3 connection.
-4. In the Link app go to **Settings → Developer** (called *Beta* in older versions) and turn on:
-   - **Developer Runtime Features**
-   - **Passthrough over Meta Quest Link**
-   - **Spatial data over Meta Quest Link** (QR detection needs this)
-5. Accept the one-time passthrough consent prompt in the headset.
+### 2.1 Headset
+1. In the **Meta Horizon** phone app, turn on **Developer Mode** (needs a Meta developer account).
+2. Connect the headset to the laptop by USB and install the game with **Meta Quest Developer Hub** (drag `Bomboo.apk` in), or run `adb install -r Bomboo.apk`.
+3. The game appears under **Library → Unknown Sources**.
 
-> Passthrough and spatial data over Link are developer-only features. They only work while the developer account is signed in on both the PC and the headset.
+### 2.2 Laptop
+1. Unzip `BombooBridge-win64.zip` to a folder, e.g. `C:\Games\Bomboo`.
+2. Run `BombooBridge.exe` once. When **Windows Firewall** asks, allow it on **Private networks**. (Manually: allow TCP 7777 and UDP 7778 inbound.)
+3. Set the power plan so the laptop **doesn't sleep** while plugged in.
+4. If the Arduino IDE is installed, **close its Serial Monitor** before every session: it locks the port.
 
-### 2.2 Game software
-1. Download `Bomboo-v1.0-win64.zip` from the GitHub release and unzip it to a folder, e.g. `C:\Games\Bomboo`.
-2. Run `Bomboo.exe` once. It creates the settings file `config.json` in its data folder; the desktop panel shows where.
-3. Close the Arduino IDE if it's installed. It can hold the COM port open.
+### 2.3 Arduino firmware (only for a new board or after changes)
+1. Install **Arduino IDE 2.x** and the **Adafruit NeoPixel** library (Library Manager).
+2. Check `firmware/BombooBomb/Config.h` matches the modules on the shield (HARDWARE §1, §6).
+3. **Unplug the buzzer's Grove cable** (port D4); it sounds while the board resets during an upload.
+4. Open `firmware/BombooBomb/BombooBomb.ino`, choose **Arduino Uno** and its COM port, **Upload**. Plug the buzzer back in.
+5. **Self-test:** hold **◀ + ▶** while plugging the USB in. The LEDs blink, the strip shows a dim rainbow, and every button and the knob are echoed in the Serial Monitor (115200 baud). Close the IDE afterwards.
 
-### 2.3 Arduino firmware (only if the box is new or was reflashed)
-1. Install **Arduino IDE 2.x** and the **hd44780** library (by Bill Perry).
-2. Open `firmware/BombooBomb/BombooBomb.ino`, select **Arduino Uno** and the right COM port, then **Upload**.
-3. Run the self-test: hold **R + G** while plugging the box in. It cycles through the LCD, buttons, dial, wires, LEDs and buzzer. Check every part reacts.
-4. **Close the Arduino IDE** afterwards.
-
-### 2.4 Print the tracking assets
-1. Print `hardware/bomboo-qr-and-crosshairs.pdf` at **100 % scale** (no "fit to page"). Use matte paper.
-2. Measure the QR: it must be exactly **10 cm** wide. If it isn't, fix the printer scaling and print again.
-3. Glue it **perfectly flat** to the back panel. Use the spare copy if the original gets bent or dirty.
-
-### 2.5 `config.json` settings
-
-| Key | Default | Meaning |
-|---|---|---|
-| `comPort` | `"auto"` | `"auto"` scans the ports, or set e.g. `"COM5"` |
-| `useMock` | `false` | `true` plays with the on-screen virtual bomb (no Arduino) |
-| `hasWires` | `true` | `false` uses the virtual-wires version of Live Wires |
-| `hasDial` | `true` | `false` uses the button version of Frequency Lock |
-| `defaultDifficulty` | `"Easy"` | Easy / Normal / Hard / Training |
-| `volumes` | `{ "master": 1.0 }` | Headset audio volume |
-| `boxDimensionsOverride` | `null` | Only if the box was rebuilt. Enter the new measurements (cm) |
+### 2.4 Network
+- **Laptop hotspot (recommended):** Windows Settings → Network → Mobile hotspot → On. Connect the Quest to it (Quest Settings → Wi-Fi).
+- **Router:** connect both the laptop and the Quest to it. Mark the network as **Private** on the laptop.
 
 ---
 
-## 3. Table layout
+## 3. Room layout
 
 ```
-          [ PC ]   ← Link cable + Arduino USB both go here
-             │
-     ┌──── EYES (seated, Quest 3) ────┐
-     │                                │
-     │   ┌───────── BACK ─────────┐   │
-     │   │      QR code (10 cm)   │   │
-     │   │  TOP: wires 1 2 3 4    │   │
-     │   │ LCD · R B Y G · dial   │   │
-     │   └───────── FRONT ────────┘   │
-     │                                │
-     └──── HANDS (seated) ────────────┘
+   ┌──────── Explorer's play area (≥ 2 × 2 m, Guardian set) ────────┐
+   │                                                                │
+   │                       ◎  start spot                            │
+   │                                                                │
+   └────────────────────────────────────────────────────────────────┘
+                 1–2 m gap (outside the Guardian)
+          ┌──────────── Defuser's table ────────────┐
+          │  bomb console (facing the Defuser)      │
+          │  laptop (screen turned away)            │
+          └─────────────────────────────────────────┘
 ```
 
-- The box sits in the **middle of the table**, velcroed down, with its **back panel squarely facing Eyes' chair**.
-- Eyes sits about **0.5–0.8 m** from the box. Hands sits on the other side, close enough to reach the buttons and the lid.
-- The PC goes **behind Eyes**. Run the Link cable so it can't be pulled when Eyes turns, and keep the Arduino USB cable along the table edge.
-- Light the room evenly, with no strong backlight behind the box. Passthrough and QR detection both work best that way.
-- Keep the Guardian/boundary set up for a **seated** play area at this spot.
+- Players talk by voice, so keep them within normal speaking distance.
+- The Defuser faces the play area and can see the Explorer.
+- In the headset, set a **room-scale Guardian** that covers the play area. The start spot is its centre.
 
 ---
 
@@ -91,72 +69,76 @@ How to set up and run Bomboo, from installing the software once to running a gam
 
 | # | Step | You should see |
 |---|---|---|
-| 1 | Velcro the box to the table, back panel facing Eyes' chair | — |
-| 2 | Plug all 4 jumper wires into the lid | — |
-| 3 | Plug the Arduino USB into the PC | LCD: `BOMBOO v1` / `WAITING FOR PC` |
-| 4 | Connect the Link cable, put the headset on and **enable Link** from the headset's quick settings | Link home environment |
-| 5 | On the PC, start the **Meta Horizon Link** app if it isn't running, then launch **`Bomboo.exe`** | Desktop panel: **Arduino ✓**. LCD switches to the lobby menu |
-| 6 | Eyes sits down and looks at the **back of the box** | Headset: scan reticle → "Locked ✓", and the twin appears on the box |
-| 7 | Check the alignment: the coloured wire overlay should sit **on** the real jumpers | If it's off by more than about 1 cm, press **B** (or **F5** on the PC) to re-scan |
-| 8 | Hands picks a difficulty on the LCD (**R/B** to change, **G** to confirm) | LCD: `WAITING FOR EYES` |
-| 9 | Eyes presses the **READY** hologram (trigger or pinch) | 3-2-1 arming → the round starts |
+| 1 | Laptop on, hotspot on, Quest connected to it | — |
+| 2 | Plug the bomb console into the laptop | LCD: `BOMBOO v2` / `WAITING FOR VR`; strip: dim amber |
+| 3 | Run `BombooBridge.exe` | Console: `Arduino found on COMx` · `Waiting for Quest on 192.168.x.x` |
+| 4 | Explorer puts on the headset, stands on the start spot, launches **Bomboo** | Connection panel: **Laptop ✓ · Bomb console ✓**. Console: `Quest connected` |
+| 5 | Explorer holds the **Meta button** to recenter | The start marker is under their feet, facing the bomb |
+| 6 | Defuser picks the difficulty with the knob and presses **▶** | LCD: `READY`; VR lobby shows the difficulty |
+| 7 | Explorer pokes **START** | Intro, the timer starts, the LCD shows the first wing's icon |
 
-**First time playing?** Pick **Training**. It's one module with no timer, and the "how to talk" card is open.
+**First time?** Play **Easy**, and read the rules card (§5) aloud first.
 
 ---
 
-## 5. Quick rules card (read this to the players)
+## 5. Rules card (read this to the players)
 
-> **Hands**, you hold the bomb. You can see the screen, press the buttons, turn the dial and pull the wires. You don't know the rules.
+> **Explorer**, you're inside a museum at night. A bomb is ticking in the Main Hall. You can walk, teleport, grab and throw, but you can't see the bomb console.
 >
-> **Eyes**, you can see *inside* the bomb and you have the rulebook floating next to it. You can't touch anything.
+> **Defuser**, you have the bomb console: a screen, a knob, four buttons and a light strip. You can't see the museum.
 >
-> Talk to each other. Hands: describe what you see. Eyes: decide what to do. Solve every module before the timer hits zero. Three mistakes and it explodes.
+> The screen shows a symbol for the wing to visit next. Describe it; the Explorer finds the matching wing. Solve its exhibit together, and a glass case in the Main Hall opens. Open all four, enter the codes, plug the cables into the bomb, and it's defused.
 >
-> Hands, the code on your screen (like `K7-Q2`) is the **serial tag**. Eyes will need it, so say it out loud straight away.
-
-**Between rounds**
-- **Plug all 4 wires back in.** The lobby won't start until they're in.
-- Results show the **seed**. Note it down if you want to replay the same bomb.
+> Mistakes cost time. Keep talking!
 
 ---
 
-## 6. Ending a session
+## 6. During play (operator)
 
-1. Close `Bomboo.exe`. The round logs are already saved in `Documents\Bomboo\logs`.
-2. Disable Link in the headset, then unplug the Link cable.
-3. Unplug the Arduino USB.
-4. Check the wires, QR and buttons, and swap in spares if anything is damaged.
+The bridge console accepts commands:
+
+| Command | Does |
+|---|---|
+| `status` | Connection, current exhibit, time left |
+| `pause` / `resume` | Pause the run |
+| `time +60` / `time -60` | Adjust the timer |
+| `skip` | Complete the current exhibit (for demos or if something breaks) |
+| `restart` | Back to the lobby |
+| `lcd` | Shows what the LCD shows |
 
 ---
 
-## 7. Troubleshooting
+## 7. Ending a session
+
+1. Results show in VR and on the LCD. Pick **Lobby** to play again, or close the app.
+2. Close `BombooBridge.exe` (the logs are in its `logs\` folder).
+3. Unplug the bomb console. Charge the headset and controllers.
+
+---
+
+## 8. Troubleshooting
 
 | Problem | Fix |
 |---|---|
-| LCD stays on `WAITING FOR PC` | Check the USB cable. Close the **Arduino IDE** or any serial monitor (they lock the port). On the desktop panel, set the port by hand (`comPort` in config). |
-| Desktop panel: "COMx busy" | Another program has the port. Close the Arduino IDE, Processing or Cura, then click **Reconnect**. |
-| `LINK LOST` on the LCD mid-round | USB cable bumped or the PC stalled. The round pauses. Re-seat the cable and it resumes on its own. |
-| Headset shows black instead of the room | Passthrough over Link is off. Check the Link app's **Settings → Developer** toggles and restart `Bomboo.exe`. |
-| QR never detected | Make sure the QR is flat, clean, evenly lit and 10 cm wide. Make sure **Spatial data over Link** is on. Then **reboot the headset**: over Link, QR detection can stop working after the app is relaunched, and a reboot fixes it. |
-| QR still not detected | Use **calibration**: touch the **two crosshairs** on the back panel with the tip of the right controller and pull the trigger on each. |
-| Twin is offset from the box | Press **B** or **F5** to re-scan. If it's always offset the same way, the box measurements in `BoxDimensions` / `boxDimensionsOverride` are wrong. Re-measure. |
-| Twin drifts during a round | The box moved (re-velcro it) or tracking lost the room (improve the lighting). Re-scan. |
-| A wire pull isn't registered | Re-seat the jumper fully. Run the self-test (R + G at power-up) to find a loose connection. |
-| Buzzer silent | Run the self-test. If it's still silent, check the buzzer lead inside the box. |
-| Game won't start from the lobby | Not all 4 wires are in (LCD says `INSERT ALL WIRES`), or Eyes hasn't pressed READY. |
-| Field guide text hard to read | Clean the headset lenses, adjust the headset fit and IPD, and make the room lighting brighter. |
+| Connection panel: **Laptop ✗** | Quest and laptop on the same network? Bridge running? Firewall allowed (§2.2)? On shared Wi-Fi, switch to the laptop hotspot. Or type the laptop's IP (shown in the bridge console) in the wrist menu |
+| Bridge: **Arduino not found** | Check the USB cable. Close the Arduino IDE (it locks the port). Device Manager → Ports should list **Arduino Uno (COMx)** |
+| Bridge: **COMx busy** | Another program has the port: close the Arduino IDE, Cura, or any serial monitor |
+| LCD shows `LINK LOST` | The bridge stopped or the laptop slept. Restart the bridge; the run resumes |
+| Run paused: "Bomb console disconnected" | USB cable bumped. Re-seat it; the run resumes on its own |
+| Buzzer chirps when the bridge starts | The board was reset (e.g. after an upload). It goes quiet after ~1 s. If it keeps sounding, re-upload the firmware (§2.3) |
+| A button or the knob doesn't react | Re-seat its Grove cable; run the self-test (◀ + ▶ at power-up) |
+| LED strip dark | Check its Grove cable on **A2**, and `HAS_STRIP 1` in `Config.h` |
+| The app crashed or was closed | Relaunch it: "Resume run?" restores the exhibit and time |
+| Explorer feels unwell | Pause (wrist menu or `pause`), switch to teleport + snap turn, enable the vignette |
+| Tracking jumps or drifts | Improve the room lighting; recenter from the wrist menu |
+| Can't find a wing | The Defuser re-shows the icon (hold ▼). Describe shapes, not names |
 
 ---
 
-## 8. Pre-session checklist
+## 9. Pre-session checklist
 
-- [ ] Headset charged (above 80 %), lenses clean
-- [ ] Link cable test passes
-- [ ] Developer toggles on (passthrough + spatial data)
-- [ ] Box velcroed, back panel facing Eyes' chair
-- [ ] All 4 wires in, self-test passes
-- [ ] QR flat and undamaged, spare QR in the kit
-- [ ] Arduino IDE **closed**
-- [ ] `Bomboo.exe` shows Arduino ✓, and the anchor locks
-- [ ] One Training round played to check everything end to end
+- [ ] Headset and controllers charged; Guardian set at the play area
+- [ ] Laptop plugged in, sleep disabled, hotspot on
+- [ ] Bomb console plugged in; self-test passed after any firmware change
+- [ ] Arduino IDE closed; `BombooBridge.exe` running and showing `Arduino found`
+- [ ] Quest shows **Laptop ✓ · Bomb console ✓**

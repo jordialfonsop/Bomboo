@@ -1,0 +1,217 @@
+# Bomboo — Part 3: Visuals Plan
+
+Every visual the game needs: environments, props, interactive pieces, state changes, effects, UI, the player's hands, and the hardware visuals (LCD icons, backlight and LED strip). **The art style isn't decided yet**, so this plan lists *what* to make and the rules it must meet, and puts a **style-brief gate** before any final art is made.
+
+---
+
+## 1. Process
+
+```
+Greybox (built with the mechanics) ─► STYLE BRIEF GATE ─► style frame: one wing ─► art bible ─► production by area ─► lighting bake ─► performance pass
+        │                                   ▲
+        └── playable with blockouts ────────┘  you provide the style here
+```
+
+| Step | Output | Notes |
+|---|---|---|
+| **Greybox** | Every area and interactive piece as simple shapes with correct **size, position and collision** | Done during the mechanics work. Colour coding only: grey = static, cyan = interactive, yellow = teleport, red = hazard |
+| **Style brief gate** | Your style direction: references, mood, realism level, palette, any "night at the museum" tone | **Nothing below this line starts before it** |
+| **Style frame** | One wing (suggested: Natural History, as it has the most varied pieces) taken to final quality on the Quest | Proves the look runs at 90 Hz before the rest is built |
+| **Art bible** | Palette, materials list, texel density, lighting rules, UI style, icon style | One page, so everything after it is consistent |
+| **Production** | Main Hall → wings 1–4 → finale pieces → effects → UI | In the order the game is played, so playtests always have the next piece |
+| **Lighting bake + performance pass** | Lightmaps, light probes, occlusion, LODs | Measured on the device (§8) |
+
+**Sourcing** (decided after the brief): each asset is either **custom-made**, from an **asset kit** (Asset Store / Fab), or **procedural/shader-only**. The tables below suggest a likely source; treat it as a starting point.
+
+---
+
+## 2. Environment
+
+### 2.1 Main Hall (central hub, ~12 × 12 m)
+
+| Item | Purpose | Likely source |
+|---|---|---|
+| Hall shell: floor, columns, ceiling (dome or skylight), archways to the 4 wings | The hub; sightlines into every wing | Custom modular kit |
+| **4 glass display cases** | One per wing; locked → unlocking → open (§4) | Custom |
+| **Bomb on a pedestal** | Countdown display, 4 numbered/coloured sockets (I–IV), status lights | Custom (hero asset) |
+| **Start marker** | Where the Explorer stands in the lobby | Decal + shader |
+| Lobby START pedestal | Poke-to-start | Custom |
+| Benches, signage frames (blank until a wing is done), rope barriers | Dressing; barriers also block teleporting | Kit |
+
+### 2.2 The four wings (~8 × 8 m each)
+
+| Wing | Set-piece | Dressing (theme) |
+|---|---|---|
+| **1. Renaissance Art** | Large painting on a hinge, hiding a wall safe | Gilded frames, marble busts, velvet ropes, easel |
+| **2. Natural History** | Glass wall with a gap and a shutter, red button behind it, ball dispenser | Animal dioramas, taxidermy, specimen jars, a whale skeleton overhead |
+| **3. Prehistory** | Stone monolith with carved arrows and 4 colour stones | Dinosaur skeleton, cave wall paintings, fossils in rock |
+| **4. Ancient Egypt** | Chasm with the 5-row tile bridge, start/end platforms, question board | Sarcophagi, hieroglyph walls, statues of Maat, torches |
+
+Each wing needs its silhouette **recognisable from the Main Hall**, because the Defuser describes the LCD icon and the Explorer has to match it at a distance (frame, paw, fossil, pyramid).
+
+---
+
+## 3. Interactive pieces (hero props)
+
+| Exhibit | Piece | States / animation | Interaction needs |
+|---|---|---|---|
+| 1 | Painting | closed, swung open | Grab handle on the frame, hinge |
+| 1 | Safe door | locked, opening, open | — |
+| 1 | Dial + digit window | rotates to the current digit | Readable digits at 1 m |
+| 1 | **Lock lamp** (VR-only clue) | off, green glow on the right digit | Clearly visible, not too bright |
+| 1 | 4 digit indicators | blank, entered, wrong flash | — |
+| 2 | Glass wall | with a gap; gap narrows (shutter) | Glass must read as glass with little overdraw (§8) |
+| 2 | Red button | idle, hit (pressed in) | Big target behind the gap |
+| 2 | Ball dispenser | idle, spawning (spheres roll out) | — |
+| 2 | Spheres | idle, held, thrown (trail), impact | Grab pose |
+| 2 | Hit counter | 0–3 lights near the button | — |
+| 3 | Monolith | dormant, awake, carvings visible / faded, red error flash, powered down | — |
+| 3 | 4 colour stones | idle, poked, correct, wrong | Poke targets ≥ 10 cm |
+| 3 | Turn indicator | Explorer's turn / Defuser's turn | Matches the strip colours (blue / amber) |
+| 4 | 10 tiles (5 pairs) | idle, marked (Defuser's pick), solid confirm, crack + collapse | Teleport targets |
+| 4 | Question board | question text, row number | Readable at 3 m |
+| 4 | Start / end platforms | — | — |
+| 5 | Code plaques (4) | hidden, revealed (3 digits + emblem) | Readable at 1.5 m |
+| 5 | Cables (4) | inside the case, ejecting, held, plugged | Grab + snap; emblem on each plug |
+| 5 | Bomb sockets I–IV | empty, wrong (sparks), correct (locks, lights up) | Snap targets |
+| — | Display case doors | locked, unlock beam, sliding open | — |
+
+---
+
+## 4. State visuals ("the museum wakes up")
+
+The GDD's "exhibits activate sequentially" is told through light. Each wing has three lighting states, blended in 1–2 s:
+
+| State | Look (adapt to the style) |
+|---|---|
+| **Dormant** | Night lighting, cool and dim, the set-piece under a dust cover or behind glass, no interactive highlights |
+| **Active** | Spotlights on the set-piece, warm accent light, subtle animated motes or ambient motion, interactive pieces get a soft highlight when pointed at |
+| **Done** | Steady warm light, the wing's name appears on its sign, a light beam travels from the wing to its display case |
+
+**Display cases:** locked (dark glass) → beam arrives → lid opens → plaque and cable lit.
+**Main Hall:** gets tenser as the timer runs down (red accents under 60 s), and turns warm and green on DEFUSED.
+
+Lighting states are done with **baked lightmaps plus a few real-time accent lights or emissive changes** (Quest budget, §8), not by re-baking.
+
+---
+
+## 5. Effects (VFX)
+
+| Effect | Where | Notes |
+|---|---|---|
+| Correct-step glint | Everywhere | Small, consistent, matches the "correct" chime |
+| Penalty flash + "−15" | Set-piece + bomb display | Red; same look in every exhibit |
+| Exhibit-solved burst + light beam to the case | Each wing | The main "reward" moment |
+| Sphere trail and impact | Exhibit 2 | Trail helps the Explorer see near misses |
+| Gap-closing warning | Exhibit 2 | Shutter edge glows in the last 20 s |
+| Monolith error | Exhibit 3 | Red pulse through the carvings |
+| Tile crack and collapse | Exhibit 4 | Debris falls; the screen fade is handled by the rig (STRUCTURE_PLAN §5.2) |
+| Cable eject, wrong-socket sparks, correct-socket lock | Finale | Sparks short and bright |
+| Defuse sequence | Main Hall | Bomb lights go green, the cases glow, confetti or dust motes |
+| Explosion | Main Hall | White flash → fade to black → results. No graphic content |
+| Under-60 s tension | Main Hall + wings | Red ambient pulse synced with the ticking |
+| Teleport arc + target | Player | Standard, restyled to match |
+| Head-in-wall fade | Player | Black fade |
+
+Particle budget: ≤ 2,000 live particles total, unlit or simple-lit, no soft particles (§8).
+
+---
+
+## 6. UI (all world-space)
+
+| UI | Where | Content |
+|---|---|---|
+| Connecting panel | In front of the start marker | Bridge found / Arduino found / capability warnings |
+| Lobby | Start pedestal | Title, difficulty (mirrors the Defuser's choice), START, comfort settings |
+| Wrist menu | Left wrist | Timer readout, settings (teleport/smooth, snap angle, vignette), recenter, resume run, hidden debug page |
+| Banners | Head-locked, top of view | Pause causes, "Bomb console disconnected", penalties |
+| Exhibit text | On the set-pieces | Digits (safe), hit lights, carvings, the question board, code plaques: **diegetic**, part of the world |
+| Results | Above the bomb | Defused / exploded, time left, errors and time per exhibit, replay / lobby |
+
+**Legibility rules (Quest):** text ≥ 3 cm tall per metre of distance; high contrast; no thin fonts; SDF text (TextMeshPro) with an outline; never fully head-locked except banners.
+
+---
+
+## 7. Player
+
+| Item | Notes |
+|---|---|
+| Controller or hand models | Styled to match; show the grab state |
+| Grab poses | Sphere, cable, painting handle |
+| Poke pose | For stones and buttons |
+| Comfort vignette | Optional, for smooth locomotion |
+
+---
+
+## 8. Quest 3 standalone budgets
+
+| Budget | Target |
+|---|---|
+| Frame rate | 90 Hz (11.1 ms); 72 Hz only as a fallback |
+| Draw calls (batches) | ≤ 150 in view |
+| Triangles | ≤ 500 k in view |
+| Lighting | **Baked** lightmaps + light probes; ≤ 2 real-time lights (accent spotlights); no real-time shadows except maybe one on the bomb |
+| Textures | ASTC compression; atlases per wing; consistent texel density (set in the art bible) |
+| Transparency | Glass is the main risk (cases, the glass wall): one simple glass shader, no stacked layers, keep big glass areas off-screen where possible |
+| Post-processing | None (no bloom); use emissive materials and baked glow instead |
+| Occlusion | Occlusion culling baked; archways hide wings not in view |
+| LODs | On every prop over 2 k triangles |
+
+Check with OVR Metrics Tool on the device at every milestone; the style frame (§1) must meet these numbers before production continues.
+
+---
+
+## 9. Hardware visuals (the Defuser's side)
+
+These are designed now, because they're part of the mechanics, and restyled after the brief if needed.
+
+### 9.1 LCD navigation icons (5)
+
+Each icon is **4 × 2 character cells = 20 × 16 pixels**, made of 8 custom glyphs (the LCD's maximum), shown on the left of the screen:
+
+```
+[icon 4x2] NEXT WING:
+[icon 4x2]      14:59
+```
+
+| Icon | Wing | Design notes |
+|---|---|---|
+| FRAME | Renaissance | An ornate frame with a tiny brush stroke |
+| PAW | Natural History | 4 toe pads + 1 main pad |
+| FOSSIL | Prehistory | A bone or an ammonite spiral |
+| PYRAMID | Ancient Egypt | Stepped triangle with the sun |
+| BOMB | Main Hall (finale) | Round bomb with a fuse |
+
+- Drawn in a 20 × 16 grid in a small **icon editor** (a spreadsheet or a 20-line Python script that outputs the 8 × 8-byte arrays for `Icons.h`).
+- Each icon is tested on the real LCD: some pixel shapes read badly because of the gaps between cells.
+- **4 mini emblems** (1 glyph each, 5 × 8) for the finale clues: frame, paw, fossil, pyramid.
+
+### 9.2 Backlight colour language
+
+| Colour | Meaning |
+|---|---|
+| Amber (default) | Normal play |
+| Green | Correct / exhibit solved / defused |
+| Red | Penalty / exploded / under 60 s (blinking) |
+| Blue | Exhibit 3: the Explorer's turn |
+| Sequence colours | Exhibit 3 memorise phase: red, blue, green, yellow |
+
+### 9.3 LED strip patterns
+
+| Pattern | Use |
+|---|---|
+| Idle "scanner" | Lobby |
+| Ping-pong light + dim target zone | Exhibit 2 |
+| Turn colour (blue/amber) + progress fill | Exhibit 3 |
+| Timer bar (fills down as time runs out) | Default in every other mode |
+| Short green sweep / red flash | Correct / penalty |
+| Full green fill / solid red | Exhibit solved, defused / exploded |
+| Amber breathing | Paused |
+
+All patterns respect the **25 % brightness cap** (HARDWARE §4).
+
+---
+
+## 10. Audio (companion list)
+
+Not part of this plan's scope, but listed so the visuals and sounds line up: music states (lobby, exploring, under 60 s, defused, exploded), per-wing ambience, the voice line in the intro, and a sound for every effect in §5 and every feedback event in GAMEPLAY_PLAN §6. The buzzer patterns live in the firmware.
