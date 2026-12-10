@@ -49,7 +49,8 @@ DOCS = [
     ("GAME_DESIGN", "Part 1", "Core Game & UI"),
     ("TECHNICAL_PLAN", "Part 2", "Technical Plan"),
     ("IMPLEMENTATION_PLAN", "Part 3", "Implementation Process"),
-    ("SETUP_GUIDE", "Part 4", "Setup Guide"),
+    ("HARDWARE", "Part 4", "Hardware & Connectivity"),
+    ("SETUP_GUIDE", "Part 5", "Setup Guide"),
 ]
 
 LIST_RE = re.compile(r"^(\s*)([-*]|\d+\.)\s")
@@ -238,7 +239,8 @@ def main():
     <div><b>Part 1</b>Core Game &amp; UI</div>
     <div><b>Part 2</b>Technical Plan</div>
     <div><b>Part 3</b>Implementation Process</div>
-    <div><b>Part 4</b>Setup Guide</div>
+    <div><b>Part 4</b>Hardware &amp; Connectivity</div>
+    <div><b>Part 5</b>Setup Guide</div>
   </div>
   <div class="band bottom"></div></div>"""
 

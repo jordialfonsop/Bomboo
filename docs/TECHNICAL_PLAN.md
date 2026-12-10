@@ -23,14 +23,15 @@ Companion to [GAME_DESIGN.md](GAME_DESIGN.md), which defines the core game, the 
 |---|---|---|
 | AR engine | **Unity 6 LTS** + Meta XR Core SDK + MR Utility Kit | Passthrough and QR tracking over Link are only available for Unity and Unreal |
 | Who owns game state | **Unity is authoritative.** The bomb is a thin terminal | Rules live in C#, so the virtual and real bombs can't disagree |
-| Hardware not decided | A **capability-based device layer** plus a **virtual bomb** that can pretend to be any kit | Everything can be built now, and the kit is chosen from your puzzles' needs |
+| Hardware | An **Arduino Uno + Grove Base Shield** with 2 buttons, a knob, 2 LEDs, a buzzer and a **Grove LCD RGB Backlight** (HARDWARE.md). A **capability-based device layer**, plus a **hybrid device** that draws any missing part on the PC | Hands plays on the real box now, and the kit can grow without code changes |
 | Puzzles | A **plug-in framework** (§3.4) with a wizard, sandbox and generic tests | You design the puzzles. The framework makes adding one cheap |
 | Bomb anchoring | MRUK **QR trackable** on the box's back panel, locked after it stabilises | Native on Quest 3. Locking avoids jitter and a known flakiness over Link |
 | Anchoring fallback | **Controller calibration** on two printed crosshairs | Always works, and takes about 5 s |
 | AR UI | **uGUI world-space canvases + TextMeshPro**, with Meta Interaction SDK ray interaction | Ray-to-canvas works out of the box with controllers, and hands later |
 | Desktop UI | **UI Toolkit** (screen-space), with the LCD drawn to a point-filtered texture | Crisp 2D UI, independent of the headset's rendering |
 | Desktop vs headset view | The desktop window **must not mirror the headset**. Use `XRSettings.gameViewRenderMode = None` and a separate non-XR camera/UI for the window | Mirroring would leak Eyes' information to Hands (verify in spike S3) |
-| Firmware before hardware | Developed in the **Wokwi** simulator | Ready the day the parts arrive |
+| Firmware | Developed **on the real Uno** now (Wokwi is optional, for working without the board) | The board is already here, so each step gets checked on real hardware |
+| Serial link | 115200 baud, port found by `HELLO` (not by COM number), **DTR off** so connecting doesn't reset the board | The Grove buzzer sounds during a reset, and COM numbers change between USB ports |
 
 ---
 
@@ -42,7 +43,7 @@ Companion to [GAME_DESIGN.md](GAME_DESIGN.md), which defines the core game, the 
 | S2 | **MRUK QR detection over Link** | A printed 10 cm QR is detected and a cube sits on it within about 1 cm. It's still detected after a second Play run (reboot the headset if it isn't) |
 | S3 | **Desktop window ≠ headset view** | The headset shows the passthrough scene while the PC window shows a different UI Toolkit screen. No mirror |
 | S4 | **Audio routing** | Game audio can play from the PC speakers while running over Link (needed so Hands hears the virtual buzzer) |
-| S5 | **Serial** (`System.IO.Ports`). *Deferred until an Arduino exists (phase B1)* | Round trip under 30 ms |
+| S5 | **Serial** (`System.IO.Ports`) with the real Uno. **Can be done now** | Found by `HELLO` with DTR off, round trip under 30 ms, **no reset or buzzer chirp** on connect |
 
 If S2 fails, controller calibration becomes the main method. If S3 fails, run the virtual bomb as a second small app (same code, a different scene), so it doesn't share a window with the headset view.
 
@@ -62,7 +63,7 @@ If S2 fails, controller calibration becomes the main method. If S3 fails, run th
 Assets/Bomboo/
   Scripts/
     Core/        GameManager, GameState, RoundConfig, BombContext, BombTimer, StrikeManager, SeededRandom, ModulePicker, Grading
-    Device/      IBombDevice, Protocol, DeviceCaps, DeviceProfile, VirtualBombDevice, SerialBombDevice, DeviceProvider, ConformanceRunner
+    Device/      IBombDevice, Protocol, DeviceCaps, DeviceProfile, VirtualBombDevice, SerialBombDevice, HybridBombDevice, DeviceProvider, ConformanceRunner
     Puzzles/     Framework/ (BombPuzzle, PuzzleConfig, PuzzleContext, LcdArea, FieldGuideCard, ISolver, SocketId)
                  TestPuzzle/          ← framework placeholder
                  <YourPuzzle>/        ← one folder per puzzle (created by the wizard)
@@ -89,10 +90,17 @@ Assets/Bomboo/
   - **`VirtualBombDevice`** is a C# copy of the firmware's behaviour, and it ships in v1.0.
     - Every command goes **through `Protocol` as text** and gets parsed the way the firmware would parse it. Building against it therefore exercises the real protocol.
     - It draws a pixel-accurate HD44780 (5×8 cells, 8 CGRAM slots, local timer), and plays the firmware's buzzer patterns as a square wave.
-  - **`SerialBombDevice`**: port scan (waits for `HELLO`), a read thread feeding a `ConcurrentQueue`, PING at 4 Hz, PONG timeout → `Disconnected`, auto-reconnect.
-- **`DeviceProfile`** presets: Kit-Minimum, Kit-Dial, Kit-Full, or custom. The virtual bomb uses the one set in `config.json` (`virtualProfile`).
+  - **`SerialBombDevice`**:
+    - Opens each COM port at 115200 with **`DtrEnable = false`**, so the board doesn't reset and the buzzer doesn't chirp.
+    - Sends `PING`, and accepts the port that answers `HELLO,BOMBOO,…`. That port is saved as a hint for next time.
+    - A read thread feeds a `ConcurrentQueue`. PING runs at 4 Hz, a PONG timeout raises `Disconnected`, and it re-scans every 2 s.
+  - **`HybridBombDevice`** wraps a `SerialBombDevice` and a `VirtualBombDevice`.
+    - Each capability is routed to the real board if its `HELLO` lists it, and to the virtual one otherwise.
+    - It's a fallback: with today's board every part is real, so `serial` is the default. Hybrid covers an unplugged module, or a new part you're still trying out (HARDWARE.md §5).
+- **`DeviceProfile`** presets: **`Grove-Current`** (the board as it is now: `BTN:2,POT:1,LED:2,BUZ,LCD:RGB`), and any others you add. The virtual bomb uses the one set in `config.json` (`virtualProfile`). On connect, Unity compares the real `HELLO` with the expected profile, and shows any difference in the F1 panel.
 - **`ConformanceRunner`** runs the shared conformance script (command lines → expected responses) against any `IBombDevice`.
-- **`config.json`** (in `persistentDataPath`): `device` (`virtual`/`serial`), `virtualProfile`, `comPort`, `defaultMode`, `volumes`, `boxDimensionsOverride`.
+- **`config.json`** (in `persistentDataPath`): `device` (`virtual`/`serial`/`hybrid`), `virtualProfile`, `comPortHint`, `defaultMode`, `volumes`, `boxDimensionsOverride`.
+- **Buttons are numbered, not coloured.** The protocol sends `BTN,1` and `BTN,2`. The profile gives each button a **label** (e.g. "B1", or a colour sticker you add) that the LCD, the field guide and the AR all use.
 
 ### 3.4 Puzzle framework
 
@@ -161,64 +169,65 @@ public interface ISolver { IEnumerable<SolverStep> Solve(BombPuzzle generated); 
 
 ---
 
-## 4. Arduino (decided at Gate H)
+## 4. Arduino (what you have now, and how it grows)
 
-### 4.0 Hardware tiers
+The full wiring, gotchas and bring-up steps are in **HARDWARE.md**. This section is the summary the code depends on.
 
-The kit = **everything your chosen puzzles require**, combined (IMPLEMENTATION_PLAN, A7). Each tier adds to the one before it, so the pin map in §4.2 works for all of them.
+### 4.0 Current kit and growth path
 
-| Tier | Adds | Capabilities reported in `HELLO` | What it gives puzzles |
+| Step | Hardware | Capabilities in `HELLO` | Status |
 |---|---|---|---|
-| 0 — Virtual | nothing (PC screen) | any profile | Everything, simulated |
-| 1 — Minimum kit | Uno, I2C 16×2 LCD, 4 buttons, passive buzzer | `LCD,BTN:RBYG,BUZ` | Text and glyphs, 4 inputs with press/hold, tones. **The framework itself needs this tier.** |
-| 2 — + Dial | 10 kΩ potentiometer | `+POT` | A continuous 0–1 input |
-| 3 — + Wires | 4-pin header, GND bus, 4 black jumpers | `+WIRE:4` | One-shot "pull" inputs that physically stay pulled |
-| + LEDs | 2 red + 1 green LED | `+LED:3` | Strike and solved lights, and puzzle signals |
-| Your additions | e.g. a light sensor, a tilt switch, more buttons | new capability names | Whatever your puzzles need. Uses the spare pins A2/A3 (or a Mega) |
+| 0 — Virtual | PC screen only | any profile | Available |
+| **1 — Grove kit (now)** | Uno + Grove Base Shield, 2 buttons, rotary angle sensor, 2 LEDs, Grove Buzzer v1.2, **Grove LCD RGB Backlight** | `BTN:2,POT:1,LED:2,BUZ,LCD:RGB` | **Plugged in and probed (10 Dec 2026)**. Everything the framework needs |
+| 2 — Your additions | More Grove modules on D2, D8, A0, A2, A3 (buttons, sensors, LEDs) | e.g. `BTN:4`, `LIGHT`, new names | Driven by your puzzles (Gate H) |
+| 3 — Out of pins | Grove I/O expander on I2C, or an Arduino Mega | — | Only if your puzzles need more than 5 more modules |
 
-Tier 1 is needed whatever puzzles you design, so it's a safe early purchase.
+The framework works with step 1 as it is: two buttons plus the knob are enough to navigate menus (knob picks, B2 confirms, B1 goes back). Puzzles state the capabilities they need, and the game skips any that the connected kit can't support.
 
-### 4.1 Parts list (by tier)
+### 4.1 Parts list
 
-| Part | Tier | Notes |
+| Part | Have? | Notes |
 |---|---|---|
-| Arduino Uno R3 (or Nano) | 1 | Uno for prototyping, Nano to fit a smaller box |
-| 16×2 LCD with I2C backpack (PCF8574) | 1 | Address usually 0x27 or 0x3F |
-| Passive piezo buzzer + 100 Ω resistor | 1 | Passive, so it can play pitches |
-| 4 buttons with R/B/Y/G caps, plus letter labels | 1 | 12 mm tactile or arcade style |
-| 10 kΩ linear potentiometer + knob | 2 | |
-| Female header + GND bus + 4 black jumpers | 3 | Mounted on the lid |
-| 2 red and 1 green 5 mm LEDs + 220 Ω resistors | LEDs | |
-| Enclosure, about 22×14×12 cm (same as the cardboard stand-in) | B3 | Front: LCD and inputs. Back: a flat panel at least 12×12 cm for the QR |
-| USB cable 2–3 m, velcro | 1 | |
+| Arduino Uno | ✅ | USB VID 2A03, PID 0043 |
+| Grove Base Shield | ✅ | VCC switch on **5V** |
+| Grove Button ×2 | ✅ | D6, D7. Active HIGH (they have their own pull-down) |
+| Grove Rotary Angle Sensor | ✅ | A1 |
+| Grove LED ×2 | ✅ | D3, D5. Colour stickers or LED colours set the labels |
+| Grove Buzzer v1.2 | ✅ | D4. HIGH = sound. Pitch support is checked in bring-up step 5 |
+| **Grove LCD RGB Backlight** | ✅ | On an I2C port. Text at 0x3E, backlight at 0x62 (v4) |
+| Extra Grove buttons | optional | Only if your puzzles need more than 2 |
+| Enclosure, about 22×14×12 cm | B3 | Front: LCD and inputs. Back: a flat panel at least 12×12 cm for the QR |
+| USB cable 2–3 m, velcro | ✅/buy | The Uno's cable must reach the PC from the table |
 
-### 4.2 Pin map (Uno)
+### 4.2 Pin map (Uno + Grove shield) — mirrors `Config.h`
 
-| Pin | Use | Tier |
-|---|---|---|
-| A4 / A5 | LCD SDA / SCL (I2C) | 1 |
-| D2, D3, D4, D5 | Buttons R, B, Y, G (`INPUT_PULLUP`, to GND) | 1 |
-| D8 | Buzzer (via 100 Ω), `tone()` | 1 |
-| A0 | Potentiometer wiper | 2 |
-| D10, D11, D12, A1 | Wires 1–4 (`INPUT_PULLUP`; LOW = inserted) | 3 |
-| D6, D7, D9 | LEDs: strike 1, strike 2, solved | LEDs |
-| A2, A3 (+ D13 as an output only) | Spare, for your own puzzle hardware | — |
+| Grove port | Pin | Use | Notes |
+|---|---|---|---|
+| D3 | D3 | LED 1 (strike 1) | On/off only: `tone()` blocks PWM on D3 |
+| D4 | D4 | Buzzer | Set LOW first thing in `setup()` |
+| D5 | D5 | LED 2 (strike 2 / signal) | PWM ok |
+| D6 | D6 | Button 1 (B1) | Active HIGH |
+| D7 | D7 | Button 2 (B2) | Active HIGH |
+| A1 | A1 | Knob | Smoothed, 0–1023 |
+| I2C | A4/A5 | Grove LCD RGB Backlight | Any of the 4 I2C ports, never a D port |
+| D2, D8, A0, A2, A3 | — | Free for your puzzles | D8 can take a two-signal module (D8+D9) |
+| UART | D0/D1 | **Reserved: USB serial** | Never plug a module here |
 
-D0/D1 are reserved for USB serial. Don't use D13 as an input.
-
-### 4.3 Firmware (single sketch, non-blocking, written in Wokwi first)
+### 4.3 Firmware (single sketch, non-blocking, developed on the real Uno)
 
 ```
-loop():  SerialLink.poll() · Buttons.update() · Dial.update()* · Wires.update()* · Buzzer.update()
-         · Display.update() · Leds.update()* · Watchdog.update()          (* only if that part is in the build)
+loop():  SerialLink.poll() · Buttons.update() · Dial.update() · Buzzer.update()
+         · Leds.update() · Display.update() · Watchdog.update()
 ```
-- **`Config.h`:** compile-time flags (`HAS_POT`, `HAS_WIRES`, `HAS_LEDS`). They also build the capability list in `HELLO`.
-- **`Display.h`:** a 2×16 shadow buffer, so only changed characters are written. Also custom glyph upload, `~0…~7` escapes, the local `MM:SS` timer, and blinking.
-- **`Buzzer.h`:** pattern tables in `PROGMEM`, **copied from the virtual bomb's `SoundPatterns`**, played by a non-blocking step player.
-- **`Watchdog.h`:** no PING for 2 s → `LINK LOST`, and the timer freezes.
-- **Self-test:** hold R+G at boot.
+- **`Config.h`:** the pin map and flags (`HAS_LCD`, `BUZ_TONE`, `SELFTEST_SOUND`). The capability list in `HELLO` is built from these, so the firmware can't claim parts that aren't configured. Full listing in HARDWARE.md §6.
+- **First lines of `setup()`:** buzzer pin LOW, LED pins LOW, then `Serial.begin(115200)`.
+- **`Buttons.h`:** active-HIGH, 20 ms debounce, sends `BTN,<n>,1|0`.
+- **`Display.h`**: a 2×16 shadow buffer, so only changed characters are written. Also custom glyph upload, `~0…~7` escapes, the local `MM:SS` timer, blinking, and RGB backlight colours.
+- **`Buzzer.h`:** pattern tables in `PROGMEM`, **copied from the virtual bomb's `SoundPatterns`**, played by a non-blocking step player. If `BUZ_TONE` is 0, pitches play as beeps of the same length.
+- **`Watchdog.h`:** no PING for 2 s → `LINK LOST` on the LCD, or LED 1 blinks if there's no LCD, and the timer freezes.
+- **Self-test:** hold B1+B2 at power-up. LEDs blink, inputs are echoed over serial, and the buzzer chirps only if `SELFTEST_SOUND` is 1.
 - No `delay()`, and `F()` for constant strings. Free RAM must stay above 500 bytes.
-- Library: `hd44780` (`hd44780_I2Cexp`), or `LiquidCrystal_I2C`.
+- No LCD library needed: `test_lcd` drives both chips with plain `Wire` (0x3E text, 0x62 backlight), which saves flash and RAM. Seeed's `rgb_lcd.h` is an alternative.
 
 ---
 
@@ -236,21 +245,24 @@ loop():  SerialLink.poll() · Buttons.update() · Dial.update()* · Wires.update
 | `TMR,<ms_left>,<rate_x100>,<row>,<col>` / `TMR,STOP` | Local countdown display: start or re-sync, or freeze |
 | `SND,<id>` | Play a stored pattern (TICK, BLIP, STRIKE, SOLVED, ARM, WIN, BOOM, LINKLOST, plus puzzle patterns) |
 | `TONE,<hz>,<ms>` | Raw tone, for puzzle sounds |
-| `LED,<id>,<0/1>` | Set an LED (ignored if there are none) |
+| `LED,<n>,<0/1>` | Set LED 1 or 2 (ignored if the kit has none) |
 | `MODE,<IDLE\|ARMED\|BOOM\|WIN>` | Global mode |
+| `BL,<r>,<g>,<b>` | LCD backlight colour (only with `LCD:RGB`) |
 
 ### Bomb → PC
 
 | Message | Meaning |
 |---|---|
-| `HELLO,BOMBOO,<fw>,<caps…>` | Sent on boot, then every 500 ms until the first PING. e.g. `HELLO,BOMBOO,1,LCD,BTN:RBYG,BUZ,POT,WIRE:4,LED:3` |
+| `HELLO,BOMBOO,<fw>,<caps…>` | Sent on boot, in reply to the first `PING`, and every 500 ms until then. Today: `HELLO,BOMBOO,1,BTN:2,POT:1,LED:2,BUZ,LCD:RGB` |
 | `PONG` | Heartbeat reply |
-| `BTN,<R\|B\|Y\|G>,<1\|0>` | Button down/up. Unity timestamps it and works out hold times |
+| `BTN,<n>,<1\|0>` | Button `n` (1-based) down/up. Unity timestamps it and works out hold times. Labels (B1, or a colour) come from the device profile |
 | `POT,<0-1023>` | Dial, smoothed, sent when it changes by more than 8, at most 20 Hz |
-| `WIRE,<1-4>,<1\|0>` / `WIRES,<mask>` | Wire inserted or pulled, or the full state |
+| `WIRE,<n>,<1\|0>` / `WIRES,<mask>` | Reserved for pull-wire modules, if you add them |
 | `ERR,<text>` | Parse error |
 
-**Disconnects:** if either side hears nothing for 2 s, Unity goes to PAUSED and the bomb shows `LINK LOST`. The round resumes on reconnect.
+**Connecting:** Unity opens the port with DTR off (no reset), sends `PING`, and waits up to 3 s for `HELLO`. If the board was just reset (e.g. after an upload), the `HELLO` it sends on boot also counts.
+
+**Disconnects:** if either side hears nothing for 2 s, Unity goes to PAUSED and the bomb shows `LINK LOST` (or blinks LED 1). Unity re-scans every 2 s; the round resumes on `HELLO`.
 
 ---
 
@@ -258,10 +270,9 @@ loop():  SerialLink.poll() · Buttons.update() · Dial.update()* · Wires.update
 
 | Stage | Phases | Result |
 |---|---|---|
-| **A: headset + PC** | A0–A7 (IMPLEMENTATION_PLAN) | The complete framework and UI, playable with the virtual bomb, plus your puzzles as they're written |
-| **Gate H** | Combine the capabilities your puzzles need → choose the kit | Parts list + pin map, parts ordered |
-| **A8** | Firmware in Wokwi while the parts ship | Firmware passes the conformance script |
-| **B: parts** | B1–B5 | v1.0 on real hardware |
+| **A: headset + PC + Grove kit** | A0–A7 (IMPLEMENTATION_PLAN). Firmware and the serial link (A2b) are built alongside, on the real Uno | The complete framework and UI, playable on the real box (LCD, buttons, knob, LEDs, buzzer) |
+| **Gate H** | Combine the capabilities your puzzles need → what (if anything) to add to the Grove kit | Shopping list + updated `Config.h` |
+| **B: finish the box** | B1–B5 | v1.0 in its enclosure |
 
 ---
 
@@ -273,7 +284,9 @@ loop():  SerialLink.poll() · Buttons.update() · Dial.update()* · Wires.update
 | Desktop window mirrors the headset (an information leak) | Spike S3. Fallback: a separate virtual-bomb app |
 | Hands can't hear the virtual buzzer over Link | Spike S4. Route VR audio to the PC speakers in virtual mode |
 | Virtual and real bombs behave differently | One conformance script, run against both |
-| Your puzzles need hardware outside the tiers | Spare pins A2/A3, and a custom capability name. A Mega if you run out of pins |
+| Your puzzles need more than the Grove kit | 5 free ports (D2, D8, A0, A2, A3) plus I2C, a custom capability name, then an I2C expander or a Mega |
+| Buzzer sounds when the board resets | DTR off on connect, buzzer pin LOW first thing, unplug the buzzer while uploading |
+| `HELLO` doesn't match the expected profile (a module unplugged) | The F1 panel shows the difference; hybrid mode can draw the missing part on the PC |
 | Twin drifts after locking | Fix the box to the table, re-scan button, keep the Guardian the same |
 | Eyes leans and sees the LCD | A 3 cm hood around the LCD, and Eyes stays seated |
 | Small text unreadable in passthrough | ≥ 3 cm text at 1 m, emissive materials, short cards |
@@ -281,6 +294,6 @@ loop():  SerialLink.poll() · Buttons.update() · Dial.update()* · Wires.update
 
 ## 8. Open questions
 
-1. **Arduino model:** Uno, Nano or Mega? This can wait until Gate H, and depends on how many inputs your puzzles need.
+1. **Extra modules:** beyond the Grove LCD, which modules do your puzzles need? Decided at Gate H.
 2. **Who runs the PC:** a game master using the F1 panel, or fully self-service?
 3. **Setting:** a short demo for an event, or a game night? That decides the default mode lengths.

@@ -1,10 +1,11 @@
 # docs-pdf
 
-This script rebuilds `docs/Bomboo_Complete_Plan.pdf` from the four plan documents:
+This script rebuilds `docs/Bomboo_Complete_Plan.pdf` from the five plan documents:
 
 - `GAME_DESIGN.md`
 - `TECHNICAL_PLAN.md`
 - `IMPLEMENTATION_PLAN.md`
+- `HARDWARE.md`
 - `SETUP_GUIDE.md`
 
 The PDF gets a cover page, a clickable contents page and page numbers.
@@ -26,12 +27,12 @@ Options:
 
 | Flag | Default | Meaning |
 |---|---|---|
-| `--docs DIR` | `docs/` | Folder with the four `.md` files |
+| `--docs DIR` | `docs/` | Folder with the five `.md` files |
 | `--out PDF` | `docs/Bomboo_Complete_Plan.pdf` | Output file |
 | `--browser EXE` | auto (Chrome, then Edge) | Browser used to print. The `BOMBOO_BROWSER` env var also works |
 | `--keep-html` | off | Also writes the HTML it prints from next to the PDF, for debugging the layout |
 
-**Rebuild the PDF after editing any of the four docs**, so it doesn't go out of date.
+**Rebuild the PDF after editing any of the five docs**, so it doesn't go out of date.
 
 ## How it works
 
