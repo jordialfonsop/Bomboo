@@ -1,8 +1,8 @@
 # Bomboo — Hardware & Connectivity
 
-This document is the single source of truth for **what is physically connected** and **how every link in the chain is set up, checked and recovered**: headset ⇄ PC ⇄ Arduino ⇄ modules.
+This document is the single source of truth for **what is physically connected** and **how every link in the chain is set up, checked and recovered**: Quest (standalone) ⇄ Wi-Fi ⇄ laptop bridge ⇄ Arduino ⇄ modules.
 
-Update it whenever a module is added, moved or removed. Then update `Config.h`, the capability list and the `Grove-Current` device profile to match (§6).
+Update it whenever a module is added, moved or removed. Then update `Config.h` and the capability list to match (§6).
 
 ---
 
@@ -11,9 +11,9 @@ Update it whenever a module is added, moved or removed. Then update `Config.h`, 
 Probed on **10 Dec 2026** with `firmware/probe/BombooProbe`: an I2C scan, a report on every pin, and live recording while each input was pressed. The user confirmed the parts that can't be read.
 
 **Board:** Arduino **Uno** (USB VID 2A03, PID 0043) with a **Seeed Grove Base Shield**.
-- It showed up as **COM11**, but the COM number can change. The game finds the board by its `HELLO`, not by the port name (§4).
+- It showed up as **COM11**, but the COM number can change. The laptop bridge finds the board by its `HELLO`, not by the port name (§4).
 
-**Software on this PC:** Arduino IDE 2 (with its built-in `arduino-cli` 1.5.1), and the `arduino:avr` 1.8.6 core. No libraries are installed yet.
+**Software on this PC:** Arduino IDE 2 (with its built-in `arduino-cli` 1.5.1), and the `arduino:avr` 1.8.6 core. No libraries are installed yet (the LED strip will need Adafruit NeoPixel).
 
 | Grove port | Pin | Module | Evidence | How to drive it |
 |---|---|---|---|---|
@@ -40,22 +40,40 @@ Probed on **10 Dec 2026** with `firmware/probe/BombooProbe`: an I2C scan, a repo
 
 ---
 
-## 2. What the game needs vs what you have
+## 2. What the GDD needs vs what you have
 
-| Game need (GAME_DESIGN) | You have | Gap / suggestion |
+| GDD needs (§3 of the GDD) | You have | Action |
 |---|---|---|
-| A display for Hands (16×2 LCD) | **Grove LCD RGB Backlight** on I2C | ✓ Custom characters work as planned, and the **RGB backlight** flashes red on a strike and green on a defuse |
-| Buttons | **2** (D6, D7) | The framework runs on 2: the knob picks the mode and button 2 confirms. If your puzzles need more, add Grove buttons on **D2, D8, A0, A2 or A3** |
-| A continuous input | Potentiometer on A1 | ✓ |
-| Sound | Grove buzzer on D4 | ✓ Whether it can play **pitches** (`tone()`) or only beep is checked in bring-up step 5 (§7) |
-| Status lights | 2 LEDs (D3, D5) | ✓ Strike lights. "Solved" can use the LCD backlight colour once there's an LCD |
+| 16×2 LCD | ✅ Grove LCD RGB Backlight | — The RGB backlight is a bonus (GAMEPLAY_PLAN §6) |
+| 1 potentiometer | ✅ Rotary angle sensor on A1 | — |
+| **4 push buttons** | ⚠️ **2** (D6, D7) | **Buy 2 Grove Buttons** → ports **D2** and **D8** |
+| **Addressable LED strip** | ❌ (2 single LEDs on D3, D5) | **Buy a Grove WS2813 RGB LED Strip, 30 LEDs / 1 m** → port **A2** |
+| — (not in the GDD) | Grove buzzer on D4 | Used for feedback sounds |
 
-**Capabilities this board reports** (§6):
-```
-HELLO,BOMBOO,1,BTN:2,POT:1,LED:2,BUZ,LCD:RGB        (BUZ:TONE instead of BUZ if pitches work)
-```
+**Shopping list:** 2 × Grove Button, 1 × Grove WS2813 RGB LED Strip (30 LEDs, 1 m), and a few spare Grove cables. Until they arrive, every exhibit runs on its fallback (STRUCTURE_PLAN §3.4).
 
-Every part the game needs is now on the board, so Hands can play entirely on the real box (`device: "serial"`).
+### Planned layout once the parts arrive
+
+| Grove port | Pin | Module | Role |
+|---|---|---|---|
+| D2 | D2 | Button (new) | **▲ UP** |
+| D3 | D3 | LED 1 | Status (turn indicator when there's no strip) |
+| D4 | D4 | Buzzer | Feedback sounds |
+| D5 | D5 | LED 2 | Status |
+| D6 | D6 | Button 1 | **◀ LEFT** (also "delete" in code entry) |
+| D7 | D7 | Button 2 | **▶ RIGHT** (confirm / submit) |
+| D8 | D8 | Button (new) | **▼ DOWN** (hold = show the NAV icon again) |
+| A1 | A1 | Knob | Digits, options, directions (fallback) |
+| A2 | A2 | **LED strip** data | Timing bar, turn colours, status |
+| I2C | A4/A5 | LCD RGB | Everything on screen |
+
+Mount the 4 buttons as a **D-pad** (▲ on top, ◀ ▶ either side, ▼ below) with arrow labels, and the knob to the side.
+
+**Capabilities after the upgrade:**
+```
+HELLO,BOMBOO,2,LCD:RGB,POT:1,BTN:4,STRIP:30,LED:2,BUZ
+```
+Today the board reports `BTN:2` and no `STRIP`, which turns the fallbacks on.
 
 ---
 
@@ -63,99 +81,95 @@ Every part the game needs is now on the board, so Hands can play entirely on the
 
 | Gotcha | Why | Rule |
 |---|---|---|
-| **Buzzer sounds during reset** | For about 1 s after every reset (bootloader), all pins float, and the Grove buzzer sounds on a floating input | Unity opens the port with **DTR off**, so connecting doesn't reset the board (§4). Keep the buzzer **unplugged while uploading**. The firmware sets D4 LOW as its very first instruction |
-| **Opening the serial port resets the Uno** | The Uno resets when the DTR line toggles | `SerialBombDevice` uses `DtrEnable = false`. If the board *does* reset (e.g. after an upload), wait for `HELLO` (up to 3 s) before sending anything |
-| **`tone()` breaks PWM on D3 (and D11)** | `tone()` uses Timer2, which also drives PWM on those pins | LED 1 (D3) is **on/off only**. Use LED 2 (D5) for fades |
-| **Buttons are active HIGH** | Grove buttons have their own pull-down resistor | Use `pinMode(INPUT)`, and pressed = HIGH. (The puzzle protocol hides this: it just sends `BTN,1,1` for "down") |
-| **The Arduino IDE serial monitor holds the port** | Only one program can open a COM port at a time | Close the IDE's serial monitor before starting the game. The game shows "COM busy" if it's open |
-| **A floating input reads noise** | An unplugged Grove port reads random values | Inputs come from the capability list, so the firmware only reads pins that are configured |
+| **Buzzer sounds during reset** | For about 1 s after a reset (bootloader), pins float, and the Grove buzzer sounds | The bridge opens the port with **DTR off**, so connecting doesn't reset the board. Unplug the buzzer while uploading. The firmware sets D4 LOW first thing |
+| **Opening the serial port resets the Uno** | DTR toggling resets it | `DtrEnable = false` in the bridge. After an upload, wait for `HELLO` (up to 3 s) |
+| **The LED strip can make the Uno lose incoming serial bytes** | Writing to WS2812/WS2813 LEDs disables interrupts for ~30 µs per LED (≈ 0.9 ms for 30); bytes arriving then can be dropped | **ACK + resend** on every PC→Arduino line (GAMEPLAY_PLAN §5); refresh the strip at most 60 times a second, and only when it changed |
+| **Strip power** | Each LED draws up to 60 mA at full white; 30 LEDs = 1.8 A, but USB gives ≤ 500 mA | Firmware caps brightness at **25 %** and limits the total to **≤ 300 mA** (it scales down any frame that would exceed it). Never full white. For a longer or brighter strip, use a separate 5 V supply with a shared GND |
+| **`tone()` breaks PWM on D3** | Timer2 | LED 1 (D3) on/off only |
+| **Buttons are active HIGH** | Grove buttons have their own pull-down | `pinMode(INPUT)`, pressed = HIGH |
+| **One program per COM port** | Windows locks the port | Close the Arduino IDE's Serial Monitor before starting the bridge. The bridge says "COM busy" if it's held |
+| **I2C modules only on I2C ports** | The LCD didn't work on D2 | Never plug an I2C module into a D or A port |
 
 ---
 
 ## 4. The connectivity chain
 
 ```
-Quest 3 ⇄ Link (USB-C) ⇄ PC: Unity ⇄ USB serial 115200 ⇄ Uno firmware ⇄ Grove shield ⇄ modules
-   [1]                        [2]                            [3]                [4]
+Quest 3 app ⇄ Wi-Fi (TCP 7777, UDP 7778) ⇄ laptop: BombooBridge ⇄ USB serial 115200 ⇄ Uno firmware ⇄ Grove shield ⇄ modules
+     [1]                                         [2]                       [3]                          [4]
 ```
 
 | # | Link | Set up by | Health check | When it fails |
 |---|---|---|---|---|
-| 1 | **Quest ⇄ PC** | The Meta Horizon Link app, with the developer features on (SETUP_GUIDE §2.1) | Spikes S1/S2. At runtime, Unity watches the headset's tracking state and whether it's being worn | The round **pauses**, and Eyes sees a banner |
-| 2 | **PC ⇄ Uno (USB serial)** | `SerialBombDevice`:<br>1. List the COM ports.<br>2. Open each at 115200 with **DTR off**.<br>3. Send `PING`.<br>4. Accept the port that answers `HELLO,BOMBOO,…`, and remember it in `config.json` as a hint. | `PING` at 4 Hz, so a `PONG` arrives at least every 2 s | Unity **pauses** the round and shows `Bomb disconnected`; the firmware shows `LINK LOST` (or blinks LED 1 if there's no LCD). Unity re-scans every 2 s and resumes on `HELLO` |
-| 3 | **Firmware ⇄ Unity contract** | The protocol (TECHNICAL_PLAN §5) and the **capability list** in `HELLO` | On connect, Unity compares the capabilities with the `Grove-Current` profile and shows any difference in the F1 panel. `conformance.txt` passes on both the virtual and real bomb | A missing part (e.g. an unplugged cable) is drawn on the PC screen (**hybrid**, §5), or puzzles that need it are skipped |
-| 4 | **Uno ⇄ modules** | `Config.h` pin map (§6) | **Self-test**: hold both buttons while the board powers up. Each LED blinks, then the buzzer chirps (only if `SELFTEST_SOUND` is 1), then button presses and dial movement are echoed over serial | Fix the wiring, then re-run the probe (`firmware/probe`) |
+| 1 | **Quest ⇄ laptop** | The Quest broadcasts `BOMBOO?` on UDP 7778; the bridge answers; TCP connect on 7777 (STRUCTURE_PLAN §3) | `PING`/`PONG` at 2 Hz | Run **pauses**; the Explorer sees "Lost the laptop"; auto-reconnect |
+| 2 | **Bridge ⇄ Uno** | The bridge opens each COM port at 115200 with **DTR off** and accepts the one answering `HELLO,BOMBOO,…` | `PING` at 4 Hz | `BRIDGE,ARDUINO,DOWN` → run pauses; the bridge re-scans every 2 s |
+| 3 | **Protocol contract** | Protocol v2 (GAMEPLAY_PLAN §5) and the capabilities in `HELLO` | `conformance.txt` passes on the bridge's virtual Arduino and the real board; the Quest compares capabilities with the GDD profile | Missing parts → the exhibit fallbacks + a warning in the connection panel |
+| 4 | **Uno ⇄ modules** | `Config.h` (§6) | **Self-test**: hold ◀+▶ at power-up: LEDs blink, the strip runs a rainbow at low brightness, inputs are echoed over serial, the buzzer chirps only if `SELFTEST_SOUND` is 1 | Fix the cable, then re-run the probe (`firmware/probe`) |
 
 ---
 
-## 5. Hybrid mode (fallback: real parts + virtual parts)
+## 5. Network setup (laptop)
 
-The PC screen draws any part the board **doesn't** report.
-
-- **Normally not needed:** the board now has every part, so `serial` is the default.
-- **Use it when a part is missing or broken**, e.g. the LCD cable is unplugged or a module is being tested elsewhere. The game draws that part on the PC screen, facing Hands, and play continues.
-- **New parts you're still designing** can also be tried this way: virtual first, real once the module arrives.
-- This works because the virtual and real bombs use the same protocol and capability names (TECHNICAL_PLAN §3.3).
-
-| `config.json` `device` | Inputs from | Outputs to |
-|---|---|---|
-| `virtual` | The PC screen | The PC screen and speakers |
-| `serial` **(default)** | The board | The board only. Puzzles needing missing parts are skipped |
-| `hybrid` | The board, plus the PC screen for anything the board lacks | The board, plus the PC screen for anything the board lacks |
+- Laptop and Quest on **the same network** with client-to-client traffic allowed. A **laptop hotspot** or a small travel router is the most reliable choice; public or campus Wi-Fi often blocks it.
+- **Windows Firewall:** allow `BombooBridge.exe` on private networks (TCP 7777 inbound, UDP 7778 inbound). Mark the network as **Private**.
+- Keep the laptop **plugged in** with sleep disabled during a session: USB power saving can drop the Arduino.
 
 ---
 
-## 6. Firmware configuration (single source: `firmware/BombooBomb/Config.h`)
+## 6. Firmware configuration (`firmware/BombooBomb/Config.h`)
 
 ```cpp
-// Grove kit as probed on 2026-12-10. Change only together with HARDWARE.md §1.
+// Grove kit probed on 2026-12-10 + the planned upgrade (§2). Change only together with HARDWARE.md.
 #define PIN_BUZZER    4    // Grove Buzzer v1.2: HIGH = sound. Set LOW first thing in setup()
-#define PIN_LED1      3    // Grove LED, digitalWrite only (tone() uses Timer2 = D3 PWM)
-#define PIN_LED2      5    // Grove LED, PWM ok
-#define PIN_BTN1      6    // Grove Button, active HIGH, INPUT
-#define PIN_BTN2      7    // Grove Button, active HIGH, INPUT
-#define PIN_POT       A1   // Grove Rotary Angle Sensor
-#define HAS_LCD       1    // Grove LCD RGB Backlight on an I2C port (0x3E text, 0x62 backlight)
+#define PIN_LED1      3    // digitalWrite only (tone() uses Timer2 = D3 PWM)
+#define PIN_LED2      5
+#define PIN_BTN_LEFT  6    // ◀  active HIGH
+#define PIN_BTN_RIGHT 7    // ▶  active HIGH
+#define PIN_BTN_UP    2    // ▲  new button
+#define PIN_BTN_DOWN  8    // ▼  new button
+#define PIN_POT       A1
+#define PIN_STRIP     A2   // WS2813 data
+#define BTN_COUNT     2    // 4 once the new buttons are plugged in
+#define HAS_STRIP     0    // 1 once the strip is plugged in
+#define STRIP_LEDS    30
+#define STRIP_MAX_BRIGHTNESS 64   // 25 %
+#define STRIP_MAX_MA  300
 #define BUZ_TONE      0    // 1 if bring-up step 5 shows the buzzer plays pitches
-#define SELFTEST_SOUND 0   // 0 = self-test stays silent
-// HELLO is built from these flags: BTN:2,POT:1,LED:2,BUZ[:TONE],LCD:RGB
+#define SELFTEST_SOUND 0
+// HELLO is built from these flags.
 ```
-
-Unity's matching profile is `DeviceProfile` **`Grove-Current`**: 2 buttons labelled **B1/B2**, 1 knob, 2 LEDs, a buzzer, and the RGB LCD.
 
 ---
 
-## 7. Bring-up checklist (now, quietest steps first)
+## 7. Bring-up checklist (quietest steps first)
 
 Each step has its own small sketch in `firmware/tests/`.
 
 | # | Step | Sound? | Pass |
 |---|---|---|---|
 | 1 | Probe: I2C scan + pin report + live recording | Silent | ✅ Done (§1) |
-| 2 | `test_leds`: LED 1 and LED 2 blink in turn | Silent | Both light up |
-| 3 | `test_inputs`: echo B1/B2 and the knob over serial | Silent | ✅ Already seen in the probe recording |
-| 4 | `test_buzzer_beep`: **one** 100 ms beep. Only when noise is OK | 1 beep | You hear one short beep and then silence |
-| 5 | `test_buzzer_tone`: 3 short notes (C, E, G), only when noise is OK | 3 notes | Different pitches → `BUZ_TONE 1`. Same pitch → beeps only |
-| 6 | **Serial link (spike S5):** the Unity test scene finds the board by `HELLO` with DTR off | Silent | Round trip under 30 ms, **no reset** and no chirp on connect |
-| 7 | Firmware v1 + `conformance.txt` | Silent (unless a sound test) | Passes the same script as the virtual bomb |
-| 8 | Grove LCD: I2C scan | Silent | ✅ Done: 0x3E (text) and 0x62 (backlight) found |
-| 9 | `test_lcd`: text on both rows, 8 custom glyphs, then the backlight cycles red, green, blue, amber | Silent | ✅ Done (10 Dec 2026): text, all 8 glyphs and all 4 colours confirmed by eye |
+| 2 | Grove LCD: I2C scan | Silent | ✅ Done: 0x3E + 0x62 |
+| 3 | `test_lcd`: text, 8 custom glyphs, backlight colours | Silent | ✅ Done (10 Dec 2026), confirmed by eye |
+| 4 | `test_leds`: LED 1 and LED 2 blink in turn | Silent | Both light up |
+| 5 | `test_buzzer_tone`: one beep, then 3 notes, **only when noise is OK** | Yes | Different pitches → `BUZ_TONE 1` |
+| 6 | **Bridge ⇄ Arduino (spike S3)** | Silent | Found by `HELLO`, no reset or chirp, 10,000 lines without loss |
+| 7 | *(new parts)* Buttons ▲▼: run the probe, press each | Silent | D2 and D8 go HIGH when pressed → `BTN_COUNT 4` |
+| 8 | *(new parts)* `test_strip`: rainbow at 25 %, then the pulse pattern, while the PC sends 20 lines/s (spike S6) | Silent | Smooth animation, every line ACKed, current within budget → `HAS_STRIP 1` |
+| 9 | Firmware v2 + `conformance.txt` | Silent | Passes the same script as the bridge's virtual Arduino |
 
 ---
 
-## 8. Expansion budget
+## 8. Expansion budget (after the upgrade)
 
-| Port | Now | Can take |
-|---|---|---|
-| D2 | free | Button, LED, switch, sensor |
-| D3 | LED 1 | — |
-| D4 | Buzzer | — |
-| D5 | LED 2 | — |
-| D6 | Button 1 | — |
-| D7 | Button 2 | — |
-| D8 | free | Button, LED, a two-signal module (also uses D9) |
-| A0, A2, A3 | free | Analog sensors (light, sound, a second knob), or buttons |
-| I2C ×4 | 1 used: **LCD** | 3 more I2C modules (each needs its own address) |
-| UART | reserved | Never use (USB serial) |
-
-So there's room for **five more single-signal modules plus three more I2C modules**. If your puzzles need more, the next step is a Grove I/O expander on I2C, or an Arduino Mega.
+| Port | Use |
+|---|---|
+| D2 | ▲ button |
+| D3, D5 | LEDs 1–2 |
+| D4 | Buzzer |
+| D6, D7 | ◀ ▶ buttons |
+| D8 | ▼ button |
+| A1 | Knob |
+| A2 | LED strip |
+| **A0, A3** | **Free** (one sensor or button each) |
+| I2C ×4 | 1 used (LCD), 3 free |
+| UART | Reserved (USB serial) |
