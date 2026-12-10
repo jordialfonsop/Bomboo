@@ -46,7 +46,7 @@ def find_browser(explicit):
     sys.exit("No Chrome/Edge found. Pass --browser PATH or set BOMBOO_BROWSER.")
 
 DOCS = [
-    ("GAME_DESIGN", "Part 1", "Game Design"),
+    ("GAME_DESIGN", "Part 1", "Core Game & UI"),
     ("TECHNICAL_PLAN", "Part 2", "Technical Plan"),
     ("IMPLEMENTATION_PLAN", "Part 3", "Implementation Process"),
     ("SETUP_GUIDE", "Part 4", "Setup Guide"),
@@ -229,13 +229,13 @@ def main():
   <div class="inner">
     <div class="kicker">Asymmetric co-op &middot; Quest 3 + Arduino</div>
     <h1>Bomboo</h1>
-    <div class="sub">Complete plan: game design, technical architecture, implementation process and setup guide</div>
+    <div class="sub">Complete plan: core game &amp; UI, technical architecture, implementation process and setup guide</div>
     <div class="rule"></div>
     <div class="meta">Plan version 1 &middot; built {today}<br>
       Unity 6 (PC, Meta Quest Link, passthrough) &middot; Arduino Uno &middot; MR Utility Kit QR tracking</div>
   </div>
   <div class="contents">
-    <div><b>Part 1</b>Game Design</div>
+    <div><b>Part 1</b>Core Game &amp; UI</div>
     <div><b>Part 2</b>Technical Plan</div>
     <div><b>Part 3</b>Implementation Process</div>
     <div><b>Part 4</b>Setup Guide</div>

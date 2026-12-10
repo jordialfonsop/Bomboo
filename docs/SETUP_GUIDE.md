@@ -1,6 +1,8 @@
 # Bomboo — Setup Guide
 
-How to set up and run Bomboo, from installing the software once to running a game session. It describes the finished v1.0 game (IMPLEMENTATION_PLAN, phase P11). Update it whenever a step changes during development.
+How to set up and run Bomboo, from installing the software once to running a game session. It describes the finished v1.0 game (IMPLEMENTATION_PLAN, phase B5). Update it whenever a step changes during development.
+
+> **No Arduino yet?** Bomboo also runs in **virtual bomb mode**: Hands plays on the PC screen and a cardboard box stands in for the bomb. Steps that only apply to the real Arduino are marked *(hardware)*. Virtual mode has its own start-up list in §4b.
 
 ---
 
@@ -49,15 +51,18 @@ How to set up and run Bomboo, from installing the software once to running a gam
 2. Measure the QR: it must be exactly **10 cm** wide. If it isn't, fix the printer scaling and print again.
 3. Glue it **perfectly flat** to the back panel. Use the spare copy if the original gets bent or dirty.
 
-### 2.5 `config.json` settings
+### 2.5 Audio output
+- **Virtual bomb mode:** in the Link app's audio settings, send VR audio to the **PC speakers** (or a speaker on the table). Over Link, game audio otherwise plays only in the headset, and Hands would never hear the buzzer.
+- **Real Arduino:** the piezo makes its own sound, so switch VR audio back to the **headset** for spatial sound.
+
+### 2.6 `config.json` settings
 
 | Key | Default | Meaning |
 |---|---|---|
-| `comPort` | `"auto"` | `"auto"` scans the ports, or set e.g. `"COM5"` |
-| `useMock` | `false` | `true` plays with the on-screen virtual bomb (no Arduino) |
-| `hasWires` | `true` | `false` uses the virtual-wires version of Live Wires |
-| `hasDial` | `true` | `false` uses the button version of Frequency Lock |
-| `defaultDifficulty` | `"Easy"` | Easy / Normal / Hard / Training |
+| `device` | `"virtual"` | `"virtual"` = the bomb on the PC screen; `"serial"` = the real Arduino |
+| `virtualProfile` | `"Kit-Full"` | Which hardware the virtual bomb pretends to have: `Kit-Minimum`, `Kit-Dial` or `Kit-Full`. With the real Arduino this is ignored, and the Arduino reports its own parts |
+| `comPort` | `"auto"` | *(hardware)* `"auto"` scans the ports, or set e.g. `"COM5"` |
+| `defaultMode` | `"Easy"` | Training / Easy / Normal / Hard |
 | `volumes` | `{ "master": 1.0 }` | Headset audio volume |
 | `boxDimensionsOverride` | `null` | Only if the box was rebuilt. Enter the new measurements (cm) |
 
@@ -101,7 +106,24 @@ How to set up and run Bomboo, from installing the software once to running a gam
 | 8 | Hands picks a difficulty on the LCD (**R/B** to change, **G** to confirm) | LCD: `WAITING FOR EYES` |
 | 9 | Eyes presses the **READY** hologram (trigger or pinch) | 3-2-1 arming → the round starts |
 
-**First time playing?** Pick **Training**. It's one module with no timer, and the "how to talk" card is open.
+**First time playing?** Pick **Training**. It's a single puzzle of your choice, with no timer and no strike limit, and the "how to talk" card is open.
+
+---
+
+## 4b. Starting a session with the virtual bomb (no Arduino)
+
+| # | Step | You should see |
+|---|---|---|
+| 1 | Tape the **cardboard bomb** to the table, back panel (QR) facing Eyes' chair | — |
+| 2 | Place the PC screen (or a turned-around laptop) facing **Hands' chair**, on the other side of the box | — |
+| 3 | In `config.json`, set `device` to `"virtual"` and pick a `virtualProfile` | — |
+| 4 | Set VR audio to the **PC speakers** (§2.5) | — |
+| 5 | Connect Link and launch `Bomboo.exe` | The PC screen shows the **virtual bomb** full-screen, with its LCD on the lobby menu |
+| 6 | Eyes sits down and looks at the back of the cardboard box | "Locked ✓", and the twin appears on the box |
+| 7 | Hands picks a difficulty with the on-screen R/B buttons and confirms with G (or keys `1`–`4`) | `WAITING FOR EYES` |
+| 8 | Eyes presses **READY** | 3-2-1 arming → the round starts |
+
+**Controls for Hands:** click the buttons, or use `R B Y G` / `1`–`4`. Mouse wheel or drag turns the dial. Click a wire to pull it. **F1** opens the game-master panel, so keep it closed while playing, because it can show spoilers.
 
 ---
 
@@ -113,7 +135,7 @@ How to set up and run Bomboo, from installing the software once to running a gam
 >
 > Talk to each other. Hands: describe what you see. Eyes: decide what to do. Solve every module before the timer hits zero. Three mistakes and it explodes.
 >
-> Hands, the code on your screen (like `K7-Q2`) is the **serial tag**. Eyes will need it, so say it out loud straight away.
+> Hands, if your screen shows a code like `K7-Q2` while arming, that's the bomb's **serial tag**. Read it out loud, because some puzzles may need it.
 
 **Between rounds**
 - **Plug all 4 wires back in.** The lobby won't start until they're in.
@@ -145,6 +167,8 @@ How to set up and run Bomboo, from installing the software once to running a gam
 | A wire pull isn't registered | Re-seat the jumper fully. Run the self-test (R + G at power-up) to find a loose connection. |
 | Buzzer silent | Run the self-test. If it's still silent, check the buzzer lead inside the box. |
 | Game won't start from the lobby | Not all 4 wires are in (LCD says `INSERT ALL WIRES`), or Eyes hasn't pressed READY. |
+| Hands can't hear the buzzer (virtual mode) | VR audio is going to the headset. Switch the Link app's audio output to the PC speakers (§2.5). |
+| PC screen shows the headset view instead of the virtual bomb | The desktop window must show only the virtual bomb. Check `device` is `"virtual"`, and close the F1 panel. |
 | Field guide text hard to read | Clean the headset lenses, adjust the headset fit and IPD, and make the room lighting brighter. |
 
 ---
