@@ -1,6 +1,6 @@
 # Bomboo — Part 1: Structural Plan
 
-Everything the game needs **before** any exhibit can work: the platform and build, the link between the headset and the Arduino, tracking, locomotion, the physical room and the virtual museum layout, scene flow, pause and recovery, and the tools to develop and run it.
+Everything the game needs **before** any exhibit can work: the platform and build, the link between the headset and the Arduino, passthrough and the room layout, the physical room and how the museum is placed in it, scene flow, pause and recovery, and the tools to develop and run it.
 
 **Design source:** `docs/Game Design Document_Bomboo.pdf` (the GDD). Part 2 (GAMEPLAY_PLAN) covers the mechanics, Part 3 (VISUALS_PLAN) the visuals, and the IMPLEMENTATION_PLAN puts all three on one timeline.
 
@@ -44,13 +44,13 @@ Everything the game needs **before** any exhibit can work: the platform and buil
 | Topic | Decision | Why |
 |---|---|---|
 | Platform | **Quest 3 standalone** (Android APK). The Editor over Quest Link is used only for fast iteration | GDD + your setup. No PC tether during play |
-| Engine | Unity 6 LTS, URP, **OpenXR plugin + Meta XR SDK** (Core + Interaction SDK) | Interaction SDK gives grab-and-throw, poke, snap-to-socket and teleport out of the box |
+| Engine | Unity 6 LTS, URP, **OpenXR plugin + Meta XR SDK** (Core + Interaction SDK) | Interaction SDK gives grab-and-throw, poke and snap-to-socket out of the box |
 | Headset ⇄ Arduino | **Laptop bridge over Wi-Fi** (TCP). The Arduino stays on the laptop's USB | The Quest can't reach the laptop's serial port. A plain text relay keeps the bridge tiny and the protocol the same end to end |
 | Bridge language | **C# / .NET 8** console app | Same language as Unity, `System.IO.Ports` works, a single small `.exe`. (Python with pyserial is a fine alternative if you prefer it) |
 | Discovery | The Quest **broadcasts** `BOMBOO?` on UDP :7778; the bridge replies with its IP. Manual IP entry as a fallback | Sending a broadcast needs no Android multicast lock; receiving one would |
 | Serial integrity | Every PC→Arduino line carries a **sequence number**; the Arduino replies `ACK`; the bridge resends after 60 ms (3 tries) | The LED strip library disables interrupts while it writes, so the Uno can drop incoming bytes (§4.3) |
-| Tracking | Quest inside-out tracking only: head, controllers (hands optional). **No QR, no passthrough** | The museum is fully virtual |
-| Movement | **Teleport + snap turn** by default, plus real walking inside each exhibit's 2 × 2 m zone. Smooth locomotion as an option | Comfort for first-time players; the museum is bigger than any room |
+| Reality | **Passthrough mixed reality** on the Quest 3's **room layout** (Space Setup: walls, floor, furniture), loaded with **Meta MR Utility Kit**. The boundary (Guardian) is suppressed and never used | The exhibits are placed onto the Explorer's real room |
+| Movement | **Real walking only.** No teleport, no artificial turning, no smooth locomotion (§5.2) | The game happens in the real room; moving the player artificially would pull the exhibits off the walls and floor they sit on |
 
 ---
 
@@ -79,16 +79,18 @@ Everything the game needs **before** any exhibit can work: the platform and buil
 BombooBridge.exe [--port COMx | --virtual] [--tcp 7777]
 ```
 
-1. **Finds the Arduino** by opening each COM port at 115200 with **DTR off** (no reset, no buzzer chirp) and waiting for `HELLO,BOMBOO,…`. Remembers the last good port.
+1. **Finds the Arduino** by opening each COM port at 115200 with **DTR off** (no reset, no buzzer chirp), asking `HELLO?` and waiting for `HELLO,BOMBOO,…`. Remembers the last good port (`%LOCALAPPDATA%\Bomboo`) and tries it first. A port that's slow to open (Bluetooth serial) is skipped, not waited on.
 2. **Serves one Quest** on TCP :7777, and answers discovery on UDP :7778. A new connection replaces an old one (for app restarts).
-3. **Relays lines**: Quest → Arduino with `#seq,` added and ACK/resend; Arduino → Quest unchanged.
-4. **Health**: pings the Arduino at 4 Hz, and tells the Quest `BRIDGE,ARDUINO,UP,<port>` / `BRIDGE,ARDUINO,DOWN`. Re-scans the ports every 2 s while the Arduino is missing.
-5. **Logs** every line with a timestamp to `logs/bridge-<date>.log`, for debugging and replay.
-6. **Operator commands** typed in the console: `status`, `skip`, `time +60`, `pause`, `resume`, `restart`, `lcd`. They're sent to the Quest as `OP,…` messages, and the Quest stays the authority.
+3. **Relays lines**: Quest → Arduino with `#seq,` added and ACK/resend, one line in flight at a time; Arduino → Quest unchanged. It answers the Quest's heartbeat itself (`PING[,n]` → `PONG[,n]`). A Quest line longer than 58 characters (it wouldn't fit the board's 64 bytes with `#seq,`) is refused with `BRIDGE,REJECT,TOO_LONG`. Lines that arrive while the Arduino is down are dropped: the Quest re-sends its state when the board says `HELLO`.
+4. **Health**: pings the Arduino at 4 Hz; nothing heard for 1 s means it's down. Tells the Quest `BRIDGE,ARDUINO,UP,<port>` followed by the board's `HELLO` (also on every Quest connect), or `BRIDGE,ARDUINO,DOWN`. Re-scans the ports every 2 s while the Arduino is missing.
+5. **Logs** every line with a timestamp to `logs/bridge-<date>.log` (`--logs DIR` to move it), for debugging and replay. Heartbeats are left out; ACKs and the framed `#seq` lines are in the file but not the console.
+6. **Operator commands** typed in the console: `status`, `skip`, `time +60`, `pause`, `resume`, `restart`, `lcd`. The game ones are sent to the Quest as `OP,SKIP`, `OP,TIME,±s`, `OP,PAUSE`, `OP,RESUME`, `OP,RESTART`, and the Quest stays the authority. `lcd` asks the board `LCD?` (bridge-only; the answer isn't passed to the Quest).
 7. **`--virtual` mode**: a fake Arduino in the console for working without the board.
    - Keys: arrows = the 4 buttons, `[` `]` = the knob.
    - It prints the 16×2 LCD and the LED strip as text.
-   - It runs the same mode logic as the firmware (Part 2 §4).
+   - It speaks the link protocol like the firmware (HELLO, PING, `#seq`/ACK with duplicates ignored, `LCD?`) and announces the full GDD profile plus `VIRTUAL`.
+   - `unplug` / `plug` simulate the USB cable, for testing pause and recovery.
+   - It gets the same mode logic as the firmware (Part 2 §4) when firmware v2 is written in P3; until then the buttons send raw `BTN` edges and the LCD shows the mode, icon, timer and knob.
 
 ### 3.2 BridgeClient (Quest)
 
@@ -141,24 +143,27 @@ All pauses freeze the timer on both sides. The operator can also `pause` and `re
 
 ## 5. Tracking, locomotion and interaction
 
-### 5.1 Tracking and calibration
-- **Inside-out tracking** only. Set the Guardian to **room-scale** with a clear play area.
-- **Floor level:** use the Guardian floor. "Reset floor" in the settings panel.
-- **Start alignment:** the lobby shows a glowing **start marker** in the Main Hall. The Explorer stands in the **middle of their real play area** and holds the Meta button to recenter. The game then places the rig so the marker is under their feet, facing the bomb.
+### 5.1 Passthrough and the room layout
+- **Passthrough** is on for the whole run: the Explorer sees their real room, with the virtual exhibits placed in it.
+- **Room layout:** the Quest 3's **Space Setup** (walls, floor, ceiling, furniture) is loaded at start with **MR Utility Kit** (`MRUK`, scene permission requested on first launch). It's done once per room, in the headset's settings; the lobby refuses to start without it and says so.
+- **The Guardian plays no part.** The app declares boundary suppression (Meta's *boundary visibility* support) and hides it while passthrough is on; nothing reads its size.
+- **Floor:** the room layout's floor anchor gives the floor height and the floor rectangle (`RoomFloor`): long side along x. **Minimum 3 × 3 m of floor, 4 × 4 m recommended.** Below that the lobby shows a warning with the measured size.
+- **Real floor, walls and furniture** become invisible colliders (MRUK `EffectMesh`, mesh hidden): thrown spheres bounce off them. Hiding virtual objects behind real ones (occlusion) is a P2 item, with a depth-only shader tested on the device or Meta's Depth API.
+- **Tracking origin:** floor level. The room layout's anchors already sit in the real room, so there's no recentering step.
 
-### 5.2 Locomotion (comfort first)
+### 5.2 Movement: real walking only
 
-| Mechanic | Default | Options |
-|---|---|---|
-| Teleport | Thumbstick forward → arc → release | Valid targets: floor in walkable areas only (a NavMesh-baked teleport layer) |
-| Turning | Snap turn 30° | 15°/45°, or smooth turn |
-| Smooth locomotion | Off | On, with a comfort vignette |
-| Real walking | Always | Within each exhibit's **2 × 2 m interaction zone** |
+The Explorer moves by walking and turning their body, nothing else.
 
-- **Teleport anchors:** each exhibit has a marked spot placed so its whole interaction fits within arm's reach plus the 2 × 2 m zone.
-- **Wall safety:** if the head goes inside geometry (walking through a virtual wall), the view **fades to black** until the player steps back.
-- **Exhibit 4 bridge:** teleporting there is limited to **the two tiles of the next row**. With a long real play area (≥ 3.5 m), a "walk the bridge" option turns that limit off.
-- **Falling** (Exhibit 4): no camera drop. Instead: tile crack → 0.3 s fade to black with a falling sound → respawn at the bridge start → fade in. This avoids motion sickness.
+| | |
+|---|---|
+| Walking | 1:1, around the real room |
+| Turning | The player's body |
+| Teleport, snap/smooth turn, smooth locomotion | **None.** The thumbsticks don't move the player. (Meta's interaction rig ships them; `RigSetup` switches every locomotion component off) |
+
+- **Safety:** the Explorer sees the real room the whole time, so walls and furniture are visible. Virtual pieces that stand on the floor (the bridge tiles, the bomb pedestal) are placed on **free floor**, away from furniture.
+- **Falling** (Exhibit 4): **nothing moves the player.** Tile cracks and drops → 0.3 s fade to black with a falling sound → fade back in with a **lit path over the chasm** → the Explorer **walks back** to the start platform on it → the bridge resets.
+- **Feet aren't tracked:** standing on a tile means the **head** is over it for **0.25 s** (*default*, tuned in S5), so leaning over to look isn't a step.
 
 ### 5.3 Interaction (Meta Interaction SDK)
 
@@ -167,7 +172,7 @@ All pauses freeze the timer on both sides. The operator can also `pause` and `re
 | Swing a painting open | Grab + one-axis hinge constraint | 1 |
 | Throw spheres | Grab with **throw** (velocity from tracked history, tuned in spike S4) | 2 |
 | Tap colour stones | **Poke** (controller tip or finger) | 3 |
-| Step onto tiles | Teleport onto a tile | 4 |
+| Step onto tiles | Walk onto a tile (head over it for 0.25 s) | 4 |
 | Pick up and plug cables | Grab + **snap interactor** at the bomb's sockets | 5 |
 | Press menu buttons | Poke / ray | Lobby, results, settings |
 
@@ -181,12 +186,12 @@ All pauses freeze the timer on both sides. The operator can also `pause` and `re
 ```
    ┌────────────────────── Real room ───────────────────────────┐
    │                                                            │
-   │   ┌──────── Explorer's play area ────────┐                 │
-   │   │  at least 2 x 2 m (2.5 x 2.5 better) │                 │
-   │   │            (o) start spot            │                 │
-   │   │          Guardian boundary           │                 │
+   │   ┌──────── Explorer's room area ────────┐                 │
+   │   │  at least 3 x 3 m of free floor      │                 │
+   │   │  (4 x 4 better), scanned in          │                 │
+   │   │  Space Setup with its furniture      │                 │
    │   └──────────────────────────────────────┘                 │
-   │            1-2 m gap (outside the Guardian)                │
+   │            1-2 m gap                                       │
    │   ┌────────── Defuser's table ───────────┐                 │
    │   │  bomb console (facing the Defuser)   │                 │
    │   │  laptop + bridge (screen turned away)│                 │
@@ -195,47 +200,46 @@ All pauses freeze the timer on both sides. The operator can also `pause` and `re
    └────────────────────────────────────────────────────────────┘
 ```
 
-- The Defuser's table is **outside the Guardian**, close enough to talk at normal volume (the game relies on voice).
-- The Defuser sits **facing the play area**, so they can watch the Explorer and stop them if needed. The Arduino box faces the Defuser.
+- **Run Space Setup** in the room before the first session (Settings → Physical space → Space Setup), and again if the furniture moves. The museum is placed from it.
+- The Explorer's part of the room should have **free floor** for the Egypt bridge along one wall; the game picks the long wall with less furniture.
+- If the Defuser's table is inside the scanned room, scan it as furniture, so nothing virtual is put over it.
+- The Defuser sits **facing the Explorer**, close enough to talk at normal volume (the game relies on voice). The Arduino box faces the Defuser.
 - Keep the laptop's screen **turned away from the Explorer**. It shows only the bridge console anyway.
 - **Optional:** cast the headset view (Meta app → Cast) to a TV for spectators. The Defuser shouldn't see it, or it spoils the communication.
 
 ---
 
-## 7. The virtual museum layout
+## 7. Placing the museum in the room
 
-One open-plan room. **All wings are visible from the start** (GDD), but exhibits only **wake up in order**.
+The museum is **overlaid on the real room**. **All exhibits are visible from the start** (GDD), but they only **wake up in order**. Each wing takes **one real wall** (or the floor along it), so the Defuser's icon turns into a direction to face. *(The mapping below is the default; the theme dressing per wall is open, see VISUALS_PLAN.)*
 
 ```
-                    ┌─────────────────────────┐
-                    │  1  RENAISSANCE ART     │
-                    │  safe behind painting   │
-                    │       (A) anchor        │
-      ┌─────────────┼─────────────────────────┼─────────────┐
-      │ 3 PREHISTORY│        MAIN HALL        │ 2 NATURAL   │
-      │  monolith   │  [c1]            [c2]   │   HISTORY   │
-      │ (A) anchor  │        * BOMB *         │ glass wall  │
-      │             │  [c3]            [c4]   │ (A) anchor  │
-      │             │        (o) start        │             │
-      └─────────────┼─────────────────────────┼─────────────┘
-                    │  4  ANCIENT EGYPT       │
-                    │  bridge of Maat:        │
-                    │  start =5 rows= end     │
-                    └─────────────────────────┘
-   (A) teleport anchor   [c1-c4] display cases   (o) start marker
+                         wall N: 2  NATURAL HISTORY
+                         (glass panel with the 25 cm gap, 0.4 m off the wall)
+            ┌──────────────────────── real room ────────────────────────┐
+   wall W:  │  (x) throw spot, 2 m from the panel                        │  wall E:
+   1 RENAIS-│                                                            │  3 PREHISTORY
+   SANCE    │                * BOMB *  pedestal on free floor            │  monolith with the
+   painting │                                                            │  colour stones
+   + safe   │ start ▒ ▒ ▒ ▒ ▒  chasm opens in the floor for Exhibit 4  end │
+            └────────────────────────────────────────────────────────────┘
+                         wall S: 4  ANCIENT EGYPT (bridge along it)
+   display cases c1-c4: one beside each wing's exhibit, on or against that wall
 ```
 
-| Area | Approx. size | Must contain |
+| Piece | Where | Notes |
 |---|---|---|
-| Main Hall | 12 × 12 m | Start marker, 4 glass display cases (one per wing), central bomb pedestal with 4 sockets, sightlines into all wings |
-| Each wing | 8 × 8 m | The exhibit set-piece, a teleport anchor, theme dressing, a **dormant / active / done** lighting setup |
-| Egypt bridge | ~2.5 × 9 m over a chasm | Start platform, 5 rows of 2 tiles (≈ 1.2 m apart), end platform, the question board above the next row |
+| Wing exhibits 1–3 | Against a real wall (painting and safe, glass panel, monolith) | Fixed real-world sizes; the wall is picked by direction from the room centre, skipping walls blocked by furniture |
+| Egypt bridge | Free floor along one long wall: ≈ 1.6 m deep, the room's length | Start and end platforms (0.5 m), 5 rows of 2 tiles (0.5 m wide, 0.7 m apart). Row spacing = (length − 1 m) / 5: **0.4 m in a 3 m room, 0.6 m in 4 m** |
+| Bomb pedestal + sockets | Free floor near the room centre | Rises out of the floor for the finale |
+| Display cases | One beside each wing | So "the case by the dinosaur" is findable |
 
 **Rules for the layout**
-- Every set-piece is in clear **line of sight** from the Main Hall, so "the wing with the dinosaur" is findable from the Defuser's description.
-- **No duplicated icons** in the museum: the LCD icon must be the only route signage (the GDD's navigation loop). Wing names are not shown in VR until the wing is completed.
-- Walkable floor only where the teleport arc should land; railings and plinths block the rest.
-- **Occlusion:** partition walls and archways between wings, so occlusion culling can hide 2–3 wings at a time (VISUALS_PLAN §8).
+- **Built at runtime from the room layout** (`MuseumLayout`, with `RoomSpace` for the free-floor checks), never from the boundary. Props keep their sizes; only their placement adapts. Spike S5's `RoomFitLayout` is the prototype.
+- **Avoid furniture:** nothing virtual that the Explorer walks on or around overlaps a furniture volume. P2 replaces the floor's bounding rectangle with the largest free rectangle inside the floor outline.
+- **The chasm only exists during Exhibit 4**, then closes again. In the spike and the P4 greybox it's a flat black patch on the floor (shown from when Exhibit 4 becomes current until it's solved); a proper hole (the real floor hiding the chasm's sides) needs the P2 occlusion work.
+- **The end of the bridge is only reachable over it:** a railing closes the end platform off, and the crossing only counts from the start platform.
+- **No duplicated icons** in the museum: the LCD icon must be the only route signage (the GDD's navigation loop). Wing names are not shown until the wing is completed.
 
 ---
 
@@ -246,14 +250,14 @@ One open-plan room. **All wings are visible from the start** (GDD), but exhibits
 ```
 Assets/Bomboo/
   Runtime/
-    Core/        GameManager, GameState, RunTimer, SeededRandom, Checkpoint, Settings, Penalties
+    Core/        GameManager, RunLogic (states, timer, penalties, pause, checkpoint), RunTypes (SeededRandom, rules), ExhibitBase, PlaceholderExhibit
     Net/         BridgeClient, Discovery, Protocol (encode/decode), BombLink (typed API over the protocol)
     Exhibits/    ExhibitBase, ExhibitRegistry, Safe/, GlassWall/, Monolith/, MaatBridge/, Finale/
-    Museum/      WingController (dormant/active/done), DisplayCase, BombPedestal, NavIconIds
-    Player/      RigSetup, Locomotion, ComfortSettings, HeadInWallFade, FallRespawn
+    Museum/      MuseumLayout (places wings and Main Hall in the room), WingController (dormant/awake/engaged/done), MainHallDisplay, PokeButton, NightMood, DisplayCase
+    Player/      RigSetup (passthrough, boundary suppressed, locomotion off), RoomFloor, RoomSpace, FallAndWalkBack
     UI/          WristMenu, Banners, LobbyPanel, ResultsPanel, ConnectionPanel
     Audio/       SoundBank, MusicStates
-  Editor/        ExhibitSandboxWindow, FakeBridge (in-Editor virtual Arduino), BuildTools
+  Editor/        ExhibitSandboxWindow, Link/FakeBridge + Fake Bomb Console window, BuildTools, MuseumSceneBuilder, SpikeSceneBuilder
   Tests/         EditMode (logic, protocol), PlayMode (full run with FakeBridge)
 bridge/BombooBridge/   .NET 8 console app (+ tests)
 firmware/BombooBomb/   Arduino sketch v2 (+ firmware/tests/)
@@ -269,7 +273,7 @@ firmware/BombooBomb/   Arduino sketch v2 (+ firmware/tests/)
 | Tool | Where | What |
 |---|---|---|
 | Bridge console | Laptop | Connection status, the live protocol log, `skip`, `time ±`, `pause`, `restart`, and `lcd` (shows what the LCD shows) |
-| Wrist menu | Quest (left controller ☰) | Comfort settings, connection info, recenter, "Resume run?", and a hidden debug page (hold both thumbsticks 2 s): skip exhibit, add time, show solutions |
+| Wrist menu | Quest (left controller ☰) | Room size, connection info, "Resume run?", and a hidden debug page (hold both thumbsticks 2 s): skip exhibit, add time, show solutions |
 | Run log | Quest → `Application.persistentDataPath/logs` | One CSV row per exhibit: time taken, errors, falls, misses. Pull it with `adb pull` |
 | Bridge log | Laptop `logs/` | Every line in both directions, timestamped |
 
@@ -279,9 +283,9 @@ firmware/BombooBomb/   Arduino sketch v2 (+ firmware/tests/)
 
 | # | Spike | Pass |
 |---|---|---|
-| S1 | **Standalone APK**: an empty URP scene with the rig, teleport and a few test props | Installs, runs at **90 Hz** steady, controllers tracked |
+| S1 | **Standalone MR APK**: passthrough, boundary suppressed, the room layout loaded through MR Utility Kit, the rig with locomotion off | Installs, runs at **90 Hz** steady with passthrough, controllers tracked, the room's floor and furniture read correctly |
 | S2 | **Quest ⇄ bridge over your Wi-Fi**: discovery, connect, 1,000 PINGs | Found automatically, round trip < 30 ms median and < 80 ms at the 99th percentile, reconnects after toggling Wi-Fi |
 | S3 | **Bridge ⇄ Arduino**: DTR-off connect, HELLO, ACK/resend | No reset and no chirp on connect; 10,000 lines with zero lost or duplicated |
 | S4 | **Throwing feel**: spheres through a 25 cm gap at 2 m | Testers land at least 1 in 3 throws after a minute of practice |
-| S5 | **Bridge comfort**: teleport onto tiles, fall and respawn | 5 testers, nobody uncomfortable |
+| S5 | **Bridge in the real room**: walk the tiles over a chasm cut into the floor, fall, walk back on the lit path | 5 testers, nobody uncomfortable, nobody feels a fall was unfair (head-position detection) |
 | S6 | **LED strip + serial** *(when the strip arrives)*: the pulse animation running at 60 fps while the PC sends 20 lines/s | No lost commands (ACKs all arrive); pulse looks smooth |

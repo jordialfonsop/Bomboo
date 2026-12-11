@@ -91,6 +91,7 @@ def preprocess(md: str) -> str:
             if prev.strip() and not LIST_RE.match(prev) and not prev.startswith(" ") and not indent:
                 out.append("")
         line = line.replace("- [ ] ", "- \u2610 ")
+        line = line.replace("- [~] ", "- \u2610 *Partly:* ")
         line = re.sub(r"^(\s*\d+\.\s)\[ \] ", "\\1\u2610 ", line)
         line = line.replace("\U0001F6A6 ", "")
         out.append(line)

@@ -13,7 +13,7 @@ How to set up and run Bomboo: the Quest 3 runs the game **standalone**, and the 
 | The **bomb console** | Arduino Uno + Grove shield: LCD, knob, 4 buttons (D-pad), LED strip, buzzer |
 | USB cable for the Arduino (1–2 m) | Into the laptop |
 | Wi-Fi | **Laptop hotspot** or a small travel router. Shared Wi-Fi often blocks devices from talking to each other |
-| Room | A clear play area of at least **2 × 2 m** (2.5 × 2.5 m is better), plus a table and chair for the Defuser outside it |
+| Room | At least **3 × 3 m of free floor** (4 × 4 m is better), scanned once with the Quest's **Space Setup** (walls and furniture). Plus a table and chair for the Defuser |
 | Spares | Grove cables, a spare USB cable, controller batteries |
 
 ---
@@ -32,11 +32,12 @@ How to set up and run Bomboo: the Quest 3 runs the game **standalone**, and the 
 4. If the Arduino IDE is installed, **close its Serial Monitor** before every session: it locks the port.
 
 ### 2.3 Arduino firmware (only for a new board or after changes)
-1. Install **Arduino IDE 2.x** and the **Adafruit NeoPixel** library (Library Manager).
+1. Install **Arduino IDE 2.x**. (The **Adafruit NeoPixel** library is needed only once the LED strip is fitted, `HAS_STRIP 1`.)
 2. Check `firmware/BombooBomb/Config.h` matches the modules on the shield (HARDWARE §1, §6).
 3. **Unplug the buzzer's Grove cable** (port D4); it sounds while the board resets during an upload.
 4. Open `firmware/BombooBomb/BombooBomb.ino`, choose **Arduino Uno** and its COM port, **Upload**. Plug the buzzer back in.
-5. **Self-test:** hold **◀ + ▶** while plugging the USB in. The LEDs blink, the strip shows a dim rainbow, and every button and the knob are echoed in the Serial Monitor (115200 baud). Close the IDE afterwards.
+5. Close the IDE, then **check the board** from the repo folder: `bridge/BombooBridge/bin/Debug/net8.0/BombooBridge.exe --conformance firmware/conformance.txt` (or `dotnet run --project bridge/BombooBridge -- --conformance firmware/conformance.txt`). It must end with `PASSED`. The LCD shows `BOMBOO v2 / WAITING FOR VR` until the game starts.
+6. The firmware is **silent**: `BUZ_ENABLED 0` in `Config.h` mutes the buzzer completely. Set it to 1 only when sound is wanted.
 
 ### 2.4 Network
 - **Laptop hotspot (recommended):** Windows Settings → Network → Mobile hotspot → On. Connect the Quest to it (Quest Settings → Wi-Fi).
@@ -47,12 +48,12 @@ How to set up and run Bomboo: the Quest 3 runs the game **standalone**, and the 
 ## 3. Room layout
 
 ```
-   ┌──────── Explorer's play area (≥ 2 × 2 m, Guardian set) ────────┐
+   ┌──────── Explorer's area (≥ 3 × 3 m free floor, Space Setup done) ┐
    │                                                                │
    │                       ◎  start spot                            │
    │                                                                │
    └────────────────────────────────────────────────────────────────┘
-                 1–2 m gap (outside the Guardian)
+                 1–2 m gap
           ┌──────────── Defuser's table ────────────┐
           │  bomb console (facing the Defuser)      │
           │  laptop (screen turned away)            │
@@ -60,8 +61,8 @@ How to set up and run Bomboo: the Quest 3 runs the game **standalone**, and the 
 ```
 
 - Players talk by voice, so keep them within normal speaking distance.
-- The Defuser faces the play area and can see the Explorer.
-- In the headset, set a **room-scale Guardian** that covers the play area. The start spot is its centre.
+- The Defuser faces the Explorer and can see them.
+- In the headset, run **Space Setup** for this room (Settings → Physical space → Space Setup) and include the furniture. The game places the museum from it and hides the Guardian; redo the scan if the furniture moves.
 
 ---
 
@@ -71,7 +72,7 @@ How to set up and run Bomboo: the Quest 3 runs the game **standalone**, and the 
 |---|---|---|
 | 1 | Laptop on, hotspot on, Quest connected to it | — |
 | 2 | Plug the bomb console into the laptop | LCD: `BOMBOO v2` / `WAITING FOR VR`; strip: dim amber |
-| 3 | Run `BombooBridge.exe` | Console: `Arduino found on COMx` · `Waiting for Quest on 192.168.x.x` |
+| 3 | Run `BombooBridge.exe` | Console: `This laptop: 192.168.x.x` · `Arduino UP on COMx` |
 | 4 | Explorer puts on the headset, stands on the start spot, launches **Bomboo** | Connection panel: **Laptop ✓ · Bomb console ✓**. Console: `Quest connected` |
 | 5 | Explorer holds the **Meta button** to recenter | The start marker is under their feet, facing the bomb |
 | 6 | Defuser picks the difficulty with the knob and presses **▶** | LCD: `READY`; VR lobby shows the difficulty |
@@ -83,7 +84,7 @@ How to set up and run Bomboo: the Quest 3 runs the game **standalone**, and the 
 
 ## 5. Rules card (read this to the players)
 
-> **Explorer**, you're inside a museum at night. A bomb is ticking in the Main Hall. You can walk, teleport, grab and throw, but you can't see the bomb console.
+> **Explorer**, you're inside a museum at night. A bomb is ticking in the Main Hall. The museum's exhibits are in this room: walk to them for real. You can grab and throw, but you can't see the bomb console.
 >
 > **Defuser**, you have the bomb console: a screen, a knob, four buttons and a light strip. You can't see the museum.
 >
@@ -99,12 +100,16 @@ The bridge console accepts commands:
 
 | Command | Does |
 |---|---|
-| `status` | Connection, current exhibit, time left |
+| `status` | Quest and Arduino connections, messages delivered and resent, the log file |
 | `pause` / `resume` | Pause the run |
 | `time +60` / `time -60` | Adjust the timer |
-| `skip` | Complete the current exhibit (for demos or if something breaks) |
+| `skip` | Complete the current exhibit (for demos or if something breaks); in the lobby, start a run |
+| `enter` | Count the Explorer as in the current wing (if they can't reach it, or tracking is off) |
+| `poke eye` | Act as if the Explorer poked part of the current exhibit (testing: `eye`, `R`, `B`, `G`, `Y`; on the Maat bridge `L`/`R` steps on the live row's tile, `end` reaches the far platform; in the finale `P23` pushes cable 2 into socket III) |
 | `restart` | Back to the lobby |
 | `lcd` | Shows what the LCD shows |
+| `quiet` / `verbose` | Hide or show the protocol lines (they're always in the log file) |
+| `quit` | Stop the bridge (or Ctrl+C) |
 
 ---
 
@@ -129,16 +134,16 @@ The bridge console accepts commands:
 | A button or the knob doesn't react | Re-seat its Grove cable; run the self-test (◀ + ▶ at power-up) |
 | LED strip dark | Check its Grove cable on **A2**, and `HAS_STRIP 1` in `Config.h` |
 | The app crashed or was closed | Relaunch it: "Resume run?" restores the exhibit and time |
-| Explorer feels unwell | Pause (wrist menu or `pause`), switch to teleport + snap turn, enable the vignette |
-| Tracking jumps or drifts | Improve the room lighting; recenter from the wrist menu |
+| Explorer feels unwell | Pause (wrist menu or `pause`) and take the headset off for a minute. There's no artificial movement, so it's usually the fall fade: say so before Exhibit 4 |
+| Tracking jumps or drifts | Improve the room lighting. If exhibits sit in the wrong place, redo Space Setup and relaunch |
 | Can't find a wing | The Defuser re-shows the icon (hold ▼). Describe shapes, not names |
 
 ---
 
 ## 9. Pre-session checklist
 
-- [ ] Headset and controllers charged; Guardian set at the play area
+- [ ] Headset and controllers charged; Space Setup done for this room
 - [ ] Laptop plugged in, sleep disabled, hotspot on
 - [ ] Bomb console plugged in; self-test passed after any firmware change
-- [ ] Arduino IDE closed; `BombooBridge.exe` running and showing `Arduino found`
+- [ ] Arduino IDE closed; `BombooBridge.exe` running and showing `Arduino UP on COMx`
 - [ ] Quest shows **Laptop ✓ · Bomb console ✓**

@@ -1,0 +1,243 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+namespace Bomboo.Net
+{
+    /// <summary>The firmware's mode handlers (GAMEPLAY_PLAN §5, MODE).</summary>
+    public enum BombMode { Lobby, Nav, Safe, Pulse, Seq, Quiz, Code, End, Pause }
+
+    /// <summary>The navigation icons the LCD can show (GAMEPLAY_PLAN §5, NAV).</summary>
+    public enum NavIcon { Frame, Paw, Fossil, Pyramid, Bomb }
+
+    /// <summary>The bomb console's buttons, as a D-pad (GAMEPLAY_PLAN §3).</summary>
+    public enum BombButton { Up, Left, Right, Down }
+
+    public enum OperatorKind { Skip, Time, Pause, Resume, Restart, Enter, Poke }
+
+    /// <summary>A command typed in the bridge console (OP,…). The Quest decides what to do with it.</summary>
+    public readonly struct OperatorCommand
+    {
+        public readonly OperatorKind Kind;
+        /// <summary>For <see cref="OperatorKind.Time"/>: seconds to add (negative removes).</summary>
+        public readonly int Seconds;
+        /// <summary>For <see cref="OperatorKind.Poke"/>: what the Explorer pokes ("eye", "R", …), for testing from the laptop.</summary>
+        public readonly string Target;
+        public OperatorCommand(OperatorKind kind, int seconds = 0, string target = null) { Kind = kind; Seconds = seconds; Target = target; }
+        public override string ToString() => Kind == OperatorKind.Time ? $"Time {Seconds:+0;-0}" : Kind == OperatorKind.Poke ? $"Poke {Target}" : Kind.ToString();
+    }
+
+    /// <summary>One protocol line split into its comma-separated fields.</summary>
+    public readonly struct Message
+    {
+        public readonly string Raw;
+        public readonly string[] Fields;
+
+        public Message(string raw)
+        {
+            Raw = raw;
+            Fields = raw.Split(',');
+        }
+
+        public string Head => Fields[0];
+        public int Count => Fields.Length;
+        public string this[int i] => i < Fields.Length ? Fields[i] : "";
+        public bool Is(string head) => Fields[0] == head;
+        public bool Is(string head, string second) => Fields[0] == head && Fields.Length > 1 && Fields[1] == second;
+
+        public bool TryInt(int i, out int value)
+        {
+            value = 0;
+            return i < Fields.Length && int.TryParse(Fields[i], System.Globalization.NumberStyles.AllowLeadingSign,
+                System.Globalization.CultureInfo.InvariantCulture, out value);
+        }
+
+        public override string ToString() => Raw;
+    }
+
+    /// <summary>
+    /// Protocol v2 text lines (GAMEPLAY_PLAN §5): comma-separated fields, '\n'-terminated, &lt; 64 bytes on the
+    /// board. Exhibits never build lines themselves: they go through <see cref="BombLink"/>.
+    /// </summary>
+    public static class Protocol
+    {
+        /// <summary>Longest Quest line: the bridge adds "#999," and the board takes 63 characters.</summary>
+        public const int MaxQuestLine = 58;
+
+        public const string BridgeUp = "BRIDGE,ARDUINO,UP";
+        public const string BridgeDown = "BRIDGE,ARDUINO,DOWN";
+
+        /// <summary>Joins fields into a line. Fields can't contain commas or line breaks.</summary>
+        public static string Line(params object[] fields)
+        {
+            var sb = new StringBuilder();
+            for (int i = 0; i < fields.Length; i++)
+            {
+                var f = Convert.ToString(fields[i], System.Globalization.CultureInfo.InvariantCulture) ?? "";
+                if (f.IndexOf(',') >= 0 || f.IndexOf('\n') >= 0 || f.IndexOf('\r') >= 0)
+                    throw new ArgumentException($"Protocol field can't contain ',' or a line break: '{f}'");
+                if (i > 0) sb.Append(',');
+                sb.Append(f);
+            }
+            if (sb.Length > MaxQuestLine)
+                throw new ArgumentException($"Protocol line is {sb.Length} characters (max {MaxQuestLine}): {sb}");
+            return sb.ToString();
+        }
+
+        public static string Mode(BombMode mode) => Line("MODE", mode.ToString().ToUpperInvariant());
+        public static string Nav(NavIcon icon) => Line("NAV", icon.ToString().ToUpperInvariant());
+        public static string Timer(int msLeft) => Line("TMR", Math.Max(0, msLeft));
+        public static string TimerStop() => "TMR,STOP";
+        public static string Penalty(int seconds) => Line("PEN", seconds);
+        public static string Backlight(byte r, byte g, byte b) => Line("BL", r, g, b);
+        public static string Strip(string pattern) => Line("STRIP", pattern);
+        public static string Sound(string id) => Line("SND", id);
+
+        // ---------- Exhibit 1: the Safe (GAMEPLAY_PLAN §4.1) ----------
+
+        /// <summary>"SAFE,START,4" or, after a reconnect, "SAFE,START,4,37" with the digits already entered.</summary>
+        public static string SafeStart(int digits, string entered = "") =>
+            string.IsNullOrEmpty(entered) ? Line("SAFE", "START", digits) : Line("SAFE", "START", digits, entered);
+        public static string SafeOk(int index) => Line("SAFE", "OK", index);
+        public static string SafeBad(int index) => Line("SAFE", "BAD", index);
+
+        /// <summary>"DIAL,7": the digit under the knob changed.</summary>
+        public static bool TryParseDial(Message m, out int digit) => m.Is("DIAL") & m.TryInt(1, out digit) && digit >= 0 && digit <= 9;
+
+        /// <summary>"SAFE,TRY,1,7": ▶ locked in 7 as digit 1.</summary>
+        public static bool TryParseSafeTry(Message m, out int index, out int digit)
+        {
+            digit = 0;
+            return m.Is("SAFE", "TRY") & m.TryInt(2, out index) && m.TryInt(3, out digit);
+        }
+
+        // ---------- Exhibit 2: the Glass Wall (GAMEPLAY_PLAN §4.2) ----------
+
+        /// <summary>"PULSE,START,1600,6,3": the light sweeps the 16-cell bar once per 1.6 s; the zone is cells 6–8.</summary>
+        public static string PulseStart(int sweepMs, int zoneStart, int zoneLength) => Line("PULSE", "START", sweepMs, zoneStart, zoneLength);
+        public static string PulseSpeed(int sweepMs) => Line("PULSE", "SPEED", sweepMs);
+        public static string PulseStop() => "PULSE,STOP";
+        /// <summary>"HITS,1,102": row 1 of the console, "HITS 1/3 GAP1:42" (the board counts the gap down).</summary>
+        public static string Hits(int hits, int gapSeconds) => Line("HITS", hits, Math.Max(0, gapSeconds));
+
+        /// <summary>"PULSE,HIT" (true) or "PULSE,MISS" (false): a press judged on the board.</summary>
+        public static bool TryParsePulse(Message m, out bool hit)
+        {
+            hit = m.Is("PULSE", "HIT");
+            return hit || m.Is("PULSE", "MISS");
+        }
+
+        // ---------- Exhibit 3: the Alternating Sequence (GAMEPLAY_PLAN §4.3) ----------
+
+        /// <summary>"SEQ,SHOW,RBGY": memorise these colours (the LCD shows them, the backlight cycles them).</summary>
+        public static string SeqShow(string colours) => Line("SEQ", "SHOW", colours);
+        public static string SeqHide() => "SEQ,HIDE";
+        /// <summary>"SEQ,TURN,ARD,3,8": whose turn (VR = the Explorer, ARD = the Defuser), steps done, steps in all.</summary>
+        public static string SeqTurn(bool explorer, int step, int total) => Line("SEQ", "TURN", explorer ? "VR" : "ARD", step, total);
+        public static string SeqError() => "SEQ,ERR";
+        public static string SeqDone() => "SEQ,DONE";
+
+        /// <summary>"DIR,L": the Defuser entered a direction.</summary>
+        public static bool TryParseDirection(Message m, out BombButton direction)
+        {
+            direction = default;
+            return m.Is("DIR") && m[1].Length == 1 && TryButton(m[1][0], out direction);
+        }
+
+        // ---------- Exhibit 4: the Trials of Maat (GAMEPLAY_PLAN §4.4) ----------
+
+        /// <summary>"QOPT,0,3,L,NILE": option 0 of 3 points to the left tile. Sent for each option, then QUIZ,ROW.</summary>
+        public static string QuizOption(int index, int count, bool left, string text) => Line("QOPT", index, count, left ? "L" : "R", text);
+        /// <summary>"QUIZ,ROW,2": row 2's options are in; the Defuser can browse them.</summary>
+        public static string QuizRow(int row) => Line("QUIZ", "ROW", row);
+        public static string QuizOk(int row) => Line("QUIZ", "OK", row);
+        public static string QuizFall(int row) => Line("QUIZ", "FALL", row);
+
+        /// <summary>"QUIZ,PICK,1": ▶ on option 1.</summary>
+        public static bool TryParseQuizPick(Message m, out int option) => m.Is("QUIZ", "PICK") & m.TryInt(2, out option);
+
+        // ---------- Exhibit 5: the Cable Defusal (GAMEPLAY_PLAN §4.5) ----------
+
+        /// <summary>"CODE,START,3,4": segments of 3 digits, 4 of them. Followed by CODE,CLUE for cables already out.</summary>
+        public static string CodeStart(int length, int count) => Line("CODE", "START", length, count);
+        /// <summary>"CODE,OK,2,PAW,3": the segment opened cable 2 (1–4); its clue, the paw → socket III, shows for 5 s.</summary>
+        public static string CodeOk(int cable, NavIcon emblem, int socket) => Line("CODE", "OK", cable + 1, emblem.ToString().ToUpperInvariant(), socket + 1);
+        /// <summary>A clue the console keeps for recall without showing it (resent after a reconnect).</summary>
+        public static string CodeClue(int cable, NavIcon emblem, int socket) => Line("CODE", "CLUE", cable + 1, emblem.ToString().ToUpperInvariant(), socket + 1);
+        public static string CodeBad() => Line("CODE", "BAD");
+        /// <summary>"CODE,IN,2": cable 2 is plugged into the right socket.</summary>
+        public static string CodeIn(int cable) => Line("CODE", "IN", cable + 1);
+
+        /// <summary>"CODE,TRY,472": a segment submitted after its last digit.</summary>
+        public static bool TryParseCodeTry(Message m, out string digits)
+        {
+            digits = m.Is("CODE", "TRY") ? m[2] : null;
+            return !string.IsNullOrEmpty(digits);
+        }
+
+        public static char ButtonChar(BombButton b) => "ULRD"[(int)b];
+
+        public static bool TryButton(char c, out BombButton button)
+        {
+            int i = "ULRD".IndexOf(c);
+            button = (BombButton)Math.Max(i, 0);
+            return i >= 0;
+        }
+
+        /// <summary>"BTN,U,1" → Up, pressed.</summary>
+        public static bool TryParseButton(Message m, out BombButton button, out bool down)
+        {
+            button = default;
+            down = false;
+            if (!m.Is("BTN") || m.Count < 3 || m[1].Length != 1 || !TryButton(m[1][0], out button)) return false;
+            down = m[2] == "1";
+            return m[2] == "1" || m[2] == "0";
+        }
+
+        /// <summary>"OP,SKIP", "OP,TIME,+60", …</summary>
+        public static bool TryParseOperator(Message m, out OperatorCommand command)
+        {
+            command = default;
+            if (!m.Is("OP") || m.Count < 2) return false;
+            switch (m[1])
+            {
+                case "SKIP": command = new OperatorCommand(OperatorKind.Skip); return true;
+                case "PAUSE": command = new OperatorCommand(OperatorKind.Pause); return true;
+                case "RESUME": command = new OperatorCommand(OperatorKind.Resume); return true;
+                case "RESTART": command = new OperatorCommand(OperatorKind.Restart); return true;
+                case "ENTER": command = new OperatorCommand(OperatorKind.Enter); return true;
+                case "POKE" when m[2].Length > 0: command = new OperatorCommand(OperatorKind.Poke, 0, m[2]); return true;
+                case "TIME" when m.TryInt(2, out var s) && s != 0: command = new OperatorCommand(OperatorKind.Time, s); return true;
+                default: return false;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Bytes → lines, like the bridge's LineFramer: '\n' ends a line, '\r' is dropped, empty lines are skipped,
+    /// and lines over 63 characters are thrown away.
+    /// </summary>
+    public sealed class LineSplitter
+    {
+        public const int MaxLine = 63;
+        readonly StringBuilder _current = new StringBuilder();
+        bool _overflow;
+
+        public void Push(byte[] data, int count, List<string> lines)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                char c = (char)data[i];
+                if (c == '\n')
+                {
+                    if (!_overflow && _current.Length > 0) lines.Add(_current.ToString());
+                    _current.Clear();
+                    _overflow = false;
+                }
+                else if (c == '\r' || _overflow) { }
+                else if (_current.Length >= MaxLine) { _overflow = true; _current.Clear(); }
+                else _current.Append(c);
+            }
+        }
+    }
+}

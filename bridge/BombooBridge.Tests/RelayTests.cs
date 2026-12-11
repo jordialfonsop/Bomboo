@@ -1,0 +1,541 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Net.Sockets;
+using System.Text;
+using Bomboo.Bridge.Relay;
+
+namespace BombooBridge.Tests;
+
+internal static class Wait
+{
+    public static bool Until(Func<bool> condition, int ms = 3000)
+    {
+        var sw = Stopwatch.StartNew();
+        while (sw.ElapsedMilliseconds < ms)
+        {
+            if (condition()) return true;
+            Thread.Sleep(5);
+        }
+        return condition();
+    }
+}
+
+/// <summary>The relay with the virtual board and a list standing in for the Quest.</summary>
+internal sealed class RelayRig : IDisposable
+{
+    public static readonly RelayTimings Fast = new()
+    {
+        AckTimeout = TimeSpan.FromMilliseconds(40),
+        PingInterval = TimeSpan.FromMilliseconds(50),
+        SilenceLimit = TimeSpan.FromMilliseconds(300),
+        RescanInterval = TimeSpan.FromMilliseconds(50),
+    };
+
+    public VirtualBoard Board { get; } = new();
+    public ConcurrentQueue<string> Quest { get; } = new();
+    public LinkRelay Relay { get; }
+
+    public RelayRig()
+    {
+        Relay = new LinkRelay(_ => Board.IsOpen ? Board : null, Quest.Enqueue, new BridgeLog(null, null), Fast);
+        Relay.Start();
+        Assert.True(Wait.Until(() => Relay.IsUp), "relay never came up");
+    }
+
+    public string[] QuestLines => Quest.ToArray();
+
+    public void Dispose() => Relay.Dispose();
+}
+
+public class RelayTests
+{
+    [Fact]
+    public void Tells_the_Quest_the_board_is_up_then_passes_its_HELLO()
+    {
+        using var rig = new RelayRig();
+        Assert.True(Wait.Until(() => rig.QuestLines.Length >= 2));
+        Assert.Equal(["BRIDGE,ARDUINO,UP,virtual", VirtualBoard.HelloLine], rig.QuestLines[..2]);
+        Assert.Equal(["BRIDGE,ARDUINO,UP,virtual", VirtualBoard.HelloLine], rig.Relay.StateLines());
+    }
+
+    [Fact]
+    public void Delivers_Quest_lines_in_order_and_forwards_board_lines_without_heartbeats()
+    {
+        using var rig = new RelayRig();
+        Assert.True(rig.Relay.Enqueue("MODE,NAV", out _));
+        Assert.True(rig.Relay.Enqueue("NAV,PAW", out _));
+        Assert.True(rig.Relay.Enqueue("BL,255,0,0", out _));
+        Assert.True(Wait.Until(() => rig.Relay.Delivered == 3));
+        Assert.Equal(("NAV", "PAW", (255, 0, 0)), (rig.Board.Mode, rig.Board.Nav, rig.Board.Backlight));
+
+        rig.Board.Press('U');
+        Assert.True(Wait.Until(() => rig.QuestLines.Contains("BTN,U,0")));
+        Assert.Contains("BTN,U,1", rig.QuestLines);
+        Assert.DoesNotContain(rig.QuestLines, l => l is "PONG" || l.StartsWith("ACK,"));
+    }
+
+    [Fact]
+    public void Resends_a_lost_line()
+    {
+        using var rig = new RelayRig();
+        int lost = 0;
+        rig.Board.LoseIncoming = l => l.StartsWith('#') && Interlocked.Increment(ref lost) <= 2; // first two tries lost
+        Assert.True(rig.Relay.Enqueue("MODE,SAFE", out _));
+        Assert.True(Wait.Until(() => rig.Relay.Delivered == 1));
+        Assert.Equal("SAFE", rig.Board.Mode);
+        Assert.Equal(2, rig.Relay.Resends);
+        Assert.Equal(0, rig.Relay.Undelivered);
+    }
+
+    [Fact]
+    public void A_lost_ACK_makes_a_resend_the_board_applies_only_once()
+    {
+        using var rig = new RelayRig();
+        int acks = 0;
+        rig.Board.LoseAck = _ => Interlocked.Increment(ref acks) == 1;
+        Assert.True(rig.Relay.Enqueue("PEN,30", out _));
+        Assert.True(Wait.Until(() => rig.Relay.Delivered == 1));
+        Assert.Equal(1, rig.Board.Applied);
+        Assert.Equal(1, rig.Board.Duplicates);
+    }
+
+    [Fact]
+    public void Gives_up_after_three_tries_and_moves_on()
+    {
+        using var rig = new RelayRig();
+        rig.Board.LoseIncoming = l => l.Contains("MODE,QUIZ");
+        Assert.True(rig.Relay.Enqueue("MODE,QUIZ", out _));
+        Assert.True(rig.Relay.Enqueue("NAV,BOMB", out _));
+        Assert.True(Wait.Until(() => rig.Relay.Delivered == 1 && rig.Relay.Undelivered == 1));
+        Assert.Equal(2, rig.Relay.Resends);
+        Assert.Equal("BOMB", rig.Board.Nav);
+        Assert.Equal("CONNECTING", rig.Board.Mode);
+    }
+
+    [Fact]
+    public void Rejects_lines_too_long_for_the_board()
+    {
+        using var rig = new RelayRig();
+        Assert.True(rig.Relay.Enqueue(new string('x', LinkRelay.MaxMessageLength), out _));
+        Assert.False(rig.Relay.Enqueue(new string('x', LinkRelay.MaxMessageLength + 1), out var reason));
+        Assert.Equal("TOO_LONG", reason);
+    }
+
+    [Fact]
+    public void Unplugged_board_goes_DOWN_and_comes_back_UP_with_HELLO()
+    {
+        using var rig = new RelayRig();
+        rig.Board.Unplug();
+        Assert.True(Wait.Until(() => rig.QuestLines.Contains(LinkRelay.DownLine)));
+        Assert.False(rig.Relay.IsUp);
+        Assert.False(rig.Relay.Enqueue("MODE,NAV", out var reason));
+        Assert.Equal("ARDUINO_DOWN", reason);
+        Assert.Equal([LinkRelay.DownLine], rig.Relay.StateLines());
+
+        int before = rig.QuestLines.Length;
+        rig.Board.Plug();
+        Assert.True(Wait.Until(() => rig.QuestLines.Length >= before + 2));
+        Assert.Equal(["BRIDGE,ARDUINO,UP,virtual", VirtualBoard.HelloLine], rig.QuestLines[before..(before + 2)]);
+        Assert.True(rig.Relay.Enqueue("MODE,NAV", out _));
+        Assert.True(Wait.Until(() => rig.Board.Mode == "NAV"));
+    }
+
+    [Fact]
+    public void A_board_that_stops_answering_goes_DOWN()
+    {
+        using var rig = new RelayRig();
+        rig.Board.LoseIncoming = _ => true; // still "plugged in", but silent
+        Assert.True(Wait.Until(() => rig.QuestLines.Contains(LinkRelay.DownLine)));
+    }
+
+    [Fact]
+    public void Board_answers_LCD_query_to_the_bridge_only()
+    {
+        using var rig = new RelayRig();
+        var seen = new ConcurrentQueue<string>();
+        rig.Relay.BoardLine += seen.Enqueue;
+        Assert.True(rig.Relay.SendDirect("LCD?"));
+        Assert.True(Wait.Until(() => seen.Count(l => l.StartsWith("LCD,")) == 2));
+        Thread.Sleep(50);
+        Assert.DoesNotContain(rig.QuestLines, l => l.StartsWith("LCD,"));
+    }
+}
+
+public class VirtualBoardTests
+{
+    [Fact]
+    public void Speaks_the_link_protocol()
+    {
+        var b = new VirtualBoard();
+        b.WriteLine("PING");
+        b.WriteLine("HELLO?");
+        b.WriteLine("#7,MODE,SAFE");
+        b.WriteLine("#7,MODE,SAFE");
+        b.WriteLine("WHAT");
+        var replies = new List<string>();
+        while (b.TryReadLine(TimeSpan.Zero, out var l)) replies.Add(l);
+        Assert.Equal(["PONG", VirtualBoard.HelloLine, "ACK,7", "ACK,7", "ERR,UNKNOWN,WHAT"], replies);
+        Assert.Equal((1, 1, "SAFE"), (b.Applied, b.Duplicates, b.Mode));
+    }
+
+    [Fact]
+    public void Safe_mode_sends_the_dial_digit_and_tries_like_the_firmware()
+    {
+        long now = 0;
+        var b = new VirtualBoard { Clock = () => now };
+        var got = new List<string>();
+        void Drain() { while (b.TryReadLine(TimeSpan.Zero, out var l)) if (!l.StartsWith("ACK") && !l.StartsWith("BTN") && !l.StartsWith("HELLO")) got.Add(l); }
+        Drain();
+
+        b.WriteLine("#1,SAFE,START,4");                // not in SAFE mode: ignored
+        Drain();
+        Assert.Empty(got);
+
+        b.WriteLine("#2,MODE,SAFE");
+        b.WriteLine("#3,TMR,899000");
+        b.Turn(1023 - b.Knob);                         // knob to 9
+        b.WriteLine("#4,SAFE,START,4");
+        Drain();
+        Assert.Equal(["DIAL,9"], got);
+        Assert.Equal(["SAFE   DIGIT 1/4", "[9]  ____  14:59"], b.LcdRows());
+
+        got.Clear();
+        b.Turn(-300);                                  // 723 → digit 7
+        b.Press('R');
+        b.Press('R');                                  // within 400 ms: ignored
+        Drain();
+        Assert.Equal(["DIAL,7", "SAFE,TRY,0,7"], got);
+
+        b.WriteLine("#5,SAFE,OK,0");
+        Assert.Equal("[7]  7___  14:59", b.LcdRows()[1]);
+        got.Clear();
+        now += 400;
+        b.Press('R');
+        b.WriteLine("#6,SAFE,BAD,1");                  // wrong: the digit stays blank
+        Drain();
+        Assert.Equal(["SAFE,TRY,1,7"], got);
+        Assert.Equal(["SAFE   DIGIT 2/4", "[7]  7___  14:59"], b.LcdRows());
+
+        b.WriteLine("#7,SAFE,START,4,7351");           // after a reconnect: digits already entered
+        Assert.Equal("SAFE   OPEN!    ", b.LcdRows()[0]);
+        Assert.Equal("[7]  7351  14:59", b.LcdRows()[1]);
+    }
+
+    [Fact]
+    public void Pulse_mode_judges_presses_on_the_bar_like_the_firmware()
+    {
+        long now = 0;
+        var b = new VirtualBoard { Clock = () => now };
+        var got = new List<string>();
+        void Drain() { while (b.TryReadLine(TimeSpan.Zero, out var l)) if (l.StartsWith("PULSE")) got.Add(l); }
+        Drain();
+
+        b.WriteLine("#1,PULSE,START,1500,6,3");        // not in PULSE mode: ignored
+        b.WriteLine("#2,MODE,PULSE");
+        Assert.Equal("THE GLASS WALL  ", b.LcdRows()[0]);
+        b.WriteLine("#3,PULSE,START,1500,6,3");
+        b.WriteLine("#4,HITS,1,102");
+        Assert.Equal(["#-----[ ]-------", "HITS 1/3 GAP1:42"], b.LcdRows());
+
+        now = 700;                                     // cell 7: inside the zone
+        Assert.Equal("------[#]-------", b.LcdRows()[0]);
+        b.Press('L');
+        Assert.Equal((0, 255, 0), b.Backlight);        // green flash
+        now = 800;
+        b.Press('R');                                  // locked out
+        now = 1200;                                    // cell 12: outside
+        b.Press('R');
+        Assert.Equal((255, 0, 0), b.Backlight);
+        Drain();
+        Assert.Equal(["PULSE,HIT", "PULSE,MISS"], got);
+
+        now = 3000;
+        Assert.Equal((255, 120, 0), b.Backlight);
+        Assert.Equal("HITS 1/3 GAP1:39", b.LcdRows()[1]);  // counted down here
+        b.WriteLine("#5,PULSE,SPEED,700");
+        b.WriteLine("#6,PULSE,STOP");
+        b.WriteLine("#7,HITS,3,0");
+        Assert.Equal(["GLASS IS OPEN!  ", "HITS 3/3 GAP0:00"], b.LcdRows());
+        got.Clear();
+        b.Press('R');                                  // stopped: not judged
+        Drain();
+        Assert.Empty(got);
+    }
+
+    [Fact]
+    public void Seq_mode_shows_the_colours_then_sends_every_direction()
+    {
+        long now = 0;
+        var b = new VirtualBoard { Clock = () => now };
+        var got = new List<string>();
+        void Drain() { while (b.TryReadLine(TimeSpan.Zero, out var l)) if (l.StartsWith("DIR")) got.Add(l); }
+
+        b.WriteLine("#1,MODE,SEQ");
+        b.WriteLine("#2,TMR,600000");
+        b.WriteLine("#3,SEQ,SHOW,RBGY");
+        Assert.Equal(["RED BLU GRN YEL ", "MEMORISE!  10:00"], b.LcdRows());
+        Assert.Equal((255, 0, 0), b.Backlight);          // red first
+        now = 1100;
+        Assert.Equal((0, 60, 255), b.Backlight);         // then blue
+        now = 1900;
+        Assert.Equal((0, 0, 0), b.Backlight);            // dark between colours
+        b.Press('L');                                    // memorising: not sent
+        Drain();
+        Assert.Empty(got);
+
+        b.WriteLine("#4,SEQ,HIDE");
+        b.WriteLine("#5,SEQ,TURN,ARD,1,8");
+        Assert.Equal("YOUR TURN  2/8  ", b.LcdRows()[0]);
+        Assert.Equal((255, 120, 0), b.Backlight);
+        b.Press('U');
+        b.Press('D');                                    // within 400 ms: ignored
+        now += 400;
+        b.Press('R');                                    // in the Explorer's turn too: the Quest decides
+        b.WriteLine("#6,SEQ,TURN,VR,2,8");
+        Assert.Equal((0, 60, 255), b.Backlight);
+        Drain();
+        Assert.Equal(["DIR,U", "DIR,R"], got);
+
+        b.WriteLine("#7,SEQ,ERR");
+        Assert.Equal("WRONG! RESTART  ", b.LcdRows()[0]);
+        b.WriteLine("#8,SEQ,SHOW,RBGYR");                // 5 colours: short names
+        Assert.Equal("RE BL GR YE RE  ", b.LcdRows()[0]);
+        b.WriteLine("#9,SEQ,DONE");
+        Assert.Equal("SEQUENCE DONE!  ", b.LcdRows()[0]);
+    }
+
+    [Fact]
+    public void Quiz_mode_browses_the_options_and_picks_one()
+    {
+        long now = 0;
+        var b = new VirtualBoard { Clock = () => now };
+        var got = new List<string>();
+        void Drain() { while (b.TryReadLine(TimeSpan.Zero, out var l)) if (l.StartsWith("QUIZ")) got.Add(l); }
+
+        b.WriteLine("#1,QOPT,0,2,L,NILE");             // not in QUIZ mode: ignored
+        b.WriteLine("#2,MODE,QUIZ");
+        b.WriteLine("#3,TMR,899000");
+        Assert.Equal(["TRIALS OF MAAT  ", "GET READY  14:59"], b.LcdRows());
+        b.WriteLine("#4,QOPT,0,3,R,NILE");
+        b.WriteLine("#5,QOPT,1,3,L,AMAZON");
+        b.WriteLine("#6,QOPT,2,3,R,DANUBE");
+        b.Press('R');                                    // no live row yet
+        b.WriteLine("#7,QUIZ,ROW,3");
+        b.Turn(-b.Knob);                                 // knob at 0: option 1
+        Assert.Equal(["> NILE         R", "OPT1/3 R4  14:59"], b.LcdRows());
+        b.Turn(500);                                     // 500: option 2
+        Assert.Equal("> AMAZON       L", b.LcdRows()[0]);
+        b.Press('L');                                    // only ▶ picks
+        b.Press('R');
+        Assert.Equal("GO LEFT!        ", b.LcdRows()[0]);
+        b.Press('R');                                    // within 400 ms: ignored
+        b.Turn(400);                                     // 900: option 3, browsing again
+        Assert.Equal("> DANUBE       R", b.LcdRows()[0]);
+        Drain();
+        Assert.Equal(["QUIZ,PICK,1"], got);
+
+        b.WriteLine("#8,QUIZ,OK,3");
+        Assert.Equal("ROW 4 CROSSED!  ", b.LcdRows()[0]);
+        b.WriteLine("#9,QUIZ,FALL,4");
+        Assert.Equal("FELL! NEW Q SOON", b.LcdRows()[0]);
+    }
+
+    [Fact]
+    public void Code_mode_enters_segments_and_recalls_clues()
+    {
+        long now = 0;
+        var b = new VirtualBoard { Clock = () => now };
+        var got = new List<string>();
+        void Drain() { while (b.TryReadLine(TimeSpan.Zero, out var l)) if (l.StartsWith("CODE")) got.Add(l); }
+        void Digit(int d) { b.Turn(-b.Knob + d * 102 + 50); b.Press('R'); }
+
+        b.WriteLine("#1,CODE,START,3,4");              // not in CODE mode: ignored
+        b.WriteLine("#2,MODE,CODE");
+        b.WriteLine("#3,TMR,899000");
+        Assert.Equal(["CABLE DEFUSAL   ", "GET READY  14:59"], b.LcdRows());
+        b.WriteLine("#4,CODE,START,3,4");
+        Digit(4); Digit(7);
+        Assert.Equal(["SEGMENT 1 OF 4  ", "[7]  47_   14:59"], b.LcdRows());
+        b.Press('L');                                    // delete the 7
+        Assert.Equal("[7]  4__   14:59", b.LcdRows()[1]);
+        Digit(7); Digit(2);
+        Drain();
+        Assert.Equal(["CODE,TRY,472"], got);
+        Digit(1);                                        // waiting for the Quest: ignored
+        b.WriteLine("#5,CODE,OK,2,PAW,3");
+        Assert.Equal(["# PAW -> III    ", "CABLE2 OUT 14:59"], b.LcdRows());
+        now += 6000;
+        Assert.Equal("SEGMENT 2 OF 4  ", b.LcdRows()[0]);
+        b.Press('L');                                    // nothing entered: the clue again
+        Assert.Equal(["# PAW -> III    ", "CLUE 2/4   14:53"], b.LcdRows());
+        b.WriteLine("#6,CODE,BAD");
+        Assert.Equal("WRONG SEGMENT!  ", b.LcdRows()[0]);
+        b.WriteLine("#7,CODE,CLUE,1,FRAME,4");
+        b.WriteLine("#8,CODE,CLUE,3,FOSSIL,1");
+        b.WriteLine("#9,CODE,CLUE,4,PYRAMID,2");
+        now += 2000;
+        Assert.Equal(["PLUG IN CABLES  ", "IN 0/4     14:51"], b.LcdRows());
+        b.Press('R');                                    // all out: any button shows the clues
+        Assert.Equal("# FRAME -> IV   ", b.LcdRows()[0]);
+        b.WriteLine("#10,CODE,IN,3");
+        Assert.Equal(["PLUG IN CABLES  ", "IN 1/4     14:51"], b.LcdRows());
+    }
+
+    [Fact]
+    public void Lcd_draws_the_firmware_screens_in_16_columns()
+    {
+        long now = 0;
+        var b = new VirtualBoard { Clock = () => now };
+        Assert.Equal(["BOMBOO v2       ", "WAITING FOR VR  "], b.LcdRows());
+        b.WriteLine("#1,MODE,NAV");
+        b.WriteLine("#2,NAV,PYRAMID");
+        b.WriteLine("#3,TMR,754000");
+        var rows = b.LcdRows();
+        Assert.All(rows, r => Assert.Equal(16, r.Length));
+        Assert.Equal("#### NEXT WING: ", rows[0]);
+        Assert.Equal("####       12:34", rows[1]);
+
+        now += 1500;                                  // counts down locally
+        Assert.Equal("####       12:33", b.LcdRows()[1]);
+        b.WriteLine("#4,PEN,15");
+        Assert.Equal("-15s       12:33", b.LcdRows()[1]);
+        now += 1000;                                  // the penalty shows for 1 s
+        Assert.Equal("####       12:32", b.LcdRows()[1]);
+
+        b.WriteLine("#5,MODE,PAUSE");
+        now += 5000;
+        Assert.Equal(["     PAUSED     ", "           12:32"], b.LcdRows());
+        b.WriteLine("#6,END,DEFUSED,600000");
+        Assert.Equal(["*** DEFUSED *** ", "> = AGAIN  10:00"], b.LcdRows());
+        Assert.Equal((0, 255, 0), b.Backlight);
+        b.WriteLine("#7,MODE,LOBBY");
+        b.Press('R');
+        Assert.Equal(["BOMBOO    READY?", "READY! WAIT VR.."], b.LcdRows());
+        b.WriteLine("#8,MODE,WHAT");
+        b.WriteLine("#9,SAFE,START,4");                // exhibit messages: accepted, handled in P4
+        var replies = new List<string>();
+        while (b.TryReadLine(TimeSpan.Zero, out var l)) replies.Add(l);
+        Assert.Contains("ERR,UNKNOWN,WHAT", replies);
+        Assert.DoesNotContain(replies, l => l.Contains("SAFE"));
+    }
+
+    [Fact]
+    public void Plug_boots_fresh()
+    {
+        var b = new VirtualBoard();
+        b.WriteLine("#1,MODE,SAFE");
+        b.Unplug();
+        Assert.False(b.IsOpen);
+        b.Plug();
+        Assert.True(b.IsOpen);
+        Assert.Equal("CONNECTING", b.Mode);
+        b.WriteLine("#1,MODE,NAV"); // seq 1 again after a reset is new, not a duplicate
+        Assert.Equal("NAV", b.Mode);
+    }
+}
+
+public class OperatorCommandTests
+{
+    [Theory]
+    [InlineData("skip", "OP,SKIP")]
+    [InlineData("time +60", "OP,TIME,+60")]
+    [InlineData("time 60", "OP,TIME,+60")]
+    [InlineData("TIME -30", "OP,TIME,-30")]
+    [InlineData("pause", "OP,PAUSE")]
+    [InlineData(" resume ", "OP,RESUME")]
+    [InlineData("restart", "OP,RESTART")]
+    public void Game_commands_become_OP_lines(string input, string line)
+    {
+        var c = OperatorCommand.Parse(input);
+        Assert.Equal(OperatorKind.ToQuest, c.Kind);
+        Assert.Equal(line, c.QuestLine);
+    }
+
+    [Theory]
+    [InlineData("time")]
+    [InlineData("time abc")]
+    [InlineData("time 0")]
+    [InlineData("press X")]
+    [InlineData("knob")]
+    [InlineData("dance")]
+    public void Bad_commands_explain_themselves(string input)
+    {
+        var c = OperatorCommand.Parse(input);
+        Assert.Equal(OperatorKind.Error, c.Kind);
+        Assert.False(string.IsNullOrEmpty(c.Error));
+    }
+
+    [Fact]
+    public void Local_commands()
+    {
+        Assert.Equal(OperatorKind.Status, OperatorCommand.Parse("status").Kind);
+        Assert.Equal(OperatorKind.Lcd, OperatorCommand.Parse("lcd").Kind);
+        Assert.Equal(("U", OperatorKind.Press), (OperatorCommand.Parse("press u").Arg, OperatorCommand.Parse("press u").Kind));
+        Assert.Equal("-64", OperatorCommand.Parse("knob -64").Arg);
+    }
+}
+
+/// <summary>The whole bridge over real sockets: a TCP client plays the Quest.</summary>
+public class BridgeHostTests
+{
+    [Fact]
+    public void Quest_over_TCP_reaches_the_virtual_board_and_back()
+    {
+        var board = new VirtualBoard();
+        using var host = new BridgeHost(0, 0, _ => board.IsOpen ? board : null, new BridgeLog(null, null), board, RelayRig.Fast);
+        Assert.True(Wait.Until(() => host.Relay.IsUp));
+
+        using var client = new TcpClient();
+        client.Connect("127.0.0.1", host.Quest.Port);
+        using var stream = client.GetStream();
+        using var reader = new StreamReader(stream, Encoding.ASCII);
+        using var writer = new StreamWriter(stream, Encoding.ASCII) { NewLine = "\n", AutoFlush = true };
+        stream.ReadTimeout = 3000;
+
+        Assert.Equal("BRIDGE,ARDUINO,UP,virtual", reader.ReadLine());
+        Assert.Equal(VirtualBoard.HelloLine, reader.ReadLine());
+
+        writer.WriteLine("PING");
+        Assert.Equal("PONG", reader.ReadLine());
+        writer.WriteLine("PING,17");
+        Assert.Equal("PONG,17", reader.ReadLine());
+
+        writer.WriteLine("MODE,CODE");
+        Assert.True(Wait.Until(() => board.Mode == "CODE"));
+
+        board.Press('D');
+        Assert.Equal("BTN,D,1", reader.ReadLine());
+        Assert.Equal("BTN,D,0", reader.ReadLine());
+
+        writer.WriteLine(new string('x', LinkRelay.MaxMessageLength + 1));
+        Assert.Equal("BRIDGE,REJECT,TOO_LONG", reader.ReadLine());
+
+        Assert.True(host.SendOperator("OP,PAUSE"));
+        Assert.Equal("OP,PAUSE", reader.ReadLine());
+        Assert.Contains("Quest:    connected", host.Status());
+    }
+}
+
+public class ConformanceTests
+{
+    private static string Script =>
+        Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "firmware", "conformance.txt");
+
+    [Fact]
+    public void Virtual_board_passes_the_firmware_conformance_script()
+    {
+        var lines = File.ReadAllLines(Script);
+        var log = new List<string>();
+        var result = Conformance.Run(lines, new VirtualBoard(), log.Add, seqOffset: 4321);
+        Assert.True(result.Passed, string.Join(Environment.NewLine, log));
+        Assert.True(result.Checks >= 10);
+    }
+
+    [Fact]
+    public void A_wrong_answer_fails_the_check()
+    {
+        string[] script = ["== hello", "> PING", "< PANG", "== extra lines fail", "> PING"];
+        var result = Conformance.Run(script, new VirtualBoard());
+        Assert.Equal(2, result.Failures.Count);
+    }
+}

@@ -1,0 +1,14 @@
+{
+    "name": "Bomboo.Editor.Link",
+    "rootNamespace": "Bomboo.EditorTools",
+    "references": ["Bomboo.Net"],
+    "includePlatforms": ["Editor"],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

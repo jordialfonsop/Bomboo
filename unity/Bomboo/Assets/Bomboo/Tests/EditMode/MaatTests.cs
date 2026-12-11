@@ -1,0 +1,201 @@
+using System.Collections.Generic;
+using System.Linq;
+using Bomboo.Core;
+using Bomboo.EditorTools;
+using Bomboo.Net;
+using NUnit.Framework;
+using UnityEngine.TestTools;
+
+namespace Bomboo.Tests
+{
+    public class MaatLogicTests
+    {
+        static readonly IReadOnlyList<MaatQuestion> Bank = QuestionBank.Defaults;
+
+        [Test]
+        public void The_default_bank_is_big_enough_and_every_question_fits_the_lcd()
+        {
+            Assert.GreaterOrEqual(Bank.Count, QuestionBank.Minimum);
+            foreach (var q in Bank) Assert.IsNull(q.Problem(), q.text);
+            Assert.AreEqual(Bank.Count, Bank.Select(q => q.text).Distinct().Count(), "no duplicate questions");
+        }
+
+        [Test]
+        public void Problems_are_reported()
+        {
+            Assert.IsNotNull(new MaatQuestion("Q?", 0, "ONLY").Problem());
+            Assert.IsNotNull(new MaatQuestion("Q?", 2, "A", "B").Problem());
+            Assert.IsNotNull(new MaatQuestion("Q?", 0, "THIRTEEN CHRS", "B").Problem());
+            Assert.IsNotNull(new MaatQuestion("Q?", 0, "lower", "B").Problem());
+            Assert.IsNotNull(new MaatQuestion("Q?", 0, "A,B", "C").Problem());   // a comma would split the QOPT line
+            Assert.IsNull(new MaatQuestion("Q?", 1, "T. REX", "IT'S A-OK").Problem());
+        }
+
+        [Test]
+        public void Every_row_has_options_on_both_sides_and_the_solid_tile_is_the_right_options_side()
+        {
+            for (int seed = 0; seed < 10000; seed++)
+            {
+                var maat = new MaatLogic(seed, Bank);
+                var seen = new HashSet<MaatQuestion>();
+                for (int r = 0; r < MaatLogic.Rows; r++)
+                {
+                    var row = maat.Live;
+                    Assert.IsTrue(seen.Add(row.Question), $"seed {seed}: a question repeated");
+                    Assert.AreEqual(row.Question.options.Length, row.Left.Length);
+                    Assert.IsTrue(row.Left.Contains(true) && row.Left.Contains(false), $"seed {seed}: one side only");
+                    Assert.AreEqual(row.Left[row.Question.correct], row.SolidLeft);
+                    // Fall once on every other row, then cross.
+                    if (r % 2 == 1)
+                    {
+                        Assert.AreEqual(MaatLogic.StepResult.Fell, maat.Step(r, !row.SolidLeft));
+                        Assert.AreEqual(r, maat.Current);
+                        Assert.AreNotSame(row.Question, maat.Live.Question, "a fall brings a new question");
+                        row = maat.Live;
+                        Assert.IsTrue(seen.Add(row.Question), $"seed {seed}: a question repeated after a fall");
+                    }
+                    Assert.AreEqual(MaatLogic.StepResult.Crossed, maat.Step(r, row.SolidLeft));
+                }
+                Assert.IsTrue(maat.AllCrossed);
+                Assert.AreEqual(2, maat.Falls);
+                Assert.AreEqual(7, maat.Asked);
+            }
+        }
+
+        [Test]
+        public void Crossed_rows_hold_and_a_long_stride_is_judged_as_the_live_row()
+        {
+            var maat = new MaatLogic(7, Bank);
+            bool solid0 = maat.Live.SolidLeft;
+            Assert.AreEqual(MaatLogic.StepResult.Crossed, maat.Step(0, solid0));
+            Assert.AreEqual(MaatLogic.StepResult.None, maat.Step(0, !solid0));  // back on a crossed row: holds
+            bool solid1 = maat.Live.SolidLeft;
+            Assert.AreEqual(MaatLogic.StepResult.Fell, maat.Step(2, !solid1));  // skipped row 1's tiles: row 1 judges
+            Assert.AreEqual(1, maat.Current);
+        }
+
+        [Test]
+        public void Picking_records_the_option_until_the_next_step()
+        {
+            var maat = new MaatLogic(3, Bank);
+            Assert.IsFalse(maat.Pick(9));
+            Assert.IsTrue(maat.Pick(1));
+            Assert.AreEqual(1, maat.Picked);
+            maat.Step(0, maat.Live.SolidLeft);
+            Assert.AreEqual(-1, maat.Picked);
+        }
+
+        [Test]
+        public void The_same_seed_asks_the_same_questions()
+        {
+            var a = new MaatLogic(42, Bank);
+            var b = new MaatLogic(42, Bank);
+            Assert.AreSame(a.Live.Question, b.Live.Question);
+            CollectionAssert.AreEqual(a.Live.Left, b.Live.Left);
+        }
+
+        [Test]
+        public void A_small_bank_starts_over_instead_of_failing()
+        {
+            var small = Bank.Take(3).ToList();
+            var maat = new MaatLogic(1, small);
+            for (int i = 0; i < 6; i++) maat.Step(0, !maat.Live.SolidLeft);
+            Assert.AreEqual(6, maat.Falls);
+            Assert.IsNotNull(maat.Live.Question);
+        }
+    }
+
+    public class QuizConsoleTests
+    {
+        [Test]
+        public void Browse_pick_and_the_knob_moving_on()
+        {
+            var c = new QuizConsole();
+            var outLines = new List<string>();
+            CollectionAssert.AreEqual(new[] { "TRIALS OF MAAT  ", "GET READY  14:59" }, c.Rows(0, "14:59"));
+            c.Option(0, 3, false, "NILE");
+            c.Option(1, 3, true, "AMAZON");
+            c.Option(2, 3, false, "DANUBE");
+            c.Press(BombButton.Right, 0, 0, outLines);           // not live yet
+            c.Live(3);
+            CollectionAssert.AreEqual(new[] { "> NILE         R", "OPT1/3 R4  14:59" }, c.Rows(0, "14:59"));
+            Assert.AreEqual("> AMAZON       L", c.Rows(500, "14:59")[0]);
+            c.Press(BombButton.Left, 500, 1000, outLines);       // only ▶
+            c.Press(BombButton.Right, 500, 1000, outLines);
+            c.Press(BombButton.Right, 500, 1200, outLines);      // lockout
+            Assert.AreEqual("GO LEFT!        ", c.Rows(500, "14:59")[0]);
+            Assert.AreEqual("> DANUBE       R", c.Rows(900, "14:59")[0]);
+            CollectionAssert.AreEqual(new[] { "QUIZ,PICK,1" }, outLines);
+            c.Crossed(3);
+            Assert.AreEqual("ROW 4 CROSSED!  ", c.Rows(0, "14:59")[0]);
+            c.Fell(4);
+            Assert.AreEqual("FELL! NEW Q SOON", c.Rows(0, "14:59")[0]);
+        }
+    }
+
+    public class MaatOverFakeBridgeTests
+    {
+        FakeBridge _fake;
+        BombLink _link;
+        long _now = 1000;
+        readonly List<Message> _rx = new List<Message>();
+
+        [SetUp]
+        public void SetUp()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            _fake = new FakeBridge { Clock = () => _now, Profile = FakeBridge.TodaysBoard };
+            _link = new BombLink(_fake);
+            _link.Received += m => _rx.Add(m);
+            _link.Start();
+            _link.Poll();
+        }
+
+        [TearDown]
+        public void TearDown() => _link.Dispose();
+
+        /// <summary>The Quest side of Exhibit 4, as MaatExhibit runs it: the Defuser picks the right option each row.</summary>
+        [Test]
+        public void The_defuser_reads_each_rows_options_and_picks_the_right_one()
+        {
+            var maat = new MaatLogic(99, QuestionBank.Defaults);
+            _link.SetMode(BombMode.Quiz);
+            void ShowRow() => _link.ShowQuizRow(maat.Current, maat.Live.Question.options, maat.Live.Left);
+            ShowRow();
+            bool fellOnce = false;
+            while (!maat.AllCrossed)
+            {
+                var row = maat.Live;
+                int n = row.Question.options.Length;
+                int knob = (row.Question.correct * 1024 + 512) / n;
+                _fake.SetKnob(knob);
+                StringAssert.StartsWith("> " + row.Question.options[row.Question.correct], _fake.LcdRows()[0]);
+                _now += QuizConsole.LockoutMs;
+                _fake.Press(BombButton.Right);
+                _link.Poll();
+                int picked = -1;
+                foreach (var m in _rx) if (Protocol.TryParseQuizPick(m, out var p)) picked = p;
+                _rx.Clear();
+                Assert.IsTrue(maat.Pick(picked));
+                Assert.AreEqual(row.SolidLeft ? "GO LEFT!        " : "GO RIGHT!       ", _fake.LcdRows()[0]);
+
+                int r = maat.Current;
+                if (!fellOnce && r == 2)
+                {
+                    fellOnce = true;                                  // the Explorer mis-hears and steps wrong
+                    Assert.AreEqual(MaatLogic.StepResult.Fell, maat.Step(r, !row.SolidLeft));
+                    _link.QuizFell(r);
+                    Assert.AreEqual("FELL! NEW Q SOON", _fake.LcdRows()[0]);
+                }
+                else
+                {
+                    Assert.AreEqual(MaatLogic.StepResult.Crossed, maat.Step(r, row.SolidLeft));
+                    _link.QuizCrossed(r);
+                    Assert.AreEqual($"ROW {r + 1} CROSSED!  ", _fake.LcdRows()[0]);
+                }
+                if (!maat.AllCrossed) ShowRow();
+            }
+            Assert.AreEqual(1, maat.Falls);
+        }
+    }
+}

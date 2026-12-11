@@ -136,3 +136,6 @@ crashlytics-build.properties
 
 # Auto-generated cache in Assets folder
 /[Aa]ssets/[Ss]ceneDependencyCache*
+
+# Local patched copy of the Interaction SDK (IMPLEMENTATION_PLAN gotcha 7). Delete the folder to go back to the registry package.
+/Packages/com.meta.xr.sdk.interaction/

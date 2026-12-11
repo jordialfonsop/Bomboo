@@ -1,0 +1,14 @@
+{
+    "name": "Bomboo.Tests.EditMode",
+    "rootNamespace": "Bomboo.Tests",
+    "references": ["Bomboo.Net", "Bomboo.Core", "Bomboo.Editor.Link", "UnityEngine.TestRunner", "UnityEditor.TestRunner"],
+    "includePlatforms": ["Editor"],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": ["nunit.framework.dll"],
+    "autoReferenced": false,
+    "defineConstraints": ["UNITY_INCLUDE_TESTS"],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

@@ -1,6 +1,23 @@
 # Bomboo — Part 3: Visuals Plan
 
-Every visual the game needs: environments, props, interactive pieces, state changes, effects, UI, the player's hands, and the hardware visuals (LCD icons, backlight and LED strip). **The art style isn't decided yet**, so this plan lists *what* to make and the rules it must meet, and puts a **style-brief gate** before any final art is made.
+Every visual the game needs: environments, props, interactive pieces, state changes, effects, UI, the player's hands, and the hardware visuals (LCD icons, backlight and LED strip). The **style direction** is in §0 (a night-time natural-history museum); this plan lists *what* to make and the rules it must meet, and the **style-brief gate** still comes before final art, to confirm the details after the greybox playtests.
+
+
+## 0. Style direction (given 11 Dec 2026)
+
+**A grand natural-history museum after closing time**, with the feel of the film *Night at the Museum*: marble halls, brass and dark wood, glass display cases, big skeletons and dioramas, Egyptian and Renaissance galleries, all in warm pools of lamplight with the rest of the building in moonlit blue shadow. Playful and full of wonder rather than scary. All designs are **original**: no characters, logos, sets or music taken from the film.
+
+**How it works over passthrough** (Bomboo is mixed reality on the real room, STRUCTURE_PLAN §5–7):
+
+| Layer | What the Explorer sees |
+|---|---|
+| **The real room, dimmed** | Passthrough darkened and tinted cool blue (the `OVRPassthroughLayer` colour controls) so the room reads as "the museum at night". Brightness is a comfort setting, never black |
+| **Museum dressing on the real walls** | Each wing claims a real wall: wainscoting and a marble or painted panel, a carved archway frame with the wing's name on a brass plaque, wall lamps, gilded frames. It sits on the wall and never hides the floor |
+| **Windows into the museum** | Where a wall is free, a framed opening shows a deep virtual gallery *behind* the wall (a stencil portal): the whale skeleton, the dinosaur, the Egyptian hall. This gives the museum its scale without needing a big room |
+| **Free-standing pieces on the floor** | Display cases, pedestals, the bomb, velvet-rope stanchions, the chasm in Exhibit 4. Kept low and few so the real floor stays readable and safe |
+| **Light** | Warm spotlights on whatever is active; the active wing glows, sleeping wings are dark, solved wings get a soft gold light. The bomb has its own red/amber glow |
+
+The wing themes below already match this direction. The environment shells in §2 (Main Hall, 8 × 8 m wings) were written for a fully virtual museum: in MR they become the wall dressing, the portals and the floor pieces above, sized to the real room. The greybox (P2) keeps the colour coding in §1; the style frame (P6) takes one wing to final quality.
 
 ---
 
@@ -14,7 +31,7 @@ Greybox (built with the mechanics) ─► STYLE BRIEF GATE ─► style frame: o
 
 | Step | Output | Notes |
 |---|---|---|
-| **Greybox** | Every area and interactive piece as simple shapes with correct **size, position and collision** | Done during the mechanics work. Colour coding only: grey = static, cyan = interactive, yellow = teleport, red = hazard |
+| **Greybox** | Every area and interactive piece as simple shapes with correct **size, position and collision** | Done during the mechanics work. Colour coding only: grey = static, cyan = interactive, yellow = floor markings, red = hazard |
 | **Style brief gate** | Your style direction: references, mood, realism level, palette, any "night at the museum" tone | **Nothing below this line starts before it** |
 | **Style frame** | One wing (suggested: Natural History, as it has the most varied pieces) taken to final quality on the Quest | Proves the look runs at 90 Hz before the rest is built |
 | **Art bible** | Palette, materials list, texel density, lighting rules, UI style, icon style | One page, so everything after it is consistent |
@@ -36,7 +53,7 @@ Greybox (built with the mechanics) ─► STYLE BRIEF GATE ─► style frame: o
 | **Bomb on a pedestal** | Countdown display, 4 numbered/coloured sockets (I–IV), status lights | Custom (hero asset) |
 | **Start marker** | Where the Explorer stands in the lobby | Decal + shader |
 | Lobby START pedestal | Poke-to-start | Custom |
-| Benches, signage frames (blank until a wing is done), rope barriers | Dressing; barriers also block teleporting | Kit |
+| Benches, signage frames (blank until a wing is done), rope barriers | Dressing; barriers mark where the walkable floor ends | Kit |
 
 ### 2.2 The four wings (~8 × 8 m each)
 
@@ -68,7 +85,7 @@ Each wing needs its silhouette **recognisable from the Main Hall**, because the 
 | 3 | Monolith | dormant, awake, carvings visible / faded, red error flash, powered down | — |
 | 3 | 4 colour stones | idle, poked, correct, wrong | Poke targets ≥ 10 cm |
 | 3 | Turn indicator | Explorer's turn / Defuser's turn | Matches the strip colours (blue / amber) |
-| 4 | 10 tiles (5 pairs) | idle, marked (Defuser's pick), solid confirm, crack + collapse | Teleport targets |
+| 4 | 10 tiles (5 pairs) | idle, marked (Defuser's pick), solid confirm, crack + collapse | Walked on; plus the lit return path |
 | 4 | Question board | question text, row number | Readable at 3 m |
 | 4 | Start / end platforms | — | — |
 | 5 | Code plaques (4) | hidden, revealed (3 digits + emblem) | Readable at 1.5 m |
@@ -110,7 +127,7 @@ Lighting states are done with **baked lightmaps plus a few real-time accent ligh
 | Defuse sequence | Main Hall | Bomb lights go green, the cases glow, confetti or dust motes |
 | Explosion | Main Hall | White flash → fade to black → results. No graphic content |
 | Under-60 s tension | Main Hall + wings | Red ambient pulse synced with the ticking |
-| Teleport arc + target | Player | Standard, restyled to match |
+| Chasm rim | Exhibit 4 | Lit edge where the chasm meets the real floor |
 | Head-in-wall fade | Player | Black fade |
 
 Particle budget: ≤ 2,000 live particles total, unlit or simple-lit, no soft particles (§8).
@@ -123,7 +140,7 @@ Particle budget: ≤ 2,000 live particles total, unlit or simple-lit, no soft pa
 |---|---|---|
 | Connecting panel | In front of the start marker | Bridge found / Arduino found / capability warnings |
 | Lobby | Start pedestal | Title, difficulty (mirrors the Defuser's choice), START, comfort settings |
-| Wrist menu | Left wrist | Timer readout, settings (teleport/smooth, snap angle, vignette), recenter, resume run, hidden debug page |
+| Wrist menu | Left wrist | Timer readout, room size, resume run, hidden debug page |
 | Banners | Head-locked, top of view | Pause causes, "Bomb console disconnected", penalties |
 | Exhibit text | On the set-pieces | Digits (safe), hit lights, carvings, the question board, code plaques: **diegetic**, part of the world |
 | Results | Above the bomb | Defused / exploded, time left, errors and time per exhibit, replay / lobby |
@@ -139,7 +156,7 @@ Particle budget: ≤ 2,000 live particles total, unlit or simple-lit, no soft pa
 | Controller or hand models | Styled to match; show the grab state |
 | Grab poses | Sphere, cable, painting handle |
 | Poke pose | For stones and buttons |
-| Comfort vignette | Optional, for smooth locomotion |
+| Fall fade | 0.3 s to black and back, then the lit return path |
 
 ---
 

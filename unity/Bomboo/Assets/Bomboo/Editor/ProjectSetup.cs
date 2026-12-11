@@ -59,10 +59,29 @@ namespace Bomboo.EditorTools
             ConfigureXR(BuildTargetGroup.Standalone); // Editor play over Quest Link
 
             ConfigureUrpForQuest();
+            ConfigureMixedReality();
             ApplyKnownWorkarounds();
 
             AssetDatabase.SaveAssets();
             Debug.Log("[Bomboo] Project configured.");
+        }
+
+        /// <summary>
+        /// Bomboo is a passthrough mixed-reality app on the Quest 3 room layout (STRUCTURE_PLAN §5):
+        /// passthrough and scene (Space Setup walls/floor/furniture, via MR Utility Kit) are required,
+        /// and the app suppresses the boundary, so the Guardian plays no part.
+        /// </summary>
+        [MenuItem("Bomboo/Setup/Configure Mixed Reality")]
+        public static void ConfigureMixedReality()
+        {
+            var config = OVRProjectConfig.CachedProjectConfig;
+            config.insightPassthroughSupport = OVRProjectConfig.FeatureSupport.Required;
+            config.sceneSupport = OVRProjectConfig.FeatureSupport.Required;
+            config.anchorSupport = OVRProjectConfig.AnchorSupport.Enabled;
+            config.boundaryVisibilitySupport = OVRProjectConfig.FeatureSupport.Required;
+            OVRProjectConfig.CommitProjectConfig(config);
+            AssetDatabase.SaveAssets();
+            Debug.Log("[Bomboo] Mixed reality configured: passthrough + scene required, anchors on, boundary suppressible.");
         }
 
         /// <summary>

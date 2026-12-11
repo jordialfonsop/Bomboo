@@ -102,12 +102,12 @@ SAFE   DIGIT 2/4         ← after 2 correct: "37" shown in the code field
 
 | Message | Direction | Meaning |
 |---|---|---|
-| `SAFE,START,4` | Q→A | Enter safe mode, 4 digits |
+| `SAFE,START,4` | Q→A | Enter safe mode, 4 digits (after a reconnect: `SAFE,START,4,37` with the digits already entered); the board answers with `DIAL` |
 | `DIAL,<0-9>` | A→Q | Digit under the knob changed |
 | `SAFE,TRY,<idx>,<digit>` | A→Q | ▶ pressed |
 | `SAFE,OK,<idx>` / `SAFE,BAD,<idx>` | Q→A | Result |
 
-*Edge cases:* ▶ pressed twice quickly → the firmware ignores presses for 400 ms after a try. Knob moved during a pause → the digit updates when resumed.
+*Edge cases:* ▶ pressed twice quickly → the firmware ignores presses for 400 ms after a try. Knob moved during a pause → the digit updates when resumed. `SAFE` lines outside SAFE mode (late ones) are ignored. A try for a digit that's already done is ignored, so a resent `SAFE,TRY` never costs a penalty twice.
 
 ### 4.2 Exhibit 2 — The Glass Wall (Natural History)
 
@@ -136,7 +136,14 @@ HITS 1/3 GAP1:42         (the run timer stays on the bomb in VR here)
 | `HITS,<n>,<gap_s>` | Q→A | Update row 1 |
 | `PULSE,STOP` | Q→A | Exhibit done or reset |
 
-*Fallback without the strip:* LCD row 0 becomes the bar (16 cells, the moving light is a solid block, the zone is `[ ]`). The LCD's slow pixels blur fast motion, so the sweep is slower (1.6 s) and the zone wider (3 of 16 cells).
+*Fallback without the strip:* LCD row 0 becomes the bar (16 cells, the moving light is a solid block, the zone is `[ ]`). The LCD's slow pixels blur fast motion, so the sweep is slower (1.6 s → 1.3 s → 1.05 s) and the zone wider (3 of 16 cells). Positions in `PULSE,START` are these 16 cells; a board with the strip scales them.
+
+```
+------[ ]---█---        ← the light, and the zone in [ ]
+HITS 1/3 GAP1:42
+```
+
+*As built (P4):* the zone is placed from the seed, away from the ends (where the light lingers as it turns); Easy and Hard make the sweep 25 % slower or 20 % faster. A press is judged on the cell the light is drawn on, and the backlight flashes green (HIT) or red (MISS) for a moment. A sphere only counts if it was let go **behind a throw line** about 1 m from the glass (the glass is close to the wing's wall). `PULSE` and `HITS` lines outside PULSE mode are ignored.
 
 ### 4.3 Exhibit 3 — The Alternating Sequence (Prehistory)
 
@@ -167,6 +174,15 @@ YOUR TURN  14:59       ← execute phase (row 0 then shows "STEP 3/8")
 
 *Fallback with 2 buttons:* the knob selects a direction (the LCD shows `▲ ◀ ▶ ▼` with a cursor) and ▶ (B2) confirms it.
 
+*As built (P4):*
+```
+RED BLU GRN YEL         ← memorise (5 colours: RE BL GR YE RE); the backlight shows each colour 0.8 s, then 1 s dark
+MEMORISE!  14:59
+YOUR TURN  4/8          ← execute: "VR TURN" in the Explorer's turn; blue backlight for the Explorer, amber for the Defuser
+ ▲[◀]▶ ▼   14:59        ← the knob's pick in [ ] (2 buttons); with 4 buttons each press is a direction
+```
+The eye stone is low on the monolith's face; the 4 colour stones are on a pedestal in front. The carvings are numbered 1–5 and fade when the eye is poked. After an error the console shows `WRONG! RESTART` for 2 s, then the colours again. Entries are ignored while memorising (no penalty) and 400 ms apart at most. `SEQ` lines outside SEQ mode are ignored.
+
 ### 4.4 Exhibit 4 — The Trials of Maat (Ancient Egypt)
 
 **Goal:** cross 5 rows of paired tiles; in each row, one tile holds and the other collapses.
@@ -174,11 +190,11 @@ YOUR TURN  14:59       ← execute phase (row 0 then shows "STEP 3/8")
 | | Detail |
 |---|---|
 | Question bank | `QuestionBank.asset`: each question has its text (VR), and **2–4 options** (each ≤ 12 characters, so `> option   L` fits the LCD) each linked to **L** or **R**, and the correct option. **≥ 25 questions** (*default*), drawn without repeats per run |
-| Explorer | Reads the question shown above the next row aloud (no options in VR). Teleports onto the tile the Defuser names |
+| Explorer | Reads the question shown above the next row aloud (no options in VR). Walks onto the tile the Defuser names |
 | Defuser | Turns the knob to cycle the options on the LCD; each shows its side (`L` / `R`). Presses **▶** to submit → the LCD shows `GO LEFT` / `GO RIGHT` |
 | Solid tile | Always the side of the correct option, so the Explorer's step is the real test |
 | Submitting | Records the choice for the log and lights a faint marker on that tile in VR (so a mis-heard "left" is visible). The Explorer may still step on either tile |
-| Wrong tile | It cracks → fade → respawn at the bridge start (STRUCTURE_PLAN §5.2). **Solved rows stay solid**; the failed row gets a **new question** (*default*). No time penalty (the walk back costs time) |
+| Wrong tile | It cracks → fade → the Explorer walks back to the start on a lit path (STRUCTURE_PLAN §5.2). **Solved rows stay solid**; the failed row gets a **new question** (*default*). No time penalty (the walk back costs time) |
 | Done | The far platform → Case 4 → `NAV,BOMB` |
 
 ```
@@ -192,6 +208,20 @@ OPT2/3 R4  14:59
 | `QUIZ,ROW,<r>` | Q→A | Row r is live (after the options) |
 | `QUIZ,PICK,<i>` | A→Q | ▶ pressed on option i |
 | `QUIZ,OK,<r>` / `QUIZ,FALL,<r>` | Q→A | Crossed the row / fell |
+
+*As built (P4):*
+- **Layout.** The Egypt wing isn't on a wall: it's the bridge itself, on a strip of free floor 1.5 m wide, preferably along a wall. It's placed before the other wings, which keep 0.35 m clear of it. Start platform (0.5 m), 5 rows at a pitch of 0.4–0.65 m to suit the room, end platform behind railings, then a pylon gate with Case 4. The whole bridge is 3–4.25 m long.
+- **Stepping.** The Explorer faces along the bridge; the left tile is on their left. Standing on a tile means the head is over it for 0.25 s and above 0.8 m (a headset put down on a table never steps). Near the centre line is undecided. More than 0.65 m from it is off the side: a fall without a new question.
+- **The question** floats over the live row on a stone tablet (`ROW 2 OF 5` + the text, wrapped). The next row's question comes 1.5 s after a cross or a fall, so the Defuser sees `ROW 2 CROSSED!` or `FELL! NEW Q SOON` first. Steps on a row are judged only once its question is up.
+- **Long strides.** A step on any row past the live one is judged as the live row (feet aren't tracked).
+- **The Defuser's pick** lights a faint marker on that tile.
+- **The LCD:**
+```
+> AMAZON       L        ← browsing: the knob's option and its tile
+OPT2/3 R4  14:59
+GO LEFT!                ← after ▶, until the knob moves to another option
+```
+- The question bank is `Assets/Bomboo/Data/QuestionBank.asset`: 31 starter questions (Egypt, natural history, art, science). Options use capitals, digits, spaces and `. ' -` only, up to 12 characters. If fewer than 25 usable questions are left, the defaults are used. `QUIZ`/`QOPT` lines outside QUIZ mode are ignored.
 
 ### 4.5 Exhibit 5 — Four-Key Cable Defusal (Main Hall, finale)
 
@@ -221,6 +251,29 @@ CABLE3 OUT 14:59
 | `CODE,OK,<n>,<glyph>,<socket>` / `CODE,BAD` | Q→A | Valid (clue to show) or wrong |
 | `END,<WIN\|BOOM>` | Q→A | Final state |
 
+*As built (P4):*
+- **Messages:**
+  - `CODE,OK,<cable 1–4>,<EMBLEM>,<socket 1–4>` (e.g. `CODE,OK,2,PAW,3`), and `CODE,CLUE` with the same fields: a clue the console keeps without showing it (resent after a reconnect).
+  - `CODE,IN,<cable>`: a cable is plugged into the right socket.
+  - The finale ends with the existing `END,DEFUSED`.
+- **Entry:** the knob picks the digit and ▶ adds it; after the 3rd digit the console sends `CODE,TRY` and ignores buttons for up to 2 s while it waits for the answer.
+- **Recalling clues:** ◀ with nothing entered shows the clues again, one per press (the 2-button board has no ▲). The emblem is a custom glyph.
+- **Screens:**
+```
+SEGMENT 2 OF 4          ← entering
+[4]  47_   14:59
+▣ PAW -> III            ← a new clue (5 s), or a recalled one ("CLUE 2/4")
+CABLE2 OUT 14:59
+WRONG SEGMENT!          ← 1.5 s (with the −15s flash)
+PLUG IN CABLES          ← every cable out; any button shows the clues
+IN 2/4     14:59
+```
+- **Segments** come from the run's seed, so each case's plaque shows its emblem and segment as soon as its wing is solved. A segment entered twice shows its clue again, without a penalty.
+- **Cables:** a cable floats in front of its case once ejected. It stays where it's let go, without falling. Pushed within 8 cm of a socket:
+  - the right socket takes it, and the socket's ring turns green;
+  - a wrong socket sparks, throws the cable 30 cm back out and costs −15 s. It can't be retried in that socket until it has moved away.
+- **Sockets** I–IV sit on top of the bomb, in red, blue, green and yellow, labelled on a strip behind them. All 4 in: defused 1.5 s later.
+
 ---
 
 ## 5. Protocol v2
@@ -234,15 +287,17 @@ Text lines, `\n`-terminated, **< 64 bytes**, fields separated by commas. Quest �
 | Message | Direction | Meaning |
 |---|---|---|
 | `HELLO,BOMBOO,2,<caps>` | A→Q | On boot and on request. e.g. `…,LCD:RGB,POT:1,BTN:4,STRIP:30,BUZ` |
-| `PING` / `PONG` | both | Heartbeats (bridge⇄Arduino 4 Hz; Quest⇄bridge 2 Hz) |
-| `BRIDGE,ARDUINO,<UP\|DOWN>,<port>` | B→Q | Arduino link state |
+| `PING` / `PONG` | both | Heartbeats (bridge⇄Arduino 4 Hz; Quest⇄bridge 2 Hz). The bridge also answers `PING,<n>` with `PONG,<n>`, so the Quest can time each one |
+| `BRIDGE,ARDUINO,<UP\|DOWN>,<port>` | B→Q | Arduino link state. `UP` is followed by the board's `HELLO` |
+| `BRIDGE,REJECT,TOO_LONG` | B→Q | A Quest line was over 58 characters (no room for `#seq,` in the board's 64 bytes) and wasn't sent |
 | `MODE,<LOBBY\|NAV\|SAFE\|PULSE\|SEQ\|QUIZ\|CODE\|END\|PAUSE>` | Q→A | Switch the firmware's mode handler |
 | `NAV,<FRAME\|PAW\|FOSSIL\|PYRAMID\|BOMB>` | Q→A | Show a navigation icon |
 | `TMR,<ms_left>` / `TMR,STOP` | Q→A | Timer sync / freeze |
 | `PEN,<seconds>` | Q→A | Show a penalty flash |
 | `BTN,<U\|L\|R\|D>,<1\|0>` | A→Q | Raw button edge (for logs and the lobby) |
 | `BL,<r>,<g>,<b>` / `STRIP,<pattern>` / `SND,<id>` | Q→A | Direct output control (feedback) |
-| `OP,<command>` | B→Q | Operator command from the bridge console |
+| `OP,<SKIP\|TIME,±s\|PAUSE\|RESUME\|RESTART>` | B→Q | Operator command from the bridge console |
+| `LCD?` → `LCD,<0\|1>,<text>` | B⇄A | The operator's `lcd` command: the board's two LCD rows. Bridge-only, not passed to the Quest |
 | `ERR,<text>` | A→Q | Parse error |
 
 Exhibit messages are listed in §4. `firmware/conformance.txt` holds the expected exchanges for every message, and the bridge's `--virtual` mode and the real firmware must both pass it.

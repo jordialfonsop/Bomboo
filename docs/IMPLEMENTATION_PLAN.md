@@ -66,7 +66,7 @@ P0 Setup ─► P1 Spikes ─► P2 Structure ─► P3 Core logic + firmware v2
 - **APK:** `Builds/Bomboo-dev.apk` (≈ 51 MB; first IL2CPP build ≈ 7 min, then ≈ 2 min) installs and runs on the Quest 3: the log shows `[Bomboo] P0 hello scene running. XR device: 'OpenXR Display'` and the OpenXR session reaches FOCUSED with the Meta XR feature on. The 90 Hz check moves to S1 (it needs someone wearing the headset). Scene `P0_Hello`: OVRCameraRig (floor level), floor, four coloured cubes 2 m away (N red, E green, S blue, W yellow), and a heartbeat that logs `[Bomboo] fps=… refresh=…Hz` every 5 s (`adb logcat -s Unity`).
 - **Gotcha 1:** Meta's fix *"Disable hand pinch detection through OVRInput"* adds the define `OVR_DISABLE_HAND_PINCH_BUTTON_MAPPING`. With SDK v210 on Unity 6000.3 the editor then **crashes on every start** (ucrtbase abort, 0xC0000409). Leave that item unfixed; `ApplyKnownWorkarounds` strips the define.
 - **Gotcha 2:** the URP template ships with Render Graph **Compatibility Mode** on, and Unity 6.3 refuses to build with it. `ApplyKnownWorkarounds` turns it off.
-- **Gotcha 3:** with nobody wearing the headset the Guardian dialog takes focus a couple of seconds after launch. Wear it, or set a stationary boundary, to check the 90 Hz heartbeat.
+- **Gotcha 3:** with nobody wearing the headset the Guardian dialog takes focus a couple of seconds after launch, so headset checks need someone wearing it. (From P1 the app suppresses the boundary while it runs.)
 - **Gotcha 4:** two adb versions on this PC: Android Studio's (34.0.5, on PATH) and Unity's (37.0.1). Each kills the other's server, and a Unity build once hung for 25 min waiting on adb. Use Unity's copy: `C:\Program Files\Unity\Hub\Editor\6000.3.29f1\Editor\Data\PlaybackEngines\AndroidPlayer\SDK\platform-tools\adb.exe` (or put it first on PATH).
 
 ✅ **Done when:** an empty APK installs and runs on the Quest, and the bridge project builds.
@@ -75,46 +75,70 @@ P0 Setup ─► P1 Spikes ─► P2 Structure ─► P3 Core logic + firmware v2
 
 The details are in STRUCTURE_PLAN §10.
 
-- [ ] **S1** Standalone APK at 90 Hz with the rig and teleport.
-- [ ] **S2** Quest ⇄ bridge over **your** Wi-Fi: discovery, latency, reconnect. *If client isolation blocks it, switch to the laptop hotspot or a travel router now.*
-- [ ] **S3** Bridge ⇄ Arduino: DTR-off connect, ACK/resend, 10,000 lines, no reset or chirp.
+- [ ] **S1** Standalone MR APK at 90 Hz: passthrough, boundary suppressed, room layout via MR Utility Kit, locomotion off.
+- [x] **S2** Quest ⇄ bridge over **your** Wi-Fi: discovery, latency, reconnect. *If client isolation blocks it, switch to the laptop hotspot or a travel router now.*
+- [x] **S3** Bridge ⇄ Arduino: DTR-off connect, ACK/resend, 10,000 lines, no reset or chirp.
 - [ ] **S4** Throwing feel through a 25 cm gap.
-- [ ] **S5** Teleport onto tiles, fall and respawn comfort.
+- [ ] **S5** Walk the tiles over a chasm in the real floor, fall, walk back: comfort and fairness.
+
+**P1 notes (10 Dec 2026)**
+- **S2 pass** on the home Wi-Fi (laptop on 5 GHz, same subnet): bridge found by broadcast at once; 1,000 PINGs median **4.5 ms**, 99th percentile **30.8 ms**, 0 lost (second run 4.2 / 25.1 ms). Wi-Fi off for 5 s → reconnected 7 s after the drop. One PING per run takes ≈ 450 ms (Wi-Fi power save): harmless, since the heartbeat allows 2 s and Exhibit 2's timing is judged on the Arduino.
+- **S3 pass:** no reset when the bridge opens the port; 10,000 lines in order; 134 injected drops all resent and delivered, 101 injected duplicates all ignored; ACK round trip median **4.1 ms**, max 8.3 ms. The chirp itself is unchecked (buzzer unplugged), but it only happens on a reset.
+- **S1 so far:** 90 fps steady, worst frame 11.1 ms. The first build reported both controllers untracked through `OVRInput`; the board now reads Unity's XR input as well.
+- **Design fix:** the first spike scene was a fully virtual museum with teleport, and the second sized itself to the Guardian. Bomboo is a **passthrough MR app on the Quest 3 room layout**, never using the Guardian, so the plan and the scene now use passthrough, MR Utility Kit, a suppressed boundary and real walking only (STRUCTURE_PLAN §5–7). VISUALS_PLAN is still written for a fully virtual museum and needs reworking for MR.
+- **Gotcha 6:** two Meta pieces draw **magenta over the whole view** in a URP build. `OVRScreenFade` looks up a built-in-pipeline shader by name at runtime (it isn't in the build) and leaves its 4 m quad in front of the eyes; the Interaction SDK rig's tunneling vignettes (`SmoothMovementTunneling`, `WallPenetrationTunneling`) use built-in-pipeline shaders too. The spike uses its own `ViewFade` (URP material) and deactivates the vignettes. `SpikeBoard` logs any renderer with an unsupported shader or near the eyes, and `adb shell screencap -p` captures the headset view, passthrough included.
+- **Gotcha 5:** opening the Uno's serial port sends it a few junk bytes, so the first command arrives garbled (`ERR,UNKNOWN,????UP?`). The bridge sends a lone newline right after opening and drops the reply (`ArduinoPort.Resync`).
+- **Gotcha 7:** Unity in batch mode (and probably the editor too) **crashes a few seconds after start** (ucrtbase 0xC0000409, the log ends with `Telemetry_Init … pluginVersion=1.208.0` then `Shut down.`). The cause is the Interaction SDK's native editor telemetry (`ISDKEngineTelemetry.dll`), which starts on every load; it likely trips over a stale Meta account session. Workaround on this PC: a patched copy of the package in `unity/Bomboo/Packages/com.meta.xr.sdk.interaction/` (git-ignored; Unity prefers an embedded package over the registry one) where `ISDKTelemetryEditorEvents.SendPackageImportedEvent()` and `ISDKTelemetryInitializer.Initialize()` return at once in the editor. Signing in again in the Meta Horizon Link app may fix the root cause; then delete the folder. Don't commit `packages-lock.json` while it says `"source": "embedded"` for that package.
 
 🚦 **Gate:** S2 or S3 failing changes the architecture (e.g. a USB-tethered Quest with `adb reverse`), so don't continue until they pass or a fallback is chosen.
 
 ## P2 — Structure (≈ 6–8 days)
 
 **Link** (STRUCTURE_PLAN §3–4)
-- [ ] `BombooBridge`: port scan by `HELLO`, TCP server, UDP discovery, `#seq` + ACK/resend, heartbeats, logs, operator commands, `--virtual` mode.
-- [ ] `BridgeClient`, `Discovery`, `Protocol`, `BombLink` (typed API), `FakeBridge` (Editor).
-- [ ] Capability check against the GDD profile, with warnings in the connection panel.
-- [ ] Pause and resume for all causes; `Checkpoint` save and "Resume run?".
+- [x] `BombooBridge`: port scan by `HELLO`, TCP server, UDP discovery, `#seq` + ACK/resend, heartbeats, logs, operator commands, `--virtual` mode. *(The virtual board's mode logic waits for firmware v2, P3.)*
+- [x] `BridgeClient` (with discovery), `Protocol`, `BombLink` (typed API), `FakeBridge` + Bomb Console window (Editor). EditMode tests pass; on the Quest the link stays Ready (RTT ≈ 18 ms).
+- [x] Capability check against the GDD profile (`BoardCapabilities`); the warnings show in the wrist menu's connection panel and on the Main Hall status board.
+- [x] Pause and resume for all causes (operator, laptop lost, bomb console lost, headset off); checkpoint saved at every change, "Resume run?" via the RESUME pedestal.
 
 **Player** (STRUCTURE_PLAN §5)
-- [ ] Rig, recenter-on-start-marker, teleport with valid-area layer, snap turn, optional smooth locomotion + vignette, head-in-wall fade, fall-and-respawn.
+- [ ] Rig: passthrough, boundary suppressed, all locomotion off; MRUK room loading with the "run Space Setup" and minimum-size checks; room colliders and occlusion; fall-and-walk-back.
 - [ ] Interaction SDK set up for grab/throw, poke, snap sockets, ray UI.
 
 **Museum greybox** (STRUCTURE_PLAN §7, VISUALS_PLAN §1)
-- [ ] Main Hall + 4 wings + the Egypt chasm at final sizes, colour-coded blockouts, teleport anchors, wing trigger volumes, occlusion partitions.
-- [ ] `WingController` with dormant / active / done states (placeholder lighting).
+- [~] `MuseumLayout`: the 4 wings on real walls (one per wall first, away from doors and furniture), the Main Hall on free floor. Works in the test room (7.1 × 3.3 m, 14 furniture, 2 doors); the Egypt bridge is placed on free floor first since P4 (4.4); a second room still to do.
+- [x] `WingController` with dormant / awake / engaged / done states (placeholder panel colours and spotlights).
 
 **Tools**
-- [ ] Wrist menu (settings, connection, debug page), bridge console commands, run log CSV.
+- [~] Bridge console commands, the run log CSV (`files/logs/runs.csv` on the Quest), and the **wrist menu** (left ☰ or the left hand's menu pinch): timer, connection panel, room, difficulty, the Explorer's pause, "Resume run"; the hidden debug page (both thumbsticks 2 s, or 5 pokes on the panel's top-right corner) has skip, ±60 s and solve. Still to do: the manual laptop-IP field, and trying the menu in the headset.
 
-✅ **Done when:** in the APK, the Explorer can recenter, teleport through the whole greybox museum, and see the bridge and Arduino status; pulling the USB or toggling Wi-Fi pauses and resumes cleanly.
+**P2 notes (11 Dec 2026)**
+- **Bridge relay done** (`bridge/BombooBridge/Relay/`): 50 unit tests pass, including the whole bridge over TCP with the virtual board (lost lines, lost ACKs, give-up after 3 tries, unplug/replug, silent board, too-long lines).
+- **On the real board** (S3 firmware still on it): found by scanning all 3 COM ports in under a second; 201 lines from a test Quest client delivered in order, 0 resends, ACK round trip 4.1 ms.
+- **With the real Quest**: the spike app found the bridge by broadcast and stayed connected; its 1,000-ping test through the new bridge gave median 4.0 ms, p99 21.6 ms, 0 lost.
+- **Link drops on the Quest, fixed:** a socket read timeout on Android throws "would block", which looked like a lost link (reconnect every 1–2 s). `BridgeClient` now polls the socket instead.
+- **Museum greybox on the Quest** (`P2_Museum` scene, now the APK's start scene): the room loads, the 4 wings are placed on 4 different walls and the Main Hall on free floor; the passthrough is dimmed and desaturated for the night look.
+- **Whole run driven from the bridge console** (`skip`, `time`, `pause`, `resume`, `restart`): LOBBY → INTRO → 5 exhibits with FRAME / PAW / FOSSIL / PYRAMID / BOMB on the LCD → DEFUSED → RESULTS, and a timeout gives EXPLODED; each run adds rows to `runs.csv`. The P3 "done when" is met except the LCD icons themselves, which need firmware v2.
+- **Pause and checkpoint on the Quest:** stopping the bridge mid-run pauses with `LaptopLost` and the LCD timer stops; starting it again resumes once, and the console gets its mode, icon and timer back. Killing the app mid-run and starting it again offers the saved run, with the time left at most 5 s old.
+- **Still needs a person in the headset:** walking into each wing, poking START / RESUME, and how the layout looks in the room.
+
+✅ **Done when:** in the APK, the greybox museum places itself in two different real rooms, the Explorer can walk to and reach every exhibit, and see the bridge and Arduino status; pulling the USB or toggling Wi-Fi pauses and resumes cleanly.
 
 ## P3 — Core logic + firmware v2 framework (≈ 5–6 days)
 
 (GAMEPLAY_PLAN §1–3, §5–7)
-- [ ] `GameManager` with every run state, `RunTimer` (sync to the Arduino every 5 s), penalties, difficulty config, `SeededRandom`.
-- [ ] `ExhibitBase`, registry, sequential waking, wing-entry detection, `DisplayCase` unlocking, `FeedbackService`.
-- [ ] Lobby (Defuser button + Explorer START), intro, DEFUSED / EXPLODED / RESULTS flows (greybox versions).
-- [ ] **Firmware v2 framework:** `Link` (ACK), `Buttons` (4, or 2 with fallback), `Dial`, `Lcd` (direct Wire), `Timer`, `Watchdog`, `Buzzer`, `Strip` (compiled out until the strip arrives), mode handlers `Lobby`, `Nav`, `Pause`, `End`.
-- [ ] **5 NAV icons + 4 mini emblems** designed and tested on the real LCD (VISUALS_PLAN §9.1).
-- [ ] `conformance.txt` for the common messages; passes on the bridge's virtual Arduino and the real board.
+- [x] `GameManager` + `RunLogic` with every run state, the timer (sync to the Arduino every 5 s and on time changes), penalties, difficulty, `SeededRandom`. 15 EditMode tests.
+- [~] `ExhibitBase`, sequential waking and wing-entry detection done, with `PlaceholderExhibit`; `DisplayCase` unlocking and `FeedbackService` to do.
+- [x] Lobby (Defuser button + Explorer START), intro, DEFUSED / EXPLODED / RESULTS flows (greybox versions).
+- [~] **Firmware v2 framework** (`firmware/BombooBomb/`, 12.5 KB flash, 781 B RAM): link with `#seq`/ACK and the duplicate filter, buttons (2 now, 4 with `BTN_COUNT 4`), dial (smoothing, bands with hysteresis), LCD (direct Wire, shadow buffer, a few characters per loop), timer, watchdog (`LINK LOST`), screens for CONNECTING, LOBBY, NAV, PAUSE, END and the penalty flash; the exhibit modes show their title until P4. The buzzer is muted (`BUZ_ENABLED 0`); `Strip` waits for the strip.
+- [~] **5 NAV icons + 4 mini emblems** drawn as pixel art in `tools/lcd-icons/make_icons.py` (writes `Icons.h`); still to check by eye on the real LCD.
+- [x] `firmware/conformance.txt` (13 checks in P3; 18 with the five exhibits) and `BombooBridge --conformance`: **the real board and the virtual board both pass** (the virtual one also in a unit test); the virtual board draws the same screens as the firmware.
 
 ✅ **Done when:** a run goes LOBBY → INTRO → 5 placeholder exhibits ("press ▶ to solve") → DEFUSED, with the right NAV icon on the LCD each time, and a timeout gives EXPLODED.
+
+**P3 notes (11 Dec 2026)**
+- **Firmware v2 on the real board** (uploaded with the Arduino IDE's `arduino-cli`): `HELLO,BOMBOO,2,LCD:RGB,POT:1,BTN:2,RAM:1225`, conformance passed first time, and the Quest's "firmware isn't v2" warning is gone.
+- **A run with the Quest, the bridge and the real board**, read back with the bridge's `lcd` command: lobby screen, icon + `NEXT WING:` + the countdown, `time -30` shown at once, `PAUSED` with the timer frozen, then `*** DEFUSED ***` with the time left. Several operator skips in one frame reach the board as one state change.
+- **Still to check by eye:** how the 5 icons look on the real LCD (the gaps between cells change some shapes).
 
 ## P4 — Exhibits (≈ 14–18 days)
 
@@ -129,6 +153,28 @@ For each exhibit: logic class + `ISolver` + EditMode tests → Unity greybox set
 | 4.5 | **Four-Key Cable Defusal** | 3–4 | Code entry, port clues with emblems, cable eject, snap sockets, the win sequence |
 
 ✅ **Done when:** a complete greybox run is playable start to finish on the Quest with the real board, with every exhibit's tests green.
+
+**Status (11 Dec 2026):**
+- [~] **4.1 The Safe.** Done: `SafeLogic` (seeded, no digit twice in a row) with tests over 10,000 seeds; the protocol messages; firmware `ModeSafe.h` (10 knob bands with ±12 hysteresis, `DIAL` on change, `SAFE,TRY` with a 400 ms lockout, the §4.1 screen); the same in the virtual board and in the Editor's fake bridge (`SafeConsole`); 9 conformance lines (14/14 checks pass on the virtual board); the greybox set-piece in wing 1 (a painting that swings open on touch, the safe door with the live dial, the green lock lamp, 4 code lights). A full Safe on the Quest through the bridge's virtual board: a wrong digit cost 15 s, 0-6-2-7 opened the door and the run moved on to wing 2. On the real board (new firmware flashed): the conformance passes 14/14, and in a run the board answers SAFE,START with the knob's digit and shows the safe screen. Still to do by hand: turning the real knob and pressing ▶ through a whole combination, and the painting and the dial in the headset.
+- [~] **4.2 The Glass Wall.** Done: `GlassWallLogic` (the seeded zone, 2 spheres at most, the 2-minute gap that narrows over its last 20 s, closes, and reopens 5 s later with the hits reset; the sweep speeds up after each button hit) with tests over 10,000 seeds; firmware `ModePulse.h` with the LCD-bar fallback (no strip yet), judged on the board with a 400 ms lockout and a green or red backlight flash; the same in the virtual board and the fake bridge (`PulseConsole`); conformance 15/15 on the real board and the virtual one; the greybox set-piece in wing 2 (glass with a gap whose side panels slide in, the red button, 3 hit lights, a dispenser with 2 cups by a throw line, 4 throwable spheres). On the Quest with the virtual board: timed presses put spheres on the dispenser (a third waits for a free cup), and the gap closed after 2 minutes and reopened 5 s later with the hits back to 0. On the real board the bar and the gap's countdown show on the LCD. Still to do by hand: throwing (spike S4's tuning), the real buttons' timing, and the strip version (spike S6) when the strip arrives.
+- [~] **4.3 The Alternating Sequence.** Done: `SequenceLogic` (lengths 3/4/5, turn order, out-of-turn and wrong steps back to memorising, Hard makes new sequences) with tests over 10,000 seeds per difficulty; firmware `ModeSeq.h` (colour names and the backlight cycling them, arrow glyphs, the knob picker for 2 buttons, `DIR` in every turn, 400 ms lockout); the same in the virtual board (4 buttons) and the fake bridge (`SeqConsole`, 2 or 4 buttons); conformance 16/16 on the real board and the virtual one; the greybox monolith in wing 3 (numbered carvings, progress lights, the turn lamp, the eye stone, 4 colour stones). A whole sequence on the Quest through the virtual board, with one out-of-turn press (−15 s, back to memorising) and then all 8 steps; on the real board the memorise and turn screens show, with the knob's pick in [ ]. Still to do by hand: poking the stones and the eye in the headset, and the knob picker with the real ▶.
+- [~] **4.4 The Trials of Maat.** Done:
+  - **Logic:** `MaatLogic` (5 rows, the right option's side holds, a new question after a fall, crossed rows stay solid, no repeats in a run), tested over 10,000 seeds.
+  - **Questions:** the bank asset with 31 starter questions (`Assets/Bomboo/Data/QuestionBank.asset`), each checked to fit the LCD.
+  - **Firmware:** `ModeQuiz.h` (the knob browses the options, ▶ picks one, then `GO LEFT!`/`GO RIGHT!`). The same runs in the virtual board and the fake bridge (`QuizConsole`). Conformance 17/17 on the real board and the virtual one.
+  - **Set-piece:** wing 4 is the bridge itself on free floor (the layout places it first; the wall wings and the hall keep clear): a chasm patch, 5 rows of sandstone tiles, the end platform behind railings, a pylon gate with Case 4, and the question tablet over the live row. Steps are judged from the head (0.25 s, above 0.8 m); a fall fades to black and lights the path back.
+  - **Tested** on the Quest with the virtual board and with the real board: a pick (`GO LEFT!`), a fall with a new question for the row, then all 5 rows and the far platform, on to the Finale.
+  - **Fixed on the way:** after a fall the row's new question wasn't sent.
+  - **Still to do by hand:** walking the tiles, falling and walking back in the headset (spike S5's comfort check), and browsing with the real knob and ▶.
+  - **In the test room** (7.1 × 3.3 m, 14 furniture) the bridge fits along the long side at the shortest pitch (3.0 m), with 4 of its floor points over furniture or outside the room. The wall wings are more crowded with it there, and the Main Hall too. A bigger or emptier room is needed for a clean layout.
+- [~] **4.5 Four-Key Cable Defusal.** Done:
+  - **Logic:** `DefusalLogic` (4 seeded 3-digit segments, one per case; a seeded cable → socket mapping; any order; a wrong segment or socket costs −15 s), tested over 10,000 seeds.
+  - **Firmware:** `ModeCode.h` (knob + ▶ to enter, ◀ to delete or to recall the clues, the emblem glyphs, `CODE,TRY` after the last digit). The same in the fake bridge (`CodeConsole`) and the virtual board (a copy of it in the bridge). Conformance 18/18 on the real board and the virtual one.
+  - **Set-piece:** the Main Hall's finale: 4 coloured sockets I–IV on the bomb, a plaque over each wing's case (its segment, once the wing is solved), and a floating cable plug per case that the Explorer carries to a socket.
+  - **Tested** on the Quest through the virtual board: a wrong segment (−15 s), all 4 segments typed with the knob and ▶ in any order with their clues, a recalled clue, a wrong socket (sparks, −15 s), then all 4 cables in → `END,DEFUSED`. On the real board the finale's entry screen shows with the real knob's digit.
+  - **Still to do by hand:** typing segments with the real knob and buttons, and grabbing and plugging the cables in the headset.
+- **Every exhibit now has its real logic and set-piece**, so a whole greybox run can be played on the Quest with the real board (P4's "done when"). Each one still needs the hand checks above.
+- The bridge has new operator commands: `enter` counts the Explorer as in the current wing (for testing from the laptop, or when tracking fails), and `poke <target>` acts as if the Explorer poked part of the current exhibit (`poke eye`, `poke R`, …; on the Maat bridge, `poke L`/`poke R` steps on the live row's tile and `poke end` reaches the far platform; in the finale `poke P23` pushes cable 2 into socket III).
 
 ## P5 — Greybox playtests → style brief gate (≈ 3–4 days)
 
@@ -174,7 +220,7 @@ For each exhibit: logic class + `ISolver` + EditMode tests → Unity greybox set
 - [ ] All 5 exhibits from the GDD, in order, with the navigation loop and the display cases.
 - [ ] Timer, penalties, DEFUSED / EXPLODED / RESULTS, difficulty levels.
 - [ ] Pause and resume for every cause; checkpoint resume after a crash.
-- [ ] Comfortable locomotion: teleport, snap turn, safe falls.
+- [ ] Passthrough MR throughout: the museum places itself in any scanned room from 3 × 3 m of floor, every exhibit in reach, safe falls, no Guardian.
 - [ ] Final visuals in the agreed style, at 90 Hz.
 - [ ] The hardware complete (4 buttons, LED strip), or the fallbacks documented.
 - [ ] Setup guide, APK, bridge and firmware released.

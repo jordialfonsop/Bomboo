@@ -1,0 +1,202 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c2e271330385164685f6685dc2352bf, type: 3}
+  m_Name: QuestionBank
+  m_EditorClassIdentifier: Bomboo.Core::Bomboo.Core.QuestionBank
+  questions:
+  - text: Which river flows through Egypt?
+    options:
+    - NILE
+    - AMAZON
+    - DANUBE
+    correct: 0
+  - text: "Ancient Egyptians wrote with pictures called\u2026"
+    options:
+    - HIEROGLYPHS
+    - RUNES
+    - CUNEIFORM
+    correct: 0
+  - text: "Maat was the Egyptian goddess of\u2026"
+    options:
+    - TRUTH
+    - WAR
+    - THE SEA
+    correct: 0
+  - text: "In the Hall of Judgement, a heart was weighed against\u2026"
+    options:
+    - A FEATHER
+    - A STONE
+    - GOLD
+    correct: 0
+  - text: The god Anubis has the head of which animal?
+    options:
+    - JACKAL
+    - CAT
+    - FALCON
+    - CROCODILE
+    correct: 0
+  - text: The god Horus has the head of which bird?
+    options:
+    - FALCON
+    - OWL
+    - IBIS
+    correct: 0
+  - text: Which god of writing has the head of an ibis?
+    options:
+    - THOTH
+    - RA
+    - OSIRIS
+    correct: 0
+  - text: The Great Pyramid of Giza was built for which pharaoh?
+    options:
+    - KHUFU
+    - RAMESSES II
+    - CLEOPATRA
+    correct: 0
+  - text: Which stone helped scholars read hieroglyphs?
+    options:
+    - ROSETTA
+    - MOONSTONE
+    - FLINT
+    correct: 0
+  - text: What were the kings of ancient Egypt called?
+    options:
+    - PHARAOHS
+    - EMPERORS
+    - SULTANS
+    correct: 0
+  - text: Which organ did embalmers leave inside a mummy?
+    options:
+    - THE HEART
+    - THE BRAIN
+    - THE LIVER
+    correct: 0
+  - text: "The Great Sphinx has the body of\u2026"
+    options:
+    - A LION
+    - A BULL
+    - A HORSE
+    correct: 0
+  - text: What did Egyptians make paper from?
+    options:
+    - PAPYRUS
+    - BAMBOO
+    - COTTON
+    correct: 0
+  - text: Which animal did Egyptians revere and keep at home?
+    options:
+    - THE CAT
+    - THE WOLF
+    - THE PIG
+    correct: 0
+  - text: Which metal shone like the sun for the Egyptians?
+    options:
+    - GOLD
+    - IRON
+    - TIN
+    correct: 0
+  - text: A pyramid with a square base has how many faces, base included?
+    options:
+    - FIVE
+    - FOUR
+    - SIX
+    correct: 0
+  - text: How many legs does an insect have?
+    options:
+    - SIX
+    - EIGHT
+    - FOUR
+    correct: 0
+  - text: How many legs does a spider have?
+    options:
+    - EIGHT
+    - SIX
+    - TEN
+    correct: 0
+  - text: Which dinosaur had three horns on its face?
+    options:
+    - TRICERATOPS
+    - STEGOSAURUS
+    - T. REX
+    correct: 0
+  - text: What is the largest animal that has ever lived?
+    options:
+    - BLUE WHALE
+    - T. REX
+    - ELEPHANT
+    correct: 0
+  - text: Which of these birds cannot fly?
+    options:
+    - PENGUIN
+    - EAGLE
+    - SWALLOW
+    correct: 0
+  - text: "The woolly mammoth was a hairy relative of the\u2026"
+    options:
+    - ELEPHANT
+    - RHINO
+    - BEAR
+    correct: 0
+  - text: Which of these is a fossil fuel?
+    options:
+    - COAL
+    - WIND
+    - SUNLIGHT
+    correct: 0
+  - text: Who painted the Mona Lisa?
+    options:
+    - LEONARDO
+    - MICHELANGELO
+    - RAPHAEL
+    correct: 0
+  - text: "Mixing blue and yellow paint gives\u2026"
+    options:
+    - GREEN
+    - PURPLE
+    - ORANGE
+    correct: 0
+  - text: Which planet is called the Red Planet?
+    options:
+    - MARS
+    - VENUS
+    - JUPITER
+    correct: 0
+  - text: What is the hardest natural material?
+    options:
+    - DIAMOND
+    - GOLD
+    - GRANITE
+    correct: 0
+  - text: What do honeybees make from nectar?
+    options:
+    - HONEY
+    - SILK
+    - MILK
+    correct: 0
+  - text: Which gas do plants take from the air to make food?
+    options:
+    - CO2
+    - HELIUM
+    - NEON
+    correct: 0
+  - text: Which star is closest to the Earth?
+    options:
+    - THE SUN
+    - SIRIUS
+    - POLARIS
+    correct: 0
+  - text: At how many degrees Celsius does water freeze?
+    options:
+    - ZERO
+    - TEN
+    - HUNDRED
+    correct: 0

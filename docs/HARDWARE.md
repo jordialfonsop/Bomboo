@@ -136,6 +136,7 @@ Quest 3 app ⇄ Wi-Fi (TCP 7777, UDP 7778) ⇄ laptop: BombooBridge ⇄ USB seri
 #define STRIP_MAX_MA  300
 #define BUZ_TONE      0    // 1 if bring-up step 5 shows the buzzer plays pitches
 #define SELFTEST_SOUND 0
+#define BUZ_ENABLED   0    // the buzzer stays silent (no noise); 1 = feedback sounds
 // HELLO is built from these flags.
 ```
 

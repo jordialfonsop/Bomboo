@@ -1,0 +1,223 @@
+// BombooBomb: the bomb console's game firmware, v2 (GAMEPLAY_PLAN §5–7).
+//
+// loop(): read serial lines · buttons · knob · timer · watchdog · render (every 50 ms) · LCD flush (a few chars)
+//
+// Link (from the bridge, 115200 baud):
+//   #<seq>,<message>  -> ACK,<seq> at once; a repeated seq is ACKed again but not applied twice
+//   PING -> PONG · HELLO? -> HELLO · LCD? -> LCD,0,<row> + LCD,1,<row> · anything else -> ERR,UNKNOWN,<line>
+// Quest messages: MODE, NAV, TMR, PEN, END, BL, STRIP, SND, and the exhibits' (SAFE, PULSE/HITS, SEQ, QOPT/QUIZ, CODE).
+// To the Quest also: DIAL,<d> and SAFE,TRY,<idx>,<d> in SAFE mode; PULSE,HIT / PULSE,MISS in PULSE mode;
+// DIR,<U|L|R|D> in SEQ mode; QUIZ,PICK,<i> in QUIZ mode; CODE,TRY,<digits> in CODE mode.
+// To the Quest: HELLO at boot, BTN,<U|L|R|D>,<1|0> on every button edge.
+//
+// Quiet: the buzzer (D4) and LEDs are set LOW first thing; with BUZ_ENABLED 0 nothing ever sounds.
+// Every module's behaviour is mirrored by the bridge's virtual board; firmware/conformance.txt checks both.
+
+#include <Wire.h>
+#include "Config.h"
+#include "Icons.h"
+#include "Input.h"
+#include "Lcd.h"
+#include "Timer.h"
+#include "Screen.h"
+
+char line[LINE_MAX + 1];
+uint8_t lineLen = 0;
+bool lineOverflow = false;
+long lastSeq = -1;
+unsigned long lastHeard = 0;
+bool everHeard = false;
+unsigned long lastRender = 0;
+
+int freeRam() {
+  extern int __heap_start, *__brkval;
+  int v;
+  return (int)&v - (__brkval == 0 ? (int)&__heap_start : (int)__brkval);
+}
+
+void sendHello() {
+  Serial.print(F("HELLO,BOMBOO," FIRMWARE_VERSION));
+  if (Lcd::ok) Serial.print(F(",LCD:RGB"));
+  Serial.print(F(",POT:1,BTN:"));
+  Serial.print(BTN_COUNT);
+#if HAS_STRIP
+  Serial.print(F(",STRIP:"));
+  Serial.print(STRIP_LEDS);
+#endif
+#if BUZ_ENABLED
+  Serial.print(F(",BUZ"));
+#endif
+  Serial.print(F(",RAM:"));
+  Serial.println(freeRam());
+}
+
+void sendLcd() {
+  Screen::render();
+  char row[17];
+  for (uint8_t r = 0; r < 2; r++) {
+    Lcd::rowText(r, row);
+    Serial.print(F("LCD,")); Serial.print(r); Serial.print(','); Serial.println(row);
+  }
+}
+
+/// Splits a message at commas in place; returns the number of fields.
+uint8_t split(char *s, char **f, uint8_t max) {
+  uint8_t n = 0;
+  f[n++] = s;
+  for (char *p = s; *p && n < max; p++)
+    if (*p == ',') { *p = 0; f[n++] = p + 1; }
+  return n;
+}
+
+void unknown(const char *what) { Serial.print(F("ERR,UNKNOWN,")); Serial.println(what); }
+
+/// A message from the Quest (already ACKed).
+void handleQuest(char *msg) {
+  char *f[6];
+  uint8_t n = split(msg, f, 6);
+  const char *k = f[0];
+  if (!strcmp(k, "MODE") && n >= 2) {
+    int8_t m = Screen::parseMode(f[1]);
+    if (m < 0 || m == M_CONNECTING) { unknown(f[1]); return; }
+    Screen::setMode((Mode)m);
+  } else if (!strcmp(k, "NAV") && n >= 2) {
+    int8_t i = Screen::parseIcon(f[1]);
+    if (i < 0) { unknown(f[1]); return; }
+    Screen::showNav(i);
+  } else if (!strcmp(k, "TMR") && n >= 2) {
+    if (!strcmp(f[1], "STOP")) Timer::stop();
+    else Timer::sync(atol(f[1]));
+  } else if (!strcmp(k, "PEN") && n >= 2) {
+    Screen::penalty(atoi(f[1]));
+  } else if (!strcmp(k, "END") && n >= 2) {
+    Screen::end(!strcmp(f[1], "DEFUSED"), n >= 3 ? atol(f[2]) : 0);
+  } else if (!strcmp(k, "BL") && n >= 4) {
+    Screen::setBacklight(atoi(f[1]), atoi(f[2]), atoi(f[3]));
+  } else if (!strcmp(k, "STRIP") || !strcmp(k, "SND")) {
+    // No strip fitted (HAS_STRIP 0) and the buzzer is muted (BUZ_ENABLED 0): accepted, nothing to do.
+  } else if (!strcmp(k, "SAFE") && Screen::mode != M_SAFE) {
+    // only acted on in SAFE mode (a late line after the exhibit ended)
+  } else if (!strcmp(k, "SAFE") && n >= 3 && !strcmp(f[1], "START")) {
+    Safe::start(atoi(f[2]), n >= 4 ? f[3] : "");
+  } else if (!strcmp(k, "SAFE") && n >= 3 && (!strcmp(f[1], "OK") || !strcmp(f[1], "BAD"))) {
+    Safe::result(!strcmp(f[1], "OK"), atoi(f[2]));
+  } else if ((!strcmp(k, "PULSE") || !strcmp(k, "HITS")) && Screen::mode != M_PULSE) {
+    // only acted on in PULSE mode
+  } else if (!strcmp(k, "PULSE") && n >= 5 && !strcmp(f[1], "START")) {
+    Pulse::start(atoi(f[2]), atoi(f[3]), atoi(f[4]));
+  } else if (!strcmp(k, "PULSE") && n >= 3 && !strcmp(f[1], "SPEED")) {
+    Pulse::speed(atoi(f[2]));
+  } else if (!strcmp(k, "PULSE") && n >= 2 && !strcmp(f[1], "STOP")) {
+    Pulse::stop();
+  } else if (!strcmp(k, "HITS") && n >= 3) {
+    Pulse::setHits(atoi(f[1]), atoi(f[2]));
+  } else if (!strcmp(k, "SEQ") && Screen::mode != M_SEQ) {
+    // only acted on in SEQ mode
+  } else if (!strcmp(k, "SEQ") && n >= 3 && !strcmp(f[1], "SHOW")) {
+    Seq::show(f[2]);
+  } else if (!strcmp(k, "SEQ") && n >= 2 && !strcmp(f[1], "HIDE")) {
+    Seq::hide();
+  } else if (!strcmp(k, "SEQ") && n >= 5 && !strcmp(f[1], "TURN")) {
+    Seq::turn(!strcmp(f[2], "VR"), atoi(f[3]), atoi(f[4]));
+  } else if (!strcmp(k, "SEQ") && n >= 2 && !strcmp(f[1], "ERR")) {
+    Seq::error();
+  } else if (!strcmp(k, "SEQ") && n >= 2 && !strcmp(f[1], "DONE")) {
+    Seq::done();
+  } else if (!strcmp(k, "CODE") && Screen::mode != M_CODE) {
+    // only acted on in CODE mode
+  } else if (!strcmp(k, "CODE") && n >= 4 && !strcmp(f[1], "START")) {
+    Code::start(atoi(f[2]), atoi(f[3]));
+  } else if (!strcmp(k, "CODE") && n >= 5 && (!strcmp(f[1], "OK") || !strcmp(f[1], "CLUE"))) {
+    Code::clue(atoi(f[2]), f[3], atoi(f[4]), f[1][0] == 'O');
+  } else if (!strcmp(k, "CODE") && n >= 2 && !strcmp(f[1], "BAD")) {
+    Code::bad();
+  } else if (!strcmp(k, "CODE") && n >= 3 && !strcmp(f[1], "IN")) {
+    Code::plugged(atoi(f[2]));
+  } else if ((!strcmp(k, "QUIZ") || !strcmp(k, "QOPT")) && Screen::mode != M_QUIZ) {
+    // only acted on in QUIZ mode
+  } else if (!strcmp(k, "QOPT") && n >= 5) {
+    Quiz::option(atoi(f[1]), atoi(f[2]), f[3], f[4]);
+  } else if (!strcmp(k, "QUIZ") && n >= 3 && !strcmp(f[1], "ROW")) {
+    Quiz::live(atoi(f[2]));
+  } else if (!strcmp(k, "QUIZ") && n >= 3 && !strcmp(f[1], "OK")) {
+    Quiz::crossed(atoi(f[2]));
+  } else if (!strcmp(k, "QUIZ") && n >= 3 && !strcmp(f[1], "FALL")) {
+    Quiz::fell(atoi(f[2]));
+  } else if (!strcmp(k, "SAFE") || !strcmp(k, "PULSE") || !strcmp(k, "HITS") || !strcmp(k, "QOPT") || !strcmp(k, "SEQ") || !strcmp(k, "QUIZ") || !strcmp(k, "CODE")) {
+    // Exhibit messages: their handlers come with the exhibits (P4).
+  } else {
+    unknown(k);
+  }
+}
+
+void handleLine(char *s) {
+  lastHeard = millis();
+  everHeard = true;
+  if (s[0] == '#') {
+    char *comma = strchr(s, ',');
+    if (!comma) { Serial.print(F("ERR,BAD_SEQ,")); Serial.println(s); return; }
+    *comma = 0;
+    long seq = atol(s + 1);
+    Serial.print(F("ACK,")); Serial.println(seq);   // ACK first, always
+    if (seq == lastSeq) return;                      // a resend we already applied
+    lastSeq = seq;
+    handleQuest(comma + 1);
+    return;
+  }
+  if (!strcmp(s, "PING")) { Serial.println(F("PONG")); return; }
+  if (!strcmp(s, "HELLO?")) { sendHello(); return; }
+  if (!strcmp(s, "LCD?")) { sendLcd(); return; }
+  unknown(s);
+}
+
+void readSerial() {
+  while (Serial.available()) {
+    char c = (char)Serial.read();
+    if (c == '\r') continue;
+    if (c == '\n') {
+      if (lineOverflow) { Serial.println(F("ERR,TOO_LONG")); }
+      else if (lineLen > 0) { line[lineLen] = 0; handleLine(line); }
+      lineLen = 0; lineOverflow = false;
+      continue;
+    }
+    if (lineOverflow) continue;
+    if (lineLen >= LINE_MAX) { lineOverflow = true; continue; }
+    line[lineLen++] = c;
+  }
+}
+
+void onButton(Button b, bool pressed) {
+  Serial.print(F("BTN,")); Serial.print(BUTTON_CHAR[b]); Serial.print(','); Serial.println(pressed ? 1 : 0);
+  Screen::onButton(b, pressed);
+}
+
+void setup() {
+  digitalWrite(PIN_BUZZER, LOW); pinMode(PIN_BUZZER, OUTPUT);   // silence first
+  digitalWrite(PIN_LED1, LOW);   pinMode(PIN_LED1, OUTPUT);
+  digitalWrite(PIN_LED2, LOW);   pinMode(PIN_LED2, OUTPUT);
+
+  Serial.begin(115200);
+  Lcd::begin();
+  Buttons::begin();
+  Dial::begin();
+  Screen::render();
+  sendHello();
+}
+
+void loop() {
+  readSerial();
+  Buttons::update(onButton);
+  if (Dial::update()) Screen::onDialChanged();
+  Timer::update();
+
+  // Watchdog: the bridge pings at 4 Hz. Silence means the laptop or its bridge is gone: freeze the timer.
+  bool lost = everHeard && millis() - lastHeard > LINK_TIMEOUT_MS;
+  if (lost && !Screen::linkLost) Timer::stop();
+  Screen::linkLost = lost;
+
+  if (millis() - lastRender >= RENDER_EVERY_MS) {
+    lastRender = millis();
+    Screen::render();
+  }
+  Lcd::flush();
+}

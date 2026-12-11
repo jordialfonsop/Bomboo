@@ -1,0 +1,313 @@
+# Bomboo bomb console: conformance script (GAMEPLAY_PLAN §5, §9).
+# Both the real firmware (firmware/BombooBomb) and the bridge's virtual board must pass it:
+#
+#   BombooBridge --conformance firmware/conformance.txt --virtual
+#   BombooBridge --conformance firmware/conformance.txt --port COM11
+#
+# "== name" starts a check; "> line" is sent to the board; "< line" must come back, in order, within 500 ms.
+# A trailing * matches anything; trailing spaces don't count. BTN lines are skipped, any other extra line fails.
+# The runner moves every #seq / ACK number by a random offset, so a board that kept its state from an
+# earlier run never sees a "resend". The checks that read the timer resync it first (it counts down locally).
+# A ? matches any one character (the knob's digit). Exhibit checks are added with each exhibit in P4:
+# SAFE, PULSE, SEQ, QUIZ and CODE.
+
+== the board says who it is
+> HELLO?
+< HELLO,BOMBOO,2,*
+
+== heartbeat
+> PING
+< PONG
+
+== unknown lines are reported
+> WHAT?
+< ERR,UNKNOWN,WHAT?
+> #1MODE
+< ERR,BAD_SEQ,#1MODE
+
+== every #seq line is ACKed; a resend is ACKed again but not applied twice
+> #1,MODE,LOBBY
+< ACK,1
+> #1,MODE,NAV
+< ACK,1
+> LCD?
+< LCD,0,BOMBOO    READY?
+< LCD,1,PRESS > TO START
+
+== navigation screen: the icon on the left, the timer at columns 11-15
+> #2,MODE,NAV
+< ACK,2
+> #3,NAV,PYRAMID
+< ACK,3
+> #4,TMR,754000
+< ACK,4
+> LCD?
+< LCD,0,#### NEXT WING:
+< LCD,1,####       12:34
+
+== unknown modes, icons and messages are ACKed, then reported
+> #5,NAV,DRAGON
+< ACK,5
+< ERR,UNKNOWN,DRAGON
+> #6,MODE,DANCE
+< ACK,6
+< ERR,UNKNOWN,DANCE
+> #7,FOO,1
+< ACK,7
+< ERR,UNKNOWN,FOO
+> LCD?
+< LCD,0,#### NEXT WING:
+< LCD,1,####       12:34
+
+== exhibit modes wait for their start; a malformed exhibit message is still acknowledged
+> #8,MODE,CODE
+< ACK,8
+> #9,CODE,START,3
+< ACK,9
+> #10,TMR,600000
+< ACK,10
+> LCD?
+< LCD,0,CABLE DEFUSAL
+< LCD,1,GET READY  10:00
+> #11,MODE,QUIZ
+< ACK,11
+> LCD?
+< LCD,0,TRIALS OF MAAT
+< LCD,1,GET READY  10:00
+
+== the safe (exhibit 1): the knob's digit, the digits entered, the timer
+> #50,MODE,SAFE
+< ACK,50
+> #51,TMR,600000
+< ACK,51
+> #52,SAFE,START,4,37
+< ACK,52
+< DIAL,?
+> LCD?
+< LCD,0,SAFE   DIGIT 3/4
+< LCD,1,[?]  37__  10:00
+> #53,SAFE,OK,0
+< ACK,53
+> #54,SAFE,BAD,2
+< ACK,54
+> LCD?
+< LCD,0,SAFE   DIGIT 3/4
+< LCD,1,[?]  37__  10:00
+> #55,SAFE,OK,2
+< ACK,55
+> #56,SAFE,OK,3
+< ACK,56
+> LCD?
+< LCD,0,SAFE   OPEN!
+< LCD,1,[?]  37??  10:00
+> #57,SAFE,OK,4
+< ACK,57
+> #58,MODE,SAFE
+< ACK,58
+> LCD?
+< LCD,0,THE SAFE
+< LCD,1,<BAD >OK   10:00
+> #59,MODE,QUIZ
+< ACK,59
+
+== the glass wall (exhibit 2): the light on a 16-cell bar, hits and the gap's time
+> #60,HITS,1,102
+< ACK,60
+> #61,MODE,PULSE
+< ACK,61
+> LCD?
+< LCD,0,THE GLASS WALL
+< LCD,1,<BAD >OK*
+> #62,PULSE,START,10000,6,3
+< ACK,62
+> #63,HITS,1,102
+< ACK,63
+> LCD?
+< LCD,0,??----[ ]-------
+< LCD,1,HITS 1/3 GAP1:42
+> #64,PULSE,SPEED,700
+< ACK,64
+> #65,PULSE,STOP
+< ACK,65
+> #66,HITS,1,0
+< ACK,66
+> LCD?
+< LCD,0,GAP CLOSED. WAIT
+< LCD,1,HITS 1/3 GAP0:00
+> #67,HITS,3,0
+< ACK,67
+> LCD?
+< LCD,0,GLASS IS OPEN!
+< LCD,1,HITS 3/3 GAP0:00
+> #68,MODE,QUIZ
+< ACK,68
+
+== the sequence (exhibit 3): colours to memorise, then whose turn and the directions
+> #70,MODE,SEQ
+< ACK,70
+> #71,TMR,600000
+< ACK,71
+> #80,TMR,STOP
+< ACK,80
+> LCD?
+< LCD,0,THE SEQUENCE
+< LCD,1,GET READY  10:00
+> #72,SEQ,SHOW,RBGY
+< ACK,72
+> LCD?
+< LCD,0,RED BLU GRN YEL
+< LCD,1,MEMORISE!  10:00
+> #73,SEQ,SHOW,RBGYR
+< ACK,73
+> LCD?
+< LCD,0,RE BL GR YE RE
+< LCD,1,MEMORISE!  10:00
+> #74,SEQ,HIDE
+< ACK,74
+> #75,SEQ,TURN,ARD,3,10
+< ACK,75
+> LCD?
+< LCD,0,YOUR TURN  4/10
+< LCD,1,*
+> #76,SEQ,TURN,VR,4,10
+< ACK,76
+> LCD?
+< LCD,0,VR TURN    5/10
+< LCD,1,*
+> #77,SEQ,ERR
+< ACK,77
+> LCD?
+< LCD,0,WRONG! RESTART
+< LCD,1,           10:00
+> #78,SEQ,DONE
+< ACK,78
+> LCD?
+< LCD,0,SEQUENCE DONE!
+< LCD,1,           10:00
+> #79,MODE,QUIZ
+< ACK,79
+
+== the trials of maat (exhibit 4): the options and their tiles, the row, crossed and fell
+> #90,QOPT,0,2,L,NILE
+< ACK,90
+> #91,MODE,QUIZ
+< ACK,91
+> #92,TMR,600000
+< ACK,92
+> #93,TMR,STOP
+< ACK,93
+> #94,QOPT,0,2,L,NILE
+< ACK,94
+> #95,QOPT,1,2,R,AMAZON
+< ACK,95
+> LCD?
+< LCD,0,TRIALS OF MAAT
+< LCD,1,GET READY  10:00
+> #96,QUIZ,ROW,3
+< ACK,96
+> LCD?
+< LCD,0,> *
+< LCD,1,OPT?/2 R4  10:00
+> #97,QUIZ,OK,3
+< ACK,97
+> LCD?
+< LCD,0,ROW 4 CROSSED!
+< LCD,1,           10:00
+> #98,QUIZ,FALL,4
+< ACK,98
+> LCD?
+< LCD,0,FELL! NEW Q SOON
+< LCD,1,           10:00
+> #99,MODE,QUIZ
+< ACK,99
+> #100,TMR,600000
+< ACK,100
+
+== the cable defusal (exhibit 5): segment entry, a clue with its emblem, a wrong segment, all out, plugged
+> #110,CODE,START,3,4
+< ACK,110
+> #111,MODE,CODE
+< ACK,111
+> #112,TMR,600000
+< ACK,112
+> #113,TMR,STOP
+< ACK,113
+> #114,CODE,START,3,4
+< ACK,114
+> LCD?
+< LCD,0,SEGMENT 1 OF 4
+< LCD,1,[?]  ___   10:00
+> #115,CODE,BAD
+< ACK,115
+> LCD?
+< LCD,0,WRONG SEGMENT!
+< LCD,1,           10:00
+> #116,CODE,OK,2,PAW,3
+< ACK,116
+> LCD?
+< LCD,0,# PAW -> III
+< LCD,1,CABLE2 OUT 10:00
+> #117,CODE,CLUE,1,FRAME,4
+< ACK,117
+> #118,CODE,CLUE,3,FOSSIL,1
+< ACK,118
+> #119,CODE,CLUE,4,PYRAMID,2
+< ACK,119
+> #120,CODE,IN,2
+< ACK,120
+> LCD?
+< LCD,0,PLUG IN CABLES
+< LCD,1,IN 1/4     10:00
+> #121,MODE,QUIZ
+< ACK,121
+> #122,TMR,600000
+< ACK,122
+
+== a penalty flashes -15s for a second, the timer stays
+> #12,PEN,15
+< ACK,12
+> LCD?
+< LCD,0,TRIALS OF MAAT
+< LCD,1,-15s       10:00
+
+== pause freezes the timer
+> #13,TMR,65000
+< ACK,13
+> #14,MODE,PAUSE
+< ACK,14
+> LCD?
+< LCD,0,     PAUSED
+< LCD,1,           01:05
+
+== end screens show the time left
+> #15,END,DEFUSED,600000
+< ACK,15
+> LCD?
+< LCD,0,*** DEFUSED ***
+< LCD,1,> = AGAIN  10:00
+> #16,END,EXPLODED,0
+< ACK,16
+> LCD?
+< LCD,0,* * B O O M * *
+< LCD,1,> = AGAIN  00:00
+
+== direct outputs are accepted (strip and sound may be absent or muted)
+> #17,BL,255,0,0
+< ACK,17
+> #18,STRIP,FILL,GREEN
+< ACK,18
+> #19,SND,OK
+< ACK,19
+> #20,TMR,STOP
+< ACK,20
+
+== lines over 63 characters are refused, not cut short
+> #21,BL,1,1,1,xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+< ERR,TOO_LONG
+
+== back to the lobby: the timer is cleared
+> #22,MODE,LOBBY
+< ACK,22
+> LCD?
+< LCD,0,BOMBOO    READY?
+< LCD,1,PRESS > TO START
