@@ -26,6 +26,8 @@ Probed on **10 Dec 2026** with `firmware/probe/BombooProbe`: an I2C scan, a repo
 | I2C | A4/A5 | **Grove LCD RGB Backlight** (16×2) | Moved from port D2 to an I2C port by the user; re-scan found **0x3E** (text controller) and **0x62** (RGB backlight chip, v4). 0x70 and 0x03 are extra addresses of the same backlight chip | Plain `Wire` (see `firmware/tests/test_lcd`), or Seeed's `rgb_lcd` library. Text, 8 custom glyphs, backlight colour. Backlight registers: red 0x04, green 0x03, blue 0x02 |
 
 > The LCD was first plugged into **D2**, where it can't work: it's an I2C module, so it must go on an **I2C** port. That's why the first probe found no display.
+>
+> **12 Dec 2026:** with the LCD on an I2C port, firmware v2 still reported no screen: it set the LCD up only once, at power-on, and gave up if any of its six set-up commands went unanswered. It now checks the LCD answers, waits for it, retries at start-up and then every 2 s while there's no screen (so a cable plugged in or re-seated later works), notices when it stops answering, and sends HELLO again when the screen comes or goes. Without a screen, HELLO lists what answers on the I2C bus (`I2C:3E+62`, or `I2C:-` for nothing), which Bomboo Control turns into a specific hint. It also drives the v5 board's backlight chip (0x30) as well as v4's (0x62); a screen whose backlight chip doesn't answer reports `LCD:TEXT`.
 
 **Free ports:** D2, D8, A0, A2, A3, and the three other I2C ports.
 

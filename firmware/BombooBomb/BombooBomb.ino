@@ -37,7 +37,8 @@ int freeRam() {
 
 void sendHello() {
   Serial.print(F("HELLO,BOMBOO," FIRMWARE_VERSION));
-  if (Lcd::ok) Serial.print(F(",LCD:RGB"));
+  if (Lcd::ok) Serial.print(Lcd::rgbAddr ? F(",LCD:RGB") : F(",LCD:TEXT"));
+  else { Serial.print(F(",I2C:")); Lcd::printBus(Serial); }   // what the bus has instead, to diagnose
   Serial.print(F(",POT:1,BTN:"));
   Serial.print(BTN_COUNT);
 #if HAS_STRIP
@@ -219,5 +220,9 @@ void loop() {
     lastRender = millis();
     Screen::render();
   }
+  Lcd::retry();
   Lcd::flush();
+  // The screen turned up (plugged in late, or re-seated) or stopped answering: tell the bridge.
+  static bool hadLcd = Lcd::ok;
+  if (Lcd::ok != hadLcd) { hadLcd = Lcd::ok; sendHello(); }
 }

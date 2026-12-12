@@ -112,7 +112,9 @@ public partial class MainWindow : Window
             var (fw, caps) = Hello(host.Relay.Hello);
             var where = _bridge.UsingVirtual ? "On-screen console" : $"Connected on {host.Relay.BoardName}";
             if (!caps.Any(c => c.StartsWith("LCD", StringComparison.Ordinal)))
-                Set(BoardDot, BoardLine, BoardHint, Warn, where, "The screen isn't detected: the Defuser will see nothing. Check the LCD's Grove cable is in an I2C port, then unplug and replug the USB.");
+                Set(BoardDot, BoardLine, BoardHint, Warn, where, NoScreenHint(caps));
+            else if (caps.Contains("LCD:TEXT"))
+                Set(BoardDot, BoardLine, BoardHint, Warn, where, "The screen works but its backlight chip doesn't answer, so it may be too dark to read. Re-seat the LCD's Grove cable.");
             else if (!caps.Any(c => c.StartsWith("POT", StringComparison.Ordinal)))
                 Set(BoardDot, BoardLine, BoardHint, Warn, where, "The knob isn't reported: check its Grove cable (A0).");
             else
@@ -385,6 +387,24 @@ public partial class MainWindow : Window
         _ => r,
     }));
 
+    /// <summary>What to do when the board reports no LCD, from what it found on the I2C bus instead.</summary>
+    private static string NoScreenHint(string[] caps)
+    {
+        var bus = caps.FirstOrDefault(c => c.StartsWith("I2C:", StringComparison.Ordinal))?[4..];
+        if (bus is null)   // firmware from before 12 Dec 2026: it only looks once, at power-on
+            return "The screen isn't detected: the Defuser will see nothing. Check the LCD's Grove cable is in an I2C port, then unplug and replug the USB. Updating the firmware (Bomb console tab) makes the board keep looking for it.";
+        var found = bus.Split('+');
+        if (bus == "-")
+            return "Nothing answers on the I2C bus, so the screen isn't reached: plug the LCD's Grove cable into an I2C port (not a D or A port), push it fully home at both ends, and check the shield's VCC switch is on 5V. The board keeps looking, so it appears within 2 s once connected.";
+        if (found.Contains("3E"))
+            return "The LCD answers but didn't accept its set-up. The board keeps trying every 2 s; if it stays like this, unplug and replug the USB.";
+        if (found.Contains("62") || found.Contains("30"))
+            return "The LCD's backlight chip answers but its text chip doesn't: re-seat the Grove cable. If that doesn't help, the LCD module may be faulty.";
+        if (found.Contains("27") || found.Contains("3F"))
+            return $"An I2C screen with a different adapter answers (0x{found[0]}), but Bomboo needs the Grove LCD RGB Backlight on an I2C port.";
+        return $"The screen isn't detected (the I2C bus has {bus}). Check the LCD's Grove cable is in an I2C port.";
+    }
+
     private static (string Firmware, string[] Caps) Hello(string? hello)
     {
         if (hello is null) return ("?", []);
@@ -400,7 +420,8 @@ public partial class MainWindow : Window
             var kv = c.Split(':');
             switch (kv[0])
             {
-                case "LCD": parts.Add(brief ? "screen" : "LCD screen (RGB backlight)"); break;
+                case "LCD": parts.Add(brief ? "screen" : kv.Length > 1 && kv[1] == "TEXT" ? "LCD screen (backlight not answering)" : "LCD screen (RGB backlight)"); break;
+                case "I2C": if (!brief) parts.Add($"no screen (I2C bus: {(kv.Length > 1 ? kv[1] : "?")})"); break;
                 case "POT": parts.Add("knob"); break;
                 case "BTN": parts.Add($"{(kv.Length > 1 ? kv[1] : "?")} buttons"); break;
                 case "STRIP": parts.Add(brief ? "LED strip" : $"LED strip ({(kv.Length > 1 ? kv[1] : "?")} LEDs)"); break;

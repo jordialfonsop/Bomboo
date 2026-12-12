@@ -9,36 +9,87 @@ namespace Lcd {
 
 char want[2][16];     // what the screen should show (glyphs are bytes 0-7)
 char shown[2][16];    // what the LCD shows now
-bool ok = false;
+bool ok = false;                  // the text controller answered its set-up
+uint8_t rgbAddr = 0;              // the backlight chip found: RGB_ADDR (v4), RGB_ADDR_V5 (v5) or 0 (none)
 uint8_t glyphSet = 0xFF;          // which glyph set is in CGRAM (0xFF = none)
 uint8_t rgbWant[3] = {255, 120, 0}, rgbShown[3] = {0, 0, 0};
 bool rgbDirty = true;
+uint8_t failures = 0;             // writes in a row the LCD didn't answer (unplugged?)
+unsigned long lastTry = 0;
 
+bool answers(uint8_t addr) {
+  Wire.beginTransmission(addr);
+  return Wire.endTransmission() == 0;
+}
 bool cmd(uint8_t c) {
   Wire.beginTransmission(LCD_ADDR); Wire.write(0x80); Wire.write(c);
   return Wire.endTransmission() == 0;
 }
-void data(uint8_t d) {
-  Wire.beginTransmission(LCD_ADDR); Wire.write(0x40); Wire.write(d); Wire.endTransmission();
+bool data(uint8_t d) {
+  Wire.beginTransmission(LCD_ADDR); Wire.write(0x40); Wire.write(d);
+  return Wire.endTransmission() == 0;
 }
 void rgbReg(uint8_t reg, uint8_t v) {
-  Wire.beginTransmission(RGB_ADDR); Wire.write(reg); Wire.write(v); Wire.endTransmission();
+  if (!rgbAddr) return;
+  Wire.beginTransmission(rgbAddr); Wire.write(reg); Wire.write(v); Wire.endTransmission();
 }
 
 void clear() { memset(want, ' ', sizeof want); }
+
+/// One go at setting the LCD up (about 80 ms). On success the whole screen and backlight are redrawn.
+bool init() {
+  if (!answers(LCD_ADDR)) return false;
+  delay(50);   // the controller needs time after power-up (it may have just been plugged in)
+  for (uint8_t i = 0; i < 3; i++) { cmd(0x28); delay(5); }   // function set, as the datasheet asks: 3 times
+  bool good = cmd(0x28) && cmd(0x0C) && cmd(0x01);
+  delay(2);
+  good = good && cmd(0x06);
+  if (!good) return false;
+  // The backlight: v4 boards have a PCA9633 at 0x62, v5 boards an SGM31465 at 0x30.
+  rgbAddr = answers(RGB_ADDR) ? RGB_ADDR : answers(RGB_ADDR_V5) ? RGB_ADDR_V5 : 0;
+  if (rgbAddr == RGB_ADDR) { rgbReg(0x00, 0x00); rgbReg(0x08, 0xFF); rgbReg(0x01, 0x20); }
+  else if (rgbAddr == RGB_ADDR_V5) { rgbReg(0x00, 0x07); delayMicroseconds(200); rgbReg(0x04, 0x15); }
+  memset(shown, ' ', sizeof shown);   // the clear above blanked it
+  glyphSet = 0xFF;                    // CGRAM is lost on power-up: reload the glyphs
+  rgbShown[0] = rgbShown[1] = rgbShown[2] = 0;
+  rgbDirty = true;
+  failures = 0;
+  return true;
+}
 
 void begin() {
   Wire.begin();
   Wire.setWireTimeout(3000, true);
   delay(60);
-  ok = true;
-  for (uint8_t i = 0; i < 3; i++) { ok &= cmd(0x28); delay(5); }
-  ok &= cmd(0x0C);
-  ok &= cmd(0x01); delay(2);
-  ok &= cmd(0x06);
   memset(shown, ' ', sizeof shown);
   clear();
-  if (ok) { rgbReg(0x00, 0x00); rgbReg(0x08, 0xFF); rgbReg(0x01, 0x20); }
+  for (uint8_t i = 0; i < 3 && !ok; i++) {
+    ok = init();
+    if (!ok) delay(100);
+  }
+  lastTry = millis();
+}
+
+/// While there's no LCD, tries again every LCD_RETRY_MS, so a screen plugged in (or re-seated) later works
+/// without a reset. True when it just came back.
+bool retry() {
+  if (ok || millis() - lastTry < LCD_RETRY_MS) return false;
+  lastTry = millis();
+  ok = init();
+  return ok;
+}
+
+/// The I2C addresses that answer, for HELLO when there's no LCD: "3E+62", or "-" for none.
+void printBus(Print &out) {
+  static const uint8_t KNOWN[] = {LCD_ADDR, RGB_ADDR, RGB_ADDR_V5, 0x27, 0x3F};   // 0x27/0x3F: other LCD backpacks
+  bool any = false;
+  for (uint8_t i = 0; i < sizeof KNOWN; i++) {
+    if (!answers(KNOWN[i])) continue;
+    if (any) out.print('+');
+    out.print(KNOWN[i], HEX);
+    any = true;
+  }
+  if (!any) out.print('-');
 }
 
 /// Text at (col, row), clipped to the row. Doesn't pad.
@@ -79,6 +130,7 @@ void backlight(uint8_t r, uint8_t g, uint8_t b) {
 /// Writes up to LCD_CHARS_PER_LOOP changed characters.
 void flush() {
   if (!ok) return;
+  if (failures >= 8) { ok = false; lastTry = millis(); return; }   // unplugged: retry() picks it up again
   if (rgbDirty) {
     rgbDirty = false;
     if (rgbShown[0] != rgbWant[0]) rgbReg(0x04, rgbShown[0] = rgbWant[0]);
@@ -92,7 +144,8 @@ void flush() {
     for (uint8_t c = 0; c < 16 && budget; c++) {
       if (want[r][c] == shown[r][c]) { cursor = -1; continue; }
       if (cursor != (int8_t)c) cmd(0x80 | (c + (r ? 0x40 : 0)));
-      data((uint8_t)want[r][c]);
+      if (data((uint8_t)want[r][c])) failures = 0;
+      else failures++;
       shown[r][c] = want[r][c];
       cursor = c + 1;   // the LCD moves its cursor on by itself
       budget--;

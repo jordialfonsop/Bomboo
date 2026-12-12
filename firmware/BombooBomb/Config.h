@@ -26,6 +26,8 @@
 
 #define LCD_ADDR      0x3E
 #define RGB_ADDR      0x62
+#define RGB_ADDR_V5   0x30      // the backlight chip on v5 boards
+#define LCD_RETRY_MS  2000      // with no LCD, look for it again this often (so it can be plugged in later)
 
 #define LINE_MAX      63          // protocol: lines < 64 bytes
 #define LINK_TIMEOUT_MS 2000      // no line from the bridge for this long -> LINK LOST (the bridge pings at 4 Hz)
