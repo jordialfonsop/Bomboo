@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using System.Threading.Tasks;
 using Bomboo.Net;
 using UnityEngine;
 
@@ -37,6 +38,7 @@ namespace Bomboo.Core
         void Awake()
         {
             Instance = this;
+            FeedbackService.Warm();
             if (exhibits.Count == 0) exhibits.AddRange(FindObjectsByType<ExhibitBase>(FindObjectsInactive.Include, FindObjectsSortMode.None));
             var json = PlayerPrefs.GetString(CheckpointKey, "");
             if (json.Length > 0)
@@ -138,6 +140,12 @@ namespace Bomboo.Core
 
         void OnOperator(OperatorCommand cmd)
         {
+            // "resume" in the lobby with an interrupted run saved: carry on with it, as the RESUME pedestal does.
+            if (cmd.Kind == OperatorKind.Resume && Logic.Phase == RunPhase.Lobby && PendingResume != null)
+            {
+                ResumeSaved();
+                return;
+            }
             // "enter": the Explorer counts as being in the current wing (they can't reach it, or tracking is off).
             if (cmd.Kind == OperatorKind.Enter)
             {
@@ -242,12 +250,19 @@ namespace Bomboo.Core
                     break;
                 case RunPhase.Defused:
                 case RunPhase.Exploded:
+                {
+                    var watch = System.Diagnostics.Stopwatch.StartNew();
                     LastResult = phase == RunPhase.Defused ? "DEFUSED" : "EXPLODED";
                     FeedbackService.Play(phase == RunPhase.Defused ? FeedbackEvent.Defused : FeedbackEvent.Exploded);
+                    long sound = watch.ElapsedMilliseconds;
                     if (phase == RunPhase.Defused) Find(ExhibitId.Finale)?.Finish();
+                    long finish = watch.ElapsedMilliseconds;
                     ClearCheckpoint();
+                    long save = watch.ElapsedMilliseconds;
                     WriteRunLog();
+                    Debug.Log($"[Bomboo] Run: end took {watch.ElapsedMilliseconds} ms (sound {sound}, case {finish - sound}, checkpoint {save - finish}, run log {watch.ElapsedMilliseconds - save})");
                     break;
+                }
             }
             // Entering EXHIBIT is followed at once by ExhibitStarted, which sends the state; RESULTS keeps the END screen.
             if (phase != RunPhase.Exhibit && phase != RunPhase.Results) SendState();
@@ -329,17 +344,30 @@ namespace Bomboo.Core
             try
             {
                 var dir = Path.Combine(Application.persistentDataPath, "logs");
-                Directory.CreateDirectory(dir);
                 var path = Path.Combine(dir, "runs.csv");
                 var sb = new StringBuilder();
-                if (!File.Exists(path)) sb.AppendLine("date,seed,difficulty,result,time_left_s,errors_total,exhibit,seconds,errors,misses,falls,solved,skipped");
-                var date = DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+                // DateTime.Now loads the time zone database the first time (a quarter of a second on the Quest):
+                // the rows carry a placeholder, and the worker thread puts the local time in.
+                const string Date = "{date}";
+                var utc = DateTime.UtcNow;
                 foreach (var s in Logic.Stats)
-                    sb.AppendLine(string.Join(",", date, Logic.Seed, Logic.Difficulty, LastResult,
+                    sb.AppendLine(string.Join(",", Date, Logic.Seed, Logic.Difficulty, LastResult,
                         (Logic.RemainingMs / 1000).ToString("F0", CultureInfo.InvariantCulture), Logic.TotalErrors, s.id,
                         s.seconds.ToString("F1", CultureInfo.InvariantCulture), s.errors, s.misses, s.falls, s.solved, s.skipped));
-                File.AppendAllText(path, sb.ToString());
-                Debug.Log($"[Bomboo] Run: logged to {path}");
+                // The headset's storage can be slow: write it on a worker thread, not in the middle of a frame.
+                var text = sb.ToString();
+                Task.Run(() =>
+                {
+                    try
+                    {
+                        text = text.Replace(Date, utc.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture));
+                        Directory.CreateDirectory(dir);
+                        if (!File.Exists(path)) text = "date,seed,difficulty,result,time_left_s,errors_total,exhibit,seconds,errors,misses,falls,solved,skipped\n" + text;
+                        File.AppendAllText(path, text);
+                        Debug.Log($"[Bomboo] Run: logged to {path}");
+                    }
+                    catch (Exception e) { Debug.LogWarning($"[Bomboo] Run: couldn't write the run log ({e.Message})"); }
+                });
             }
             catch (Exception e) { Debug.LogWarning($"[Bomboo] Run: couldn't write the run log ({e.Message})"); }
         }

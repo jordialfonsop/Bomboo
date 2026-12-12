@@ -206,6 +206,7 @@ public partial class MainWindow : Window
             (banner, bg) = s.Phase switch
             {
                 "Connecting" => ("Waiting for the Quest to see the bomb console…", BannerWarn),
+                "Lobby" when s.Saved > 0 => ($"A game was interrupted at puzzle {s.Saved}, {title(s.Saved)}. Resume it, or start a new one (▶ and START).", BannerWarn),
                 "Lobby" => ("Ready to play! The Defuser presses ▶ and the Explorer pokes START under the bomb.", BannerGood),
                 "Intro" => ("Game on: the bomb is arming…", BannerGood),
                 "Exhibit" => ($"Game on: puzzle {s.Exhibit} of 5, {title(s.Exhibit)} ({wing(s.Exhibit)}).", BannerGood),
@@ -218,6 +219,7 @@ public partial class MainWindow : Window
         BannerText.Text = banner;
         Banner.Background = bg;
         RetryButton.Visibility = retry ? Visibility.Visible : Visibility.Collapsed;
+        ResumeSavedButton.Visibility = !retry && _busy is null && s is { Phase: "Lobby", Saved: > 0 } ? Visibility.Visible : Visibility.Collapsed;
 
         // Timer, mistakes, difficulty, pause
         bool timed = s is not null && (s.IsRunning || s.Phase is "Defused" or "Exploded" or "Results");
@@ -607,6 +609,8 @@ public partial class MainWindow : Window
     }
 
     private void ClearLog_Click(object sender, RoutedEventArgs e) { LogBox.Clear(); _logLines = 0; }
+
+    private void ResumeSaved_Click(object sender, RoutedEventArgs e) => Say(_bridge.Command("resume"));
 
     private void Retry_Click(object sender, RoutedEventArgs e) => _bridge.Start(UseVirtual.IsChecked == true);
 

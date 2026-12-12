@@ -21,7 +21,7 @@ public sealed record OperatorCommand(OperatorKind Kind, string? QuestLine = null
           enter            Count the Explorer as in the current wing
           poke eye         Poke a part of the current exhibit (testing: eye, R, B, G, Y, hit, L, end, P23, …)
           time +60         Add (or with -, remove) seconds from the timer
-          pause / resume   Pause or resume the run
+          pause / resume   Pause or resume the run (in the lobby, resume carries on an interrupted run)
           restart          Back to the lobby
           quiet / verbose  Hide or show the protocol lines
           quit             Stop the bridge

@@ -375,7 +375,7 @@ All four display cases are open. Each one holds a **cable** with a brass plug in
 
 After about 8 seconds the **results** show: the result, the time left and the number of mistakes. To play again, the Defuser presses **▶** on the console, or the Explorer picks **AGAIN** in the wrist menu. That goes back to the lobby, and a new game has new combinations, sequences, questions and codes.
 
-**If the app crashes or is closed mid-game,** start it again: **RESUME** on the reading stand (or RESUME RUN in the wrist menu) continues from the same exhibit with the same time.
+**If the app crashes or is closed mid-game,** start it again: **RESUME** on the reading stand (or RESUME RUN in the wrist menu, or **Resume the interrupted game** in Bomboo Control) continues from the same exhibit with the same time.
 
 ### Packing up
 
@@ -389,7 +389,7 @@ After about 8 seconds the **results** show: the result, the time left and the nu
 
 ![Bomboo Control](docs/screenshots/bomboo_control.png)
 
-Keep it open while you play: closing it stops the bridge, and the game pauses until it's back. Across the top are three lights, for the **bomb console**, the **Quest headset** and the **game**, and under them a banner with the one thing to do next. A green light means that part works; an amber or red one says what's wrong under it.
+Keep it open while you play: closing it stops the bridge, and the game pauses until it's back. Across the top are three lights, for the **bomb console**, the **Quest headset** and the **game**, and under them a banner with the one thing to do next. A green light means that part works; an amber or red one says what's wrong under it. If a game was interrupted (the app crashed or was closed), the banner offers **Resume the interrupted game**.
 
 - **Play:** the five puzzles with the current one lit, the time left, the mistakes and the difficulty for the next game. **Pause**/**Resume**, **+1 minute**, **−1 minute** and **Back to the lobby**. **Headset sound**: the volume of everything the Quest plays (music, room sounds, effects), with **Mute**; the headset remembers it. On the right, a copy of what the bomb console's screen shows.
 - **Puzzles** (for testing): **Jump to a puzzle** starts a fresh game straight at one of the five, with full time and the earlier display cases open; by default the Explorer is also put straight into that wing. **Solve it** and **Skip it** finish the current puzzle. **Act for the Explorer** has that puzzle's actions: throw a sphere at the button, poke the eye or a colour gem, step on a bridge tile, plug a cable into a socket. **Use an on-screen bomb console** swaps the real board for one in the window, with ◀ ▲ ▼ ▶ and a knob slider.
@@ -468,6 +468,14 @@ The Unity project's EditMode tests run from **Window → General → Test Runner
 - **Link → Fake Bomb Console:** an in-editor console and bridge, so Play mode works without the laptop bridge or the board.
 - **Capture Showcase Pictures:** renders the pictures in `docs/screenshots`.
 - **Export Sound Previews:** saves the music and room sounds as WAV files in `unity/Bomboo/Builds/Sounds`, to listen to on the laptop. They're made in code by `Runtime/Core/AudioSynth.cs`.
+
+**Robustness check.** `tools/robustness/soak.sh` plays one long run on the Quest against the console bridge's virtual console, and over and over unplugs the console for 8 s, kills the bridge for 12 s (as if the Wi-Fi dropped) and kills the Quest app, checking each time that the game paused, its timer stood still and it carried on (after a crash, through the saved run). Close Bomboo Control first (it uses the same ports), build the bridge, then from Git Bash:
+
+```bash
+ADB=/path/to/adb tools/robustness/soak.sh 60
+```
+
+Each check is a line in `logs/soak/report.txt`.
 
 **Performance check on the Quest.** Launch the app with the perf flag and leave the headset where it is (no one needs to wear it):
 

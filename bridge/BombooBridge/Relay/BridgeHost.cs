@@ -19,6 +19,7 @@ public sealed class BridgeHost : IDisposable
     private volatile QuestState? _gameState;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _questInfo = new();
     private long _lastStateMs = -1;
+    private long _lastStateLoggedMs = -1;
 
     public QuestServer Quest { get; }
     public DiscoveryResponder Discovery { get; }
@@ -87,7 +88,13 @@ public sealed class BridgeHost : IDisposable
                 var before = _gameState;
                 _gameState = state;
                 Interlocked.Exchange(ref _lastStateMs, _clock.ElapsedMilliseconds);
-                if (before?.Summary != state.Summary) Log.Line(BridgeLog.FromQuest, line);   // the file and console get changes only
+                // The log gets changes, and the timer every 15 s (enough to follow a run without a line a second).
+                long now = _clock.ElapsedMilliseconds;
+                if (before?.Summary != state.Summary || now - Interlocked.Read(ref _lastStateLoggedMs) >= 15000)
+                {
+                    Log.Line(BridgeLog.FromQuest, line);
+                    Interlocked.Exchange(ref _lastStateLoggedMs, now);
+                }
                 QuestStatusChanged?.Invoke();
             }
             return null;

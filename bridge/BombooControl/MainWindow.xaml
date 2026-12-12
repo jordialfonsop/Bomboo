@@ -51,6 +51,7 @@
     <Border x:Name="Banner" DockPanel.Dock="Top" CornerRadius="8" Margin="6" Padding="16,12" Background="#3A2A22">
       <DockPanel>
         <Button x:Name="RetryButton" DockPanel.Dock="Right" Content="Retry" Click="Retry_Click" Visibility="Collapsed" Margin="8,0,0,0"/>
+        <Button x:Name="ResumeSavedButton" DockPanel.Dock="Right" Content="Resume the interrupted game" Style="{StaticResource Primary}" Click="ResumeSaved_Click" Visibility="Collapsed" Margin="8,0,0,0"/>
         <TextBlock x:Name="BannerText" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"/>
       </DockPanel>
     </Border>

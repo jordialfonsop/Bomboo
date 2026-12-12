@@ -554,6 +554,9 @@ public class QuestStateTests
         Assert.Equal("Lobby", s.Phase);
         Assert.True(s.IsPaused);
         Assert.False(s.IsRunning);
+        Assert.Equal(0, s.Saved);
+        Assert.True(QuestState.TryParse("STATE,Lobby,0,-,-,1200,Easy,None,0,0,3", out var saved));
+        Assert.Equal(3, saved.Saved);
         Assert.False(QuestState.TryParse("STATE,Lobby,x", out _));
         Assert.False(QuestState.TryParse("MODE,LOBBY", out _));
         Assert.Equal(5, QuestState.Exhibits.Length);

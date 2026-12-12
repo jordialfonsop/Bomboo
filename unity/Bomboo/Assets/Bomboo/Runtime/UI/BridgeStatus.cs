@@ -9,7 +9,7 @@ namespace Bomboo.UI
     /// Tells the laptop bridge where the game is, for the operator's app (Bomboo Control). The bridge keeps these
     /// lines and never passes them to the bomb console.
     /// <list type="bullet">
-    /// <item><c>STATE,&lt;phase&gt;,&lt;exhibit 0–5&gt;,&lt;exhibit id&gt;,&lt;exhibit state&gt;,&lt;seconds left&gt;,&lt;difficulty&gt;,&lt;pause reasons&gt;,&lt;errors&gt;,&lt;seed&gt;</c>:
+    /// <item><c>STATE,&lt;phase&gt;,&lt;exhibit 0–5&gt;,&lt;exhibit id&gt;,&lt;exhibit state&gt;,&lt;seconds left&gt;,&lt;difficulty&gt;,&lt;pause reasons&gt;,&lt;errors&gt;,&lt;seed&gt;,&lt;saved run's exhibit or 0&gt;</c>:
     /// at once when it changes, and every second while the timer runs.</item>
     /// <item><c>INFO,&lt;key&gt;,&lt;text&gt;</c> (APP, ROOM, BATTERY, HZ, RTT): every 5 s, and at once when the room changes.</item>
     /// </list>
@@ -68,7 +68,8 @@ namespace Bomboo.UI
                     if (e != null && e.Id == run.CurrentExhibit) { exState = e.State.ToString(); break; }
             string pause = run.IsPaused ? run.Pause.ToString().Replace(", ", "+") : "None";
             int secs = Mathf.CeilToInt((float)(run.RemainingMs / 1000.0));
-            return $"STATE,{run.Phase},{n},{id},{exState},{secs},{run.Difficulty},{pause},{run.TotalErrors},{run.Seed}";
+            int saved = game.PendingResume != null ? game.PendingResume.exhibitIndex + 1 : 0;   // an interrupted run that can be resumed
+            return $"STATE,{run.Phase},{n},{id},{exState},{secs},{run.Difficulty},{pause},{run.TotalErrors},{run.Seed},{saved}";
         }
 
         /// <summary>No commas or line breaks inside a field.</summary>

@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.XR;
 
@@ -45,6 +46,14 @@ namespace Bomboo.Core
         readonly Dictionary<FeedbackEvent, AudioClip> _clips = new Dictionary<FeedbackEvent, AudioClip>();
         static readonly List<InputDevice> Devices = new List<InputDevice>();
 
+        /// <summary>Makes the service and its sounds now, on a worker thread, so the first of each event (a defuse
+        /// right after the app starts, say) doesn't stall a frame making its sound.</summary>
+        public static void Warm()
+        {
+            if (!Application.isPlaying || _instance) return;
+            _instance = new GameObject("Feedback Service").AddComponent<FeedbackService>();
+        }
+
         public static void Play(FeedbackEvent e, Vector3 at = default)
         {
             Played?.Invoke(e, at);
@@ -61,13 +70,30 @@ namespace Bomboo.Core
             _audio = gameObject.AddComponent<AudioSource>();
             _audio.playOnAwake = false;
             _audio.spatialBlend = 0f;
+            _making = Task.Run(() =>
+            {
+                var all = new Dictionary<FeedbackEvent, float[]>();
+                foreach (FeedbackEvent e in Enum.GetValues(typeof(FeedbackEvent))) all[e] = Samples(e);
+                return all;
+            });
+        }
+
+        Task<Dictionary<FeedbackEvent, float[]>> _making;
+
+        void Update()
+        {
+            if (_making == null || !_making.IsCompleted) return;
+            if (_making.Status == TaskStatus.RanToCompletion)
+                foreach (var kv in _making.Result)
+                    if (!_clips.ContainsKey(kv.Key)) _clips[kv.Key] = Clip(kv.Key, kv.Value);
+            _making = null;
         }
 
         void Do(FeedbackEvent e)
         {
             if (!Muted && volume > 0)
             {
-                if (!_clips.TryGetValue(e, out var clip)) _clips[e] = clip = Synth(e);
+                if (!_clips.TryGetValue(e, out var clip)) _clips[e] = clip = Clip(e, Samples(e));
                 _audio.PlayOneShot(clip, volume);
             }
             if (haptics) Pulse(e);
@@ -128,28 +154,36 @@ namespace Bomboo.Core
         const int Rate = 44100;
 
         /// <summary>Short, soft sounds made of sine notes (and a little filtered noise for the explosion).</summary>
-        static AudioClip Synth(FeedbackEvent e)
+        /// Pure (no Unity calls), so it runs on any thread.
+        static float[] Samples(FeedbackEvent e)
         {
             switch (e)
             {
-                case FeedbackEvent.Correct: return Notes(e, 0.09f, 0.18f, 1320, 1760);
-                case FeedbackEvent.Penalty: return Notes(e, 0f, 0.35f, new[] { 150f }, 0.4f);
-                case FeedbackEvent.ExhibitSolved: return Notes(e, 0.12f, 0.3f, 523, 659, 784);
-                case FeedbackEvent.Hurry: return Notes(e, 0.18f, 0.15f, 330, 330);
-                case FeedbackEvent.Defused: return Notes(e, 0.11f, 0.5f, 523, 659, 784, 1047);
-                case FeedbackEvent.Paused: return Notes(e, 0.16f, 0.12f, 220, 196, 175);
-                case FeedbackEvent.Exploded: return Rumble(e, 0.9f);
-                default: return Notes(e, 0, 0.1f, 440);
+                case FeedbackEvent.Correct: return Notes(0.09f, 0.18f, 1320, 1760);
+                case FeedbackEvent.Penalty: return Notes(0f, 0.35f, new[] { 150f }, 0.4f);
+                case FeedbackEvent.ExhibitSolved: return Notes(0.12f, 0.3f, 523, 659, 784);
+                case FeedbackEvent.Hurry: return Notes(0.18f, 0.15f, 330, 330);
+                case FeedbackEvent.Defused: return Notes(0.11f, 0.5f, 523, 659, 784, 1047);
+                case FeedbackEvent.Paused: return Notes(0.16f, 0.12f, 220, 196, 175);
+                case FeedbackEvent.Exploded: return Rumble(0.9f);
+                default: return Notes(0, 0.1f, 440);
             }
+        }
+
+        static AudioClip Clip(FeedbackEvent e, float[] data)
+        {
+            var clip = AudioClip.Create($"Feedback {e}", data.Length, 1, Rate, false);
+            clip.SetData(data, 0);
+            return clip;
         }
 
         /// <summary>Notes one after another, <paramref name="step"/> s apart, each ringing for <paramref name="ring"/> s.
         /// A 0 frequency is a rest.</summary>
-        static AudioClip Notes(FeedbackEvent e, float step, float ring, params float[] freqs) => Notes(e, step, ring, freqs, 0f);
+        static float[] Notes(float step, float ring, params float[] freqs) => Notes(step, ring, freqs, 0f);
 
         /// <param name="buzz">0 = a soft bell; towards 1 = a duller, buzzier tone (the penalty).</param>
 
-        static AudioClip Notes(FeedbackEvent e, float step, float ring, float[] freqs, float buzz)
+        static float[] Notes(float step, float ring, float[] freqs, float buzz)
         {
             int n = Mathf.CeilToInt((step * (freqs.Length - 1) + ring) * Rate);
             var data = new float[n];
@@ -160,18 +194,16 @@ namespace Bomboo.Core
                 for (int i = 0; i < len && from + i < n; i++)
                 {
                     float t = (float)i / Rate;
-                    float env = Mathf.Min(1f, t / 0.005f) * Mathf.Exp(-t * 5f / ring);
-                    float ph = 2 * Mathf.PI * freqs[k] * t;
-                    float s = Mathf.Sin(ph) + 0.3f * Mathf.Sin(2 * ph) * (1 - buzz) + buzz * 0.5f * Mathf.Sin(3 * ph);
+                    float env = Math.Min(1f, t / 0.005f) * (float)Math.Exp(-t * 5f / ring);
+                    float ph = 2 * (float)Math.PI * freqs[k] * t;
+                    float s = (float)Math.Sin(ph) + 0.3f * (float)Math.Sin(2 * ph) * (1 - buzz) + buzz * 0.5f * (float)Math.Sin(3 * ph);
                     data[from + i] += 0.35f * env * s;
                 }
             }
-            var clip = AudioClip.Create($"Feedback {e}", n, 1, Rate, false);
-            clip.SetData(data, 0);
-            return clip;
+            return data;
         }
 
-        static AudioClip Rumble(FeedbackEvent e, float secs)
+        static float[] Rumble(float secs)
         {
             int n = Mathf.CeilToInt(secs * Rate);
             var data = new float[n];
@@ -181,11 +213,9 @@ namespace Bomboo.Core
             {
                 float t = (float)i / Rate;
                 lp += 0.04f * ((float)rng.NextDouble() * 2 - 1 - lp);   // low-passed noise: a thud, not a hiss
-                data[i] = 2.5f * lp * Mathf.Min(1f, t / 0.01f) * Mathf.Exp(-t * 4f);
+                data[i] = 2.5f * lp * Math.Min(1f, t / 0.01f) * (float)Math.Exp(-t * 4f);
             }
-            var clip = AudioClip.Create($"Feedback {e}", n, 1, Rate, false);
-            clip.SetData(data, 0);
-            return clip;
+            return data;
         }
     }
 }
