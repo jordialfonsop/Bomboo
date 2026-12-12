@@ -4,7 +4,7 @@
 //
 // Link (from the bridge, 115200 baud):
 //   #<seq>,<message>  -> ACK,<seq> at once; a repeated seq is ACKed again but not applied twice
-//   PING -> PONG · HELLO? -> HELLO · LCD? -> LCD,0,<row> + LCD,1,<row> · anything else -> ERR,UNKNOWN,<line>
+//   PING -> PONG · PINS? -> PINS,A0:<0-1023>,A1:..,A2:..,A3:.. · HELLO? -> HELLO · LCD? -> LCD,0,<row> + LCD,1,<row> · anything else -> ERR,UNKNOWN,<line>
 // Quest messages: MODE, NAV, TMR, PEN, END, BL, STRIP, SND, and the exhibits' (SAFE, PULSE/HITS, SEQ, QOPT/QUIZ, CODE).
 // To the Quest also: DIAL,<d> and SAFE,TRY,<idx>,<d> in SAFE mode; PULSE,HIT / PULSE,MISS in PULSE mode;
 // DIR,<U|L|R|D> in SEQ mode; QUIZ,PICK,<i> in QUIZ mode; CODE,TRY,<digits> in CODE mode.
@@ -20,6 +20,7 @@
 #include "Lcd.h"
 #include "Timer.h"
 #include "Screen.h"
+#include "Strip.h"
 
 char line[LINE_MAX + 1];
 uint8_t lineLen = 0;
@@ -95,7 +96,7 @@ void handleQuest(char *msg) {
   } else if (!strcmp(k, "BL") && n >= 4) {
     Screen::setBacklight(atoi(f[1]), atoi(f[2]), atoi(f[3]));
   } else if (!strcmp(k, "STRIP") || !strcmp(k, "SND")) {
-    // No strip fitted (HAS_STRIP 0) and the buzzer is muted (BUZ_ENABLED 0): accepted, nothing to do.
+    // Accepted and ignored: the strip follows the game by itself (Strip.h) and the buzzer is muted (BUZ_ENABLED 0).
   } else if (!strcmp(k, "SAFE") && Screen::mode != M_SAFE) {
     // only acted on in SAFE mode (a late line after the exhibit ended)
   } else if (!strcmp(k, "SAFE") && n >= 3 && !strcmp(f[1], "START")) {
@@ -166,6 +167,13 @@ void handleLine(char *s) {
     return;
   }
   if (!strcmp(s, "PING")) { Serial.println(F("PONG")); return; }
+  if (!strcmp(s, "PINS?")) {   // diagnostics: the raw analog ports, to find which one a knob is on
+    Serial.print(F("PINS,A0:")); Serial.print(analogRead(A0));
+    Serial.print(F(",A1:")); Serial.print(analogRead(A1));
+    Serial.print(F(",A2:")); Serial.print(analogRead(A2));
+    Serial.print(F(",A3:")); Serial.println(analogRead(A3));
+    return;
+  }
   if (!strcmp(s, "HELLO?")) { sendHello(); return; }
   if (!strcmp(s, "LCD?")) { sendLcd(); return; }
   unknown(s);
@@ -199,6 +207,9 @@ void setup() {
 
   Serial.begin(115200);
   Lcd::begin();
+#if HAS_STRIP
+  Strip::begin();
+#endif
   Buttons::begin();
   Dial::begin();
   Screen::render();
@@ -222,6 +233,9 @@ void loop() {
   }
   Lcd::retry();
   Lcd::flush();
+#if HAS_STRIP
+  Strip::update();
+#endif
   // The screen turned up (plugged in late, or re-seated) or stopped answering: tell the bridge.
   static bool hadLcd = Lcd::ok;
   if (Lcd::ok != hadLcd) { hadLcd = Lcd::ok; sendHello(); }

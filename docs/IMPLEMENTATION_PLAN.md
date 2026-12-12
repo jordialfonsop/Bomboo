@@ -11,7 +11,7 @@ The full process from today to a finished game, combining:
 **Current situation (10 Dec 2026):**
 - Quest 3 available, to run **standalone**.
 - Arduino Uno + Grove shield connected to the laptop by USB. **Working and tested:** LCD 16×2 RGB, knob, 2 buttons, 2 LEDs, buzzer.
-- **The GDD needs 2 more buttons and an addressable LED strip** (HARDWARE §2). Every exhibit has a fallback until they arrive.
+- **The GDD needs 2 more buttons and an addressable LED strip** (HARDWARE §2). Every exhibit has a fallback until they arrive. *(12 Dec 2026: the console turned out to have a Grove LED Bar on D8 all along, now driven; the game runs on 2 buttons as designed. Nothing to order.)*
 
 ---
 
@@ -48,7 +48,7 @@ P0 Setup ─► P1 Spikes ─► P2 Structure ─► P3 Core logic + firmware v2
 
 ## P0 — Setup (≈ 1–2 days)
 
-- [ ] **Order:** 2 × Grove Button, 1 × Grove WS2813 RGB LED strip (30 LEDs, 1 m). See HARDWARE §2. *(Still to do.)*
+- [x] **Order:** 2 × Grove Button, 1 × Grove WS2813 RGB LED strip (30 LEDs, 1 m). See HARDWARE §2. *(Not needed, 12 Dec 2026: the console already had a Grove LED Bar on D8, now driven by the firmware, plus a potentiometer on A2 and knobs on A0 and A1. The game runs on 2 buttons as designed; two more on D2 and A3 are optional.)*
 - [x] Unity **6000.3.29f1** (6.3 LTS) with **Android Build Support** (SDK, NDK, OpenJDK). Meta Quest Developer Hub. Developer Mode on the Quest (it shows in `adb devices`).
 - [x] Unity project `unity/Bomboo` (URP template). Android, IL2CPP, ARM64, Vulkan, min API 32 / target 34, app id `com.bomboo.game`. OpenXR 1.18.1 + Meta Quest feature + Meta XR feature set; Meta XR Core SDK + Interaction SDK **v210**; Project Setup Tool fixes applied (STRUCTURE_PLAN §2). All of it is scripted: menu **Bomboo → Setup** (see the README).
 - [x] Repo layout:
@@ -217,7 +217,7 @@ Note anything that went wrong and roughly when; the run log and the bridge log (
 
 - [ ] Music states, ambience, every feedback sound, intro voice line. *Music (lobby, exploring, last minute, defused, exploded) and a room sound per wing, made in code, with the headset volume on Bomboo Control (VISUALS_PLAN §10 "As built"). Still to do: the intro's voice line (needs a recording), and listening to it all in the headset.*
 - [ ] Performance pass with OVR Metrics Tool; fix any area under 90 Hz. *(`PerfTour` gives a first pass without a player: VISUALS_PLAN §8.)*
-- [ ] Robustness: 1-hour soak with the strip, Wi-Fi drop, USB unplug, headset off/on, app restart → resume. *Scripted soak run on 12 Dec 2026 (`tools/robustness/soak.sh`, 60 min on the Quest against the virtual console): 184 cycles, 62 console unplugs, 61 laptop losses (bridge killed for 12 s) and 61 app kills with resume; **468 checks passed, 0 failed**, no exceptions, 90 fps outside the moments below. Each break paused the run, froze the timer (within 1 s) and recovered on its own; after a kill the lobby offered the saved run and `resume` carried on at the same puzzle and time. Found and fixed: a 0.25 s hitch (22 dropped frames) at every defuse or explosion — `DateTime.Now` loading the time zone database for the run log; the run log is now formatted and written on a worker thread, and the feedback sounds are made at start-up (the defuse now takes 0–1 ms on the Quest); operator `resume` now also resumes a saved run from the lobby, and Bomboo Control offers it. Still to do with people: the headset taken off and put back, the LED strip (not fitted yet), and a real Wi-Fi drop rather than the bridge quitting.*
+- [ ] Robustness: 1-hour soak with the strip, Wi-Fi drop, USB unplug, headset off/on, app restart → resume. *Scripted soak run on 12 Dec 2026 (`tools/robustness/soak.sh`, 60 min on the Quest against the virtual console): 184 cycles, 62 console unplugs, 61 laptop losses (bridge killed for 12 s) and 61 app kills with resume; **468 checks passed, 0 failed**, no exceptions, 90 fps outside the moments below. Each break paused the run, froze the timer (within 1 s) and recovered on its own; after a kill the lobby offered the saved run and `resume` carried on at the same puzzle and time. Found and fixed: a 0.25 s hitch (22 dropped frames) at every defuse or explosion — `DateTime.Now` loading the time zone database for the run log; the run log is now formatted and written on a worker thread, and the feedback sounds are made at start-up (the defuse now takes 0–1 ms on the Quest); operator `resume` now also resumes a saved run from the lobby, and Bomboo Control offers it. Still to do with people: the headset taken off and put back, and a real Wi-Fi drop rather than the bridge quitting. The LED Bar (driven since 12 Dec) wasn't animating during the soak; the board's conformance passes with it running.*
 - [ ] Second round of playtests (≥ 5 new pairs) with final visuals.
 - [x] **Bomboo Control**, the operator's Windows app (`bridge/BombooControl`, WPF, .NET 8). It runs the bridge in-process, so opening it is the whole laptop setup. Status lights for the bomb console (port, firmware, missing LCD or knob), the Quest (address, battery, refresh rate, ping, room scan) and the game, with a one-line "what to do next" banner. Play tab: progress through the five puzzles, timer, mistakes, difficulty, pause, ±1 min, back to the lobby, and a mirror of the LCD. Puzzles tab: jump straight to any puzzle, solve or skip it, act for the Explorer, and an on-screen bomb console. Bomb console tab: the HELLO details, `Config.h`, the conformance check and firmware upload through the Arduino IDE's `arduino-cli`. Log tab.
   - The Quest reports where the game is to the bridge: `STATE,<phase>,<exhibit>,<id>,<state>,<secs>,<difficulty>,<pause>,<errors>,<seed>,<saved>` (saved: the exhibit of an interrupted run that can be resumed, or 0) each second and `INFO,APP|ROOM|BATTERY|HZ|RTT,<text>` every 5 s (`Runtime/UI/BridgeStatus.cs`). The bridge keeps these (they never reach the board) and they may be up to 255 characters.
@@ -242,5 +242,5 @@ Note anything that went wrong and roughly when; the run log and the bridge log (
 - [ ] Pause and resume for every cause; checkpoint resume after a crash.
 - [ ] Passthrough MR throughout: the museum places itself in any scanned room from 3 × 3 m of floor, every exhibit in reach, safe falls, no Guardian.
 - [ ] Final visuals in the agreed style, at 90 Hz.
-- [ ] The hardware complete (4 buttons, LED strip), or the fallbacks documented.
+- [x] The hardware complete (4 buttons, LED strip), or the fallbacks documented. *(12 Dec 2026: 2 buttons (the documented 2-button fallback) and a Grove LED Bar for the timing bar and time gauge; HARDWARE §1–2.)*
 - [ ] Setup guide, APK, bridge and firmware released.

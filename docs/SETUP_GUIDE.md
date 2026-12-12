@@ -10,7 +10,7 @@ How to set up and run Bomboo: the Quest 3 runs the game **standalone**, and the 
 |---|---|
 | Meta Quest 3 + 2 controllers | Charged, Developer Mode on, `Bomboo-<version>.apk` installed |
 | Laptop (Windows 10 or 11) | Runs **Bomboo Control**, from the release zip `Bomboo-<version>.zip`. Plugged into power |
-| The **bomb console** | Arduino Uno + Grove shield: LCD, knob, 4 buttons (D-pad), LED strip, buzzer |
+| The **bomb console** | Arduino Uno + Grove shield: LCD, potentiometer, 2 buttons, LED Bar, buzzer |
 | USB cable for the Arduino (1–2 m) | Into the laptop |
 | Wi-Fi | **Laptop hotspot** or a small travel router. Shared Wi-Fi often blocks devices from talking to each other |
 | Room | At least **3 × 3 m of free floor** (4 × 4 m is better), scanned once with the Quest's **Space Setup** (walls and furniture). Plus a table and chair for the Defuser |
@@ -34,7 +34,7 @@ How to set up and run Bomboo: the Quest 3 runs the game **standalone**, and the 
 ### 2.3 Arduino firmware (only for a new board or after changes)
 A board that shows `BOMBOO v2` when plugged in already has it: skip this.
 
-1. Install **Arduino IDE 2.x** with the **Arduino AVR Boards**. (The **Adafruit NeoPixel** library is needed only once the LED strip is fitted, `HAS_STRIP 1`.)
+1. Install **Arduino IDE 2.x** with the **Arduino AVR Boards**. No libraries are needed.
 2. Check `firmware/BombooBomb/Config.h` matches the modules on the shield (HARDWARE §1, §6).
 3. **Unplug the buzzer's Grove cable** (port D4); it sounds while the board resets during an upload.
 4. In Bomboo Control's **Bomb console** tab, pick the board's port and press **Upload firmware…** (it uses the IDE's `arduino-cli`). Or open `firmware/BombooBomb/BombooBomb.ino` in the IDE, choose **Arduino Uno** and its COM port, **Upload**, and close the IDE. Plug the buzzer back in.
@@ -140,7 +140,7 @@ Without the app, `BombooBridge.exe` does the same job in a console window and ac
 | Run paused: "Bomb console disconnected" | USB cable bumped. Re-seat it; the run resumes on its own |
 | Buzzer chirps when the bridge starts | The board was reset (e.g. after an upload). It goes quiet after ~1 s. If it keeps sounding, re-upload the firmware (§2.3) |
 | A button or the knob doesn't react | Re-seat its Grove cable; run the self-test (◀ + ▶ at power-up) |
-| LED strip dark | Check its Grove cable on **A2**, and `HAS_STRIP 1` in `Config.h` |
+| LED Bar dark, stuck, or all on | Check its Grove cable is on **D8**, and `HAS_STRIP 1` in `Config.h` |
 | The app crashed or was closed | Relaunch it, then **Resume the interrupted game** in Bomboo Control (or RESUME in the lobby): same exhibit, same time |
 | Explorer feels unwell | Pause (wrist menu or `pause`) and take the headset off for a minute. There's no artificial movement, so it's usually the fall fade: say so before Exhibit 4 |
 | Tracking jumps or drifts | Improve the room lighting. If exhibits sit in the wrong place, redo Space Setup and relaunch |

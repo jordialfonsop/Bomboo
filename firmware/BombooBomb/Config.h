@@ -1,5 +1,5 @@
 // Bomboo bomb console: hardware configuration (HARDWARE.md §6).
-// Grove kit probed on 2026-12-10 + the planned upgrade. Change only together with HARDWARE.md.
+// Grove kit probed on 2026-12-10, wiring confirmed by the owner on 2026-12-12. Change only together with HARDWARE.md.
 #pragma once
 #include <Arduino.h>
 
@@ -10,15 +10,16 @@
 #define PIN_LED2      5
 #define PIN_BTN_LEFT  6    // ◀  active HIGH (the module has its own pull-down)
 #define PIN_BTN_RIGHT 7    // ▶  active HIGH
-#define PIN_BTN_UP    2    // ▲  new button
-#define PIN_BTN_DOWN  8    // ▼  new button
-#define PIN_POT       A1
-#define PIN_STRIP     A2   // WS2813 data
+#define PIN_BTN_UP    2    // ▲  only with BTN_COUNT 4 (no such buttons fitted)
+#define PIN_BTN_DOWN  A3   // ▼  only with BTN_COUNT 4
+#define PIN_POT       A2   // the knob the game reads (a second knob on A0 is fitted but unused)
+#define PIN_STRIP     8    // Grove LED Bar data, port D8 (must be D8-D13: Strip.h drives PORTB)
+#define PIN_STRIP_CLK 9    // its clock: the same port's second line
 
-#define BTN_COUNT     2    // 4 once the new buttons are plugged in
-#define HAS_STRIP     0    // 1 once the strip is plugged in
-#define STRIP_LEDS    30
-#define STRIP_MAX_BRIGHTNESS 64   // 25 %
+#define BTN_COUNT     2    // the buttons on D6 and D7
+#define HAS_STRIP     1    // Grove LED Bar v2.0 on D8 (reported as STRIP:<segments>)
+#define STRIP_LEDS    10
+#define STRIP_MAX_BRIGHTNESS 200  // of 255
 
 // The buzzer stays silent: the owner asked for no noise. SND messages are accepted and ignored,
 // and HELLO leaves BUZ out so the Quest knows. Set to 1 only when sound is wanted.

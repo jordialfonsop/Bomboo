@@ -68,7 +68,7 @@ tools/             docs-pdf (builds the plan PDF), lcd-icons (LCD pixel art), lc
 |---|---|
 | **Meta Quest 3** and its 2 controllers | With **Developer Mode** on (needs a Meta developer account) |
 | **Windows laptop** | Runs Bomboo Control; plugged into power |
-| **Bomb console** | Arduino Uno + Seeed Grove Base Shield with a Grove LCD RGB Backlight (16×2, on an I2C port), a rotary angle sensor (A1), 2 buttons (D6, D7), 2 LEDs (D3, D5) and a buzzer (D4, muted by default). Wiring below. An LED strip and two more buttons are planned; the game adapts to what the board reports |
+| **Bomb console** | Arduino Uno + Seeed Grove Base Shield with a Grove LCD RGB Backlight (16×2, on an I2C port), a potentiometer (A2, the dial), two rotary knobs (A0, A1, not used yet), 2 buttons (D6, D7), a Grove LED Bar (D8), 2 LEDs (D3, D5) and a buzzer (D4, muted by default). Wiring below. The game adapts to what the board reports |
 | USB cable | Arduino to laptop |
 | **Wi-Fi the laptop and Quest share** | A laptop hotspot or a small travel router is best: shared or public Wi-Fi often blocks devices from talking to each other |
 | **A room** | At least **3 × 3 m of free floor** (4 × 4 m is better), scanned in the headset's Space Setup **with its furniture**. Plus a table and chair for the Defuser |
@@ -78,14 +78,15 @@ tools/             docs-pdf (builds the plan PDF), lcd-icons (LCD pixel art), lc
 | Grove port | Module | Notes |
 |---|---|---|
 | **I2C** (any of the 4) | Grove **LCD RGB Backlight** 16×2 | An I2C module: it must go on an I2C port, never a D or A port. Addresses 0x3E (text) and 0x62 (backlight) |
-| **A1** | **Rotary angle sensor** (the knob) | Read with `analogRead`, smoothed |
+| **A2** | **Potentiometer** (the dial) | Read with `analogRead`, smoothed |
+| **A0**, **A1** | **Rotary angle sensors** | Fitted; not used by the game yet |
+| **D8** | **Grove LED Bar** (10 segments) | Data on D8, clock on D9. The timing bar in the Glass Wall, the time left in play |
 | **D6** | **Button 1** = ◀ | Active HIGH (the module has its own pull-down) |
 | **D7** | **Button 2** = ▶ | Active HIGH |
 | **D3** | **LED 1** | HIGH = on |
 | **D5** | **LED 2** | HIGH = on |
 | **D4** | **Buzzer** | Muted in the firmware (`BUZ_ENABLED 0`) |
-| **A2** | *LED strip (planned)* | Set `HAS_STRIP 1` once fitted |
-| *free: A0, A3, D2, D8* | *2 more buttons (planned)* | For the ▲ ▼ of a D-pad; set `BTN_COUNT 4` |
+| *free: D2, A3* | *(optional) 2 more buttons* | For the ▲ ▼ of a D-pad; set `BTN_COUNT 4`. Nothing needs them |
 
 - Set the shield's **VCC switch to 5V**.
 - Each Grove digital port carries two lines (Dn and Dn+1); every module above uses only one, so neighbouring ports are fine.
@@ -311,7 +312,7 @@ After four digits the safe door swings open and the first display case unlocks.
 
 A red button sits on the wall behind a pane of glass, with a gap in the glass. Marble balls wait on a stand beside it.
 
-- **The Defuser** sees a light sweeping back and forth across the LCD (or the LED strip), with a target zone marked `[ ]`. Pressing **any button while the light is inside the zone** is a HIT, and a new ball appears on the stand. A press outside the zone is a MISS (no time lost).
+- **The Defuser** sees a light sweeping back and forth across the LCD and the LED Bar, with a target zone marked `[ ]`. Pressing **any button while the light is inside the zone** is a HIT, and a new ball appears on the stand. A press outside the zone is a MISS (no time lost).
 - **The Explorer** grabs a ball and **throws it through the gap** to hit the red button. They must throw from **behind the brass line** on the floor, about 1 m from the glass.
 - Hit the button **3 times**. The sweep speeds up after each hit.
 - The gap stays open for about **2 minutes** and visibly narrows near the end. If it closes, the wall resets and the hit count goes back to 0.
@@ -455,7 +456,7 @@ With `--virtual` there are also `press U`/`L`/`R`/`D`, `knob +64`/`knob -64`, an
 | The Explorer feels unwell | **Pause** in Bomboo Control or the wrist menu, and take the headset off for a minute |
 | Can't find a wing | Describe the symbol's shape, not its name. On a 4-button console, hold ▼ to see it again |
 | The buzzer chirps when the bridge starts | The board was reset (for example after an upload). It goes quiet after about a second; if not, flash the firmware again (§3.4) |
-| LED strip dark | Check its Grove cable on A2, and `HAS_STRIP 1` in `Config.h` |
+| LED Bar dark, stuck, or all on | Check its Grove cable is on **D8**, and `HAS_STRIP 1` in `Config.h`. Random segments before the game starts are normal: it shows them at power-up until the board sends its first frame |
 | Tracking jumps or drifts | Turn on more room lights. If exhibits sit in the wrong place, redo Space Setup and restart the app |
 
 ---
