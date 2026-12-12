@@ -42,6 +42,7 @@ namespace Bomboo.EditorTools
             rig.gameObject.AddComponent<NightMood>();
             rig.gameObject.AddComponent<DisplayRate>();
             rig.gameObject.AddComponent<PerfTour>();
+            rig.gameObject.AddComponent<MuseumAudio>();   // music by game state and a room sound per wing (P7)
             Lighting();
 
             SpikeSceneBuilder.AddRoom(Look.Black);

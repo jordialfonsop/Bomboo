@@ -167,6 +167,7 @@ namespace Bomboo.Core
                 return;
             }
             if (cmd.Kind == OperatorKind.Solve) { DebugSolveCurrent(); return; }
+            if (cmd.Kind == OperatorKind.Volume) { HeadsetVolume.Set(cmd.Seconds); return; }
             Logic.Operator(cmd);
             // Added or removed time shows on the LCD at once, not at the next 5 s sync.
             if (cmd.Kind == OperatorKind.Time && Logic.IsRunning && !Logic.IsPaused && _link != null)

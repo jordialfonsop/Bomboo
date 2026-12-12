@@ -48,6 +48,8 @@ Together they solve four exhibits, each of which opens a glass case holding a ca
 
 The museum is a night-time natural-history museum: marble, brass, dark walnut and glass cases, warm lamps in a moonlit blue gloom. The real room is dimmed and desaturated so the museum's lamps stand out. Every model, texture and painting is made in code and is an original design. The lettering is **EB Garamond** (SIL Open Font License, its licence is `unity/Bomboo/Assets/Bomboo/Art/Fonts/EBGaramond-OFL.txt`).
 
+The sound is made in code too: a quiet theme on celesta, pad and plucked bass that changes with the game (lobby, exploring, the last minute, defused, exploded), and a soft room sound at each wing that only carries a few metres. Its volume is set from the laptop.
+
 ### Repository layout
 
 ```
@@ -389,7 +391,7 @@ After about 8 seconds the **results** show: the result, the time left and the nu
 
 Keep it open while you play: closing it stops the bridge, and the game pauses until it's back. Across the top are three lights, for the **bomb console**, the **Quest headset** and the **game**, and under them a banner with the one thing to do next. A green light means that part works; an amber or red one says what's wrong under it.
 
-- **Play:** the five puzzles with the current one lit, the time left, the mistakes and the difficulty for the next game. **Pause**/**Resume**, **+1 minute**, **−1 minute** and **Back to the lobby**. On the right, a copy of what the bomb console's screen shows.
+- **Play:** the five puzzles with the current one lit, the time left, the mistakes and the difficulty for the next game. **Pause**/**Resume**, **+1 minute**, **−1 minute** and **Back to the lobby**. **Headset sound**: the volume of everything the Quest plays (music, room sounds, effects), with **Mute**; the headset remembers it. On the right, a copy of what the bomb console's screen shows.
 - **Puzzles** (for testing): **Jump to a puzzle** starts a fresh game straight at one of the five, with full time and the earlier display cases open; by default the Explorer is also put straight into that wing. **Solve it** and **Skip it** finish the current puzzle. **Act for the Explorer** has that puzzle's actions: throw a sphere at the button, poke the eye or a colour gem, step on a bridge tile, plug a cable into a socket. **Use an on-screen bomb console** swaps the real board for one in the window, with ◀ ▲ ▼ ▶ and a knob slider.
 - **Bomb console:** the port, firmware, hardware and message statistics, and the firmware's settings from `Config.h`. **Check the bomb console** and **Upload firmware…** (§3.4).
 - **Log:** every message and event, live. **Open the log folder** shows the saved logs (`%LOCALAPPDATA%\Bomboo\logs`, one file a day).
@@ -465,6 +467,7 @@ The Unity project's EditMode tests run from **Window → General → Test Runner
 - **Setup → Portal Windows and Lamps:** the layer, the URP render feature and the light settings the portal windows need (the scene builder runs it too).
 - **Link → Fake Bomb Console:** an in-editor console and bridge, so Play mode works without the laptop bridge or the board.
 - **Capture Showcase Pictures:** renders the pictures in `docs/screenshots`.
+- **Export Sound Previews:** saves the music and room sounds as WAV files in `unity/Bomboo/Builds/Sounds`, to listen to on the laptop. They're made in code by `Runtime/Core/AudioSynth.cs`.
 
 **Performance check on the Quest.** Launch the app with the perf flag and leave the headset where it is (no one needs to wear it):
 

@@ -77,6 +77,9 @@ namespace Bomboo.Tests
             Assert.IsTrue(Protocol.TryParseOperator(new Message("OP,DIFF,HARD"), out op));
             Assert.AreEqual((OperatorKind.Difficulty, "HARD"), (op.Kind, op.Target));
             Assert.IsFalse(Protocol.TryParseOperator(new Message("OP,DIFF,MEDIUM"), out _));
+            Assert.IsTrue(Protocol.TryParseOperator(new Message("OP,VOL,35"), out op));
+            Assert.AreEqual((OperatorKind.Volume, 35), (op.Kind, op.Seconds));
+            Assert.IsFalse(Protocol.TryParseOperator(new Message("OP,VOL,101"), out _));
             Assert.IsTrue(Protocol.TryParseOperator(new Message("OP,SOLVE"), out op));
             Assert.AreEqual(OperatorKind.Solve, op.Kind);
         }

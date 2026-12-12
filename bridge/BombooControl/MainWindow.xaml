@@ -100,6 +100,15 @@
                 <Button Content="Back to the lobby" Click="Restart_Click"/>
               </WrapPanel>
               <TextBlock x:Name="CommandResult" Style="{StaticResource Small}" Margin="0,2,0,0"/>
+
+              <TextBlock Text="Headset sound" Style="{StaticResource Heading}" Margin="0,14,0,6"/>
+              <StackPanel Orientation="Horizontal">
+                <Slider x:Name="VolumeSlider" Width="260" Minimum="0" Maximum="100" Value="50" VerticalAlignment="Center"
+                        IsSnapToTickEnabled="True" TickFrequency="5" ValueChanged="Volume_Changed" IsEnabled="False"/>
+                <TextBlock x:Name="VolumeText" Text="—" Width="50" Margin="10,0,12,0" VerticalAlignment="Center"/>
+                <CheckBox x:Name="MuteBox" Content="Mute" Checked="Mute_Changed" Unchecked="Mute_Changed" IsEnabled="False"/>
+              </StackPanel>
+              <TextBlock Style="{StaticResource Small}" Margin="0,4,0,0" Text="Music, room sounds and effects on the Quest. Kept quiet by default; the headset remembers it."/>
             </StackPanel>
           </ScrollViewer>
 

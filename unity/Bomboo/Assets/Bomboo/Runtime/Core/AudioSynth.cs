@@ -1,0 +1,291 @@
+using System;
+
+namespace Bomboo.Core
+{
+    /// <summary>The music states (VISUALS_PLAN §10, GAMEPLAY_PLAN §6).</summary>
+    public enum MusicState { Silent, Lobby, Exploring, Hurry, Defused, Exploded }
+
+    /// <summary>The looping room sounds: one per wing and the Main Hall.</summary>
+    public enum Ambience { Renaissance, NaturalHistory, Prehistory, Egypt, MainHall }
+
+    /// <summary>
+    /// The game's music and ambience, made in code (no audio files, all original): a quiet "museum at night" theme
+    /// in D minor with a celesta, a pad and a plucked bass, in three loops (lobby, exploring, the last minute) and
+    /// two endings (defused, exploded); and a soft loop for each wing. Pure functions over float samples (mono,
+    /// <see cref="Rate"/> Hz, peaks normalised to <see cref="Peak"/>), so they are tested without Unity and built
+    /// off the main thread. Loops wrap their note tails around, so they repeat without a seam.
+    /// </summary>
+    public static class AudioSynth
+    {
+        public const int Rate = 22050;
+        public const float Peak = 0.5f;
+
+        // ---------- The theme ----------
+
+        // Four bars: Dm(add9) · B♭maj7 · Gm7 · A7sus4→A. MIDI note numbers, low to high.
+        static readonly int[][] Chords =
+        {
+            new[] { 50, 57, 62, 64, 65 },     // D  A  D  E  F
+            new[] { 46, 57, 62, 65, 69 },     // B♭ A  D  F  A
+            new[] { 43, 58, 62, 65, 67 },     // G  B♭ D  F  G
+            new[] { 45, 57, 62, 64, 67 },     // A  A  D  E  G  (sus, resolves on the last beat)
+        };
+        static readonly int[] Roots = { 38, 34, 31, 33 };
+        // The celesta's tune: one note per eighth (-1 = rest), 8 per bar.
+        static readonly int[][] Tune =
+        {
+            new[] { 74, -1, 77, 76, 74, -1, 69, -1 },
+            new[] { 70, -1, 74, 77, 81, -1, 77, -1 },
+            new[] { 79, -1, 77, 74, 70, -1, 74, 72 },
+            new[] { 73, -1, 76, 79, 81, 79, 76, 73 },
+        };
+
+        static float Hz(int midi) => 440f * (float)Math.Pow(2, (midi - 69) / 12.0);
+
+        /// <summary>A whole loop of the theme for <paramref name="state"/> (Lobby, Exploring or Hurry).</summary>
+        public static float[] Loop(MusicState state)
+        {
+            float bpm = state == MusicState.Hurry ? 116f : state == MusicState.Exploring ? 84f : 66f;
+            float beat = 60f / bpm, bar = beat * 4;
+            var buf = new float[(int)(bar * 4 * Rate)];
+            for (int b = 0; b < 4; b++)
+            {
+                float t0 = b * bar;
+                // Pad: every voice of the chord, slow swell, two detuned sines.
+                foreach (var n in Chords[b])
+                    Pad(buf, t0, bar * 1.15f, Hz(n), state == MusicState.Lobby ? 0.06f : 0.045f);
+                if (b == 3) Pad(buf, t0 + bar * 0.75f, bar * 0.4f, Hz(61), 0.035f);   // the C♯ that resolves to D
+
+                if (state == MusicState.Lobby)
+                {
+                    // Sparse celesta: the tune's first and fifth eighths only.
+                    for (int i = 0; i < 8; i += 4)
+                        if (Tune[b][i] >= 0) Bell(buf, t0 + i * beat / 2, Hz(Tune[b][i]), 0.11f, 2.4f);
+                }
+                else
+                {
+                    for (int i = 0; i < 8; i++)
+                        if (Tune[b][i] >= 0) Bell(buf, t0 + i * beat / 2, Hz(Tune[b][i]), 0.09f, state == MusicState.Hurry ? 0.9f : 1.6f);
+                    // Plucked bass: quarters, eighths in the last minute.
+                    int steps = state == MusicState.Hurry ? 8 : 4;
+                    for (int i = 0; i < steps; i++)
+                    {
+                        int note = Roots[b] + (i % 2 == 1 && state == MusicState.Hurry ? 12 : 0);
+                        Pluck(buf, t0 + i * bar / steps, Hz(note + 12), 0.2f, state == MusicState.Hurry ? 0.25f : 0.45f);
+                    }
+                    if (state == MusicState.Hurry)
+                        for (int i = 0; i < 16; i++) Tick(buf, t0 + i * beat / 4, i % 4 == 0 ? 0.05f : 0.025f, 3600);
+                }
+            }
+            return Normalise(LowPass(buf, 5200));
+        }
+
+        /// <summary>A one-shot ending: Defused (a bright resolution in D major) or Exploded (a deep boom).</summary>
+        public static float[] Ending(MusicState state)
+        {
+            var buf = new float[(int)(5f * Rate)];
+            if (state == MusicState.Defused)
+            {
+                int[] arp = { 62, 66, 69, 74, 78, 81, 86 };
+                for (int i = 0; i < arp.Length; i++) Bell(buf, i * 0.11f, Hz(arp[i]), 0.12f, 2.5f, wrap: false);
+                foreach (var n in new[] { 50, 57, 62, 66, 69 }) Pad(buf, 0.6f, 4.2f, Hz(n), 0.07f, wrap: false);
+            }
+            else
+            {
+                var rng = new Random(7);
+                float lp = 0, lp2 = 0;
+                for (int i = 0; i < buf.Length; i++)
+                {
+                    float t = i / (float)Rate;
+                    float env = (float)Math.Exp(-t * 1.4f) * Math.Min(1f, t * 200f);
+                    float noise = (float)(rng.NextDouble() * 2 - 1);
+                    lp += (noise - lp) * 0.04f;            // a rumble
+                    lp2 += (lp - lp2) * 0.08f;
+                    float sub = (float)Math.Sin(2 * Math.PI * (55 - 25 * Math.Min(1, t / 2)) * t) * (float)Math.Exp(-t * 0.9f);
+                    buf[i] = lp2 * 5f * env + sub * 0.6f;
+                }
+                // Then the theme's first chord, low and fading in: the museum, quiet again.
+                foreach (var n in new[] { 38, 50, 57 }) Pad(buf, 2.2f, 2.8f, Hz(n), 0.05f, wrap: false);
+            }
+            return Normalise(buf);
+        }
+
+        // ---------- Ambience ----------
+
+        /// <summary>A loop of a wing's room sound (8 s).</summary>
+        public static float[] Room(Ambience room)
+        {
+            var buf = new float[8 * Rate];
+            var rng = new Random(100 + (int)room);
+            switch (room)
+            {
+                case Ambience.Renaissance:   // a quiet gallery: room tone and an old clock
+                    Noise(buf, rng, 0.02f, 0.3f, 0f);
+                    for (int s = 0; s < 8; s++) Tick(buf, s, 0.12f, s % 2 == 0 ? 1900 : 1500);
+                    break;
+                case Ambience.NaturalHistory:   // the hall of skeletons: wind high up in the roof
+                    Noise(buf, rng, 0.06f, 0.08f, 0.6f);
+                    Drone(buf, 98, 0.03f);
+                    break;
+                case Ambience.Prehistory:   // a cave: a low drone and water dripping
+                    Drone(buf, 55, 0.07f);
+                    Drone(buf, 82.4f, 0.04f);
+                    Noise(buf, rng, 0.015f, 0.2f, 0.3f);
+                    for (int i = 0; i < 6; i++) Drip(buf, (float)(rng.NextDouble() * 7.8), 900 + (float)rng.NextDouble() * 700);
+                    break;
+                case Ambience.Egypt:   // a tomb: desert wind through the stones, a low fifth
+                    Noise(buf, rng, 0.05f, 0.15f, 1f);
+                    Drone(buf, 73.4f, 0.04f);
+                    Drone(buf, 110f, 0.025f);
+                    break;
+                case Ambience.MainHall:   // a big hall: deep room tone
+                    Noise(buf, rng, 0.03f, 0.05f, 0.25f);
+                    Drone(buf, 49, 0.04f);
+                    break;
+            }
+            return Normalise(buf);
+        }
+
+        // ---------- Voices ----------
+
+        /// <summary>A soft pad note: attack and release of a third of its length each, two sines 0.3 % apart.</summary>
+        static void Pad(float[] buf, float start, float length, float hz, float amp, bool wrap = true)
+        {
+            int n = (int)(length * Rate), s0 = (int)(start * Rate);
+            double w1 = 2 * Math.PI * hz / Rate, w2 = w1 * 1.003;
+            for (int i = 0; i < n; i++)
+            {
+                float x = i / (float)n;
+                float env = x < 0.33f ? x / 0.33f : x > 0.66f ? (1 - x) / 0.34f : 1f;
+                env *= env;
+                float v = (float)(Math.Sin(w1 * i) + 0.6 * Math.Sin(w2 * i)) * amp * env;
+                Add(buf, s0 + i, v, wrap);
+            }
+        }
+
+        /// <summary>
+        /// A steady hum for a room loop: two sines a little apart. Rounded to whole cycles per loop so it repeats
+        /// without a seam.
+        /// </summary>
+        static void Drone(float[] buf, float hz, float amp)
+        {
+            float seconds = buf.Length / (float)Rate;
+            double w1 = 2 * Math.PI * Math.Round(hz * seconds) / buf.Length, w2 = 2 * Math.PI * (Math.Round(hz * seconds) + 1) / buf.Length;
+            for (int i = 0; i < buf.Length; i++) buf[i] += (float)(Math.Sin(w1 * i) + 0.5 * Math.Sin(w2 * i)) * amp;
+        }
+
+        /// <summary>A celesta-like bell: a sine with a little 2nd and 4th harmonic, quick attack, long decay.</summary>
+        static void Bell(float[] buf, float start, float hz, float amp, float decay, bool wrap = true)
+        {
+            int n = (int)(decay * Rate), s0 = (int)(start * Rate);
+            double w = 2 * Math.PI * hz / Rate;
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)Rate;
+                float env = (float)Math.Exp(-t * 4.5f / decay) * Math.Min(1f, t * 400f);
+                float v = (float)(Math.Sin(w * i) + 0.3 * Math.Sin(2 * w * i) * Math.Exp(-t * 8) + 0.12 * Math.Sin(4 * w * i) * Math.Exp(-t * 14)) * amp * env;
+                Add(buf, s0 + i, v, wrap);
+            }
+        }
+
+        /// <summary>A plucked double-bass note.</summary>
+        static void Pluck(float[] buf, float start, float hz, float amp, float length)
+        {
+            int n = (int)(length * Rate), s0 = (int)(start * Rate);
+            double w = 2 * Math.PI * hz / Rate;
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)Rate;
+                float env = (float)Math.Exp(-t * 7f) * Math.Min(1f, t * 300f);
+                Add(buf, s0 + i, (float)(Math.Sin(w * i) + 0.25 * Math.Sin(2 * w * i)) * amp * env, true);
+            }
+        }
+
+        /// <summary>A short click, like a clock's tick.</summary>
+        static void Tick(float[] buf, float start, float amp, float hz)
+        {
+            int n = (int)(0.03f * Rate), s0 = (int)(start * Rate);
+            double w = 2 * Math.PI * hz / Rate;
+            for (int i = 0; i < n; i++)
+                Add(buf, s0 + i, (float)(Math.Sin(w * i) * Math.Exp(-i / (0.004 * Rate))) * amp, true);
+        }
+
+        /// <summary>A water drop: a quick upward chirp.</summary>
+        static void Drip(float[] buf, float start, float hz)
+        {
+            int n = (int)(0.08f * Rate), s0 = (int)(start * Rate);
+            double phase = 0;
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)Rate;
+                phase += 2 * Math.PI * hz * (1 + t * 12) / Rate;
+                Add(buf, s0 + i, (float)(Math.Sin(phase) * Math.Exp(-t * 60)) * 0.06f, true);
+            }
+        }
+
+        /// <summary>
+        /// Filtered noise: <paramref name="amp"/> loud, <paramref name="tone"/> (0–1) from a deep rumble to a hiss,
+        /// swelling slowly by <paramref name="swell"/> (0 = steady). The swell's period divides the buffer, so it loops.
+        /// </summary>
+        static void Noise(float[] buf, Random rng, float amp, float tone, float swell)
+        {
+            float lp = 0, lp2 = 0, k = 0.005f + tone * 0.2f;
+            int n = buf.Length, f = Rate / 20;
+            var noise = new float[n + f];   // f samples past the end: how the noise would go on
+            for (int i = -Rate; i < n + f; i++)   // a second first, so the filter has settled
+            {
+                float x = (float)(rng.NextDouble() * 2 - 1);
+                lp += (x - lp) * k;
+                lp2 += (lp - lp2) * k;
+                if (i >= 0) noise[i] = lp2;
+            }
+            // Fade that continuation into the start: the end flows into sample 0 as it would have into sample n.
+            for (int i = 0; i < f; i++) { float a = i / (float)f; noise[i] = noise[i] * a + noise[n + i] * (1 - a); }
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)n;
+                float mod = 1f - swell * 0.5f * (1f + (float)Math.Cos(2 * Math.PI * t * 2));
+                buf[i] += noise[i] * amp * 12f / (0.3f + tone) * mod;
+            }
+        }
+
+        static void Add(float[] buf, int i, float v, bool wrap)
+        {
+            if (i < buf.Length) buf[i] += v;
+            else if (wrap) buf[i % buf.Length] += v;
+        }
+
+        static float[] LowPass(float[] buf, float hz)
+        {
+            float k = (float)(1 - Math.Exp(-2 * Math.PI * hz / Rate)), y = 0;
+            for (int pass = 0; pass < 2; pass++)   // the second pass starts warm, so the loop has no seam
+                for (int i = 0; i < buf.Length; i++)
+                {
+                    y += (buf[i] - y) * k;
+                    if (pass == 1) buf[i] = y;
+                }
+            return buf;
+        }
+
+        /// <summary>Scales to <see cref="Peak"/>. Also used by the tests.</summary>
+        public static float[] Normalise(float[] buf)
+        {
+            float max = 0;
+            foreach (var v in buf) max = Math.Max(max, Math.Abs(v));
+            if (max > 1e-6f)
+            {
+                float g = Peak / max;
+                for (int i = 0; i < buf.Length; i++) buf[i] *= g;
+            }
+            return buf;
+        }
+
+        /// <summary>The root-mean-square level, for the tests and the log.</summary>
+        public static float Rms(float[] buf)
+        {
+            double sum = 0;
+            foreach (var v in buf) sum += v * v;
+            return buf.Length == 0 ? 0 : (float)Math.Sqrt(sum / buf.Length);
+        }
+    }
+}

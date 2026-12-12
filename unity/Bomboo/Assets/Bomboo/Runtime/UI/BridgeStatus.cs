@@ -52,6 +52,7 @@ namespace Bomboo.UI
                 float hz = OVRManager.display != null ? OVRManager.display.displayFrequency : 0f;
                 if (hz > 0) link.SendToBridge($"INFO,HZ,{hz:0}");
                 if (link.RoundTripMs > 0) link.SendToBridge($"INFO,RTT,{link.RoundTripMs:0}");
+                if (HeadsetVolume.Percent >= 0) link.SendToBridge($"INFO,VOL,{HeadsetVolume.Percent}");
             }
         }
 

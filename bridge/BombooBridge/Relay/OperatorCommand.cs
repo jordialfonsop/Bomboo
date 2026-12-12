@@ -17,6 +17,7 @@ public sealed record OperatorCommand(OperatorKind Kind, string? QuestLine = null
           solve            Solve the current exhibit, as if the players had
           goto 3           Start a fresh run straight at exhibit 1-5 (debugging one puzzle)
           diff easy        Difficulty for the next run: easy, normal or hard
+          volume 40        The headset's sound, 0-100 % (0 mutes it)
           enter            Count the Explorer as in the current wing
           poke eye         Poke a part of the current exhibit (testing: eye, R, B, G, Y, hit, L, end, P23, …)
           time +60         Add (or with -, remove) seconds from the timer
@@ -44,6 +45,9 @@ public sealed record OperatorCommand(OperatorKind Kind, string? QuestLine = null
             case "goto":
                 if (arg is null || !int.TryParse(arg, out var n) || n < 1 || n > 5) return new(OperatorKind.Error, Error: "Usage: goto 1..5 (1 Safe, 2 Glass Wall, 3 Sequence, 4 Maat, 5 Finale)");
                 return new(OperatorKind.ToQuest, $"OP,GOTO,{n}");
+            case "volume" or "vol":
+                if (arg is null || !int.TryParse(arg.TrimEnd('%'), out var vol) || vol < 0 || vol > 100) return new(OperatorKind.Error, Error: "Usage: volume 0..100");
+                return new(OperatorKind.ToQuest, $"OP,VOL,{vol}");
             case "diff" or "difficulty":
                 var level = arg?.ToUpperInvariant();
                 if (level is not ("EASY" or "NORMAL" or "HARD")) return new(OperatorKind.Error, Error: "Usage: diff easy|normal|hard");

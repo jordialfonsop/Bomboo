@@ -31,6 +31,10 @@ public partial class MainWindow : Window
     private bool _settingDifficulty;
     private bool _settingKnob;
     private bool _settingVirtual;
+    private bool _settingVolume;
+    private int _volumeBeforeMute = 50;
+    private DateTime _volumeSentAt = DateTime.MinValue;
+    private readonly DispatcherTimer _volumeSend = new() { Interval = TimeSpan.FromMilliseconds(300) };
     private int _logLines;
 
     private static readonly Brush Good = Brush("#4CC27A"), Warn = Brush("#E3A33B"), Bad = Brush("#E0584F"), Dim = Brush("#A89F8E"),
@@ -47,6 +51,7 @@ public partial class MainWindow : Window
         if (_repo is null) CliNote.Text += "\nThe firmware folder wasn't found next to this app: run it from the Bomboo repository to check or upload the firmware.";
         _bridge.Start(useVirtual: false);
         _timer.Tick += (_, _) => Refresh();
+        _volumeSend.Tick += (_, _) => { _volumeSend.Stop(); SendVolume((int)VolumeSlider.Value); };
         _timer.Start();
         Refresh();
     }
@@ -130,6 +135,18 @@ public partial class MainWindow : Window
         }
         else Set(QuestDot, QuestLine, QuestHint, Bad, "Not connected",
             $"Start Bomboo on the Quest, on the same Wi-Fi as this laptop{(ips.Count > 0 ? $" ({ips[0]})" : "")}. It finds the laptop by itself.");
+
+        // --- Headset sound: follows the Quest's report unless it was just changed here ---
+        bool hasVol = questUp && info.TryGetValue("VOL", out var volText) && int.TryParse(volText, out _);
+        VolumeSlider.IsEnabled = MuteBox.IsEnabled = hasVol;
+        if (hasVol && (DateTime.Now - _volumeSentAt).TotalSeconds > 7 && !VolumeSlider.IsMouseCaptureWithin && int.TryParse(info["VOL"], out var vol))
+        {
+            _settingVolume = true;
+            VolumeSlider.Value = vol;
+            MuteBox.IsChecked = vol == 0;
+            _settingVolume = false;
+        }
+        VolumeText.Text = hasVol ? $"{(int)VolumeSlider.Value} %" : "—";
 
         // --- Game card, banner, play tab ---
         UpdateGame(host, state, boardUp, questUp, roomBad);
@@ -418,6 +435,32 @@ public partial class MainWindow : Window
         var s = _bridge.Host?.GameState;
         if (s?.IsRunning == true && MessageBox.Show(this, "End this game and go back to the lobby?", "Bomboo Control", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
         Say(_bridge.Command("restart"));
+    }
+
+    private void Volume_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_settingVolume || !IsLoaded) return;
+        VolumeText.Text = $"{(int)e.NewValue} %";
+        _settingVolume = true; MuteBox.IsChecked = (int)e.NewValue == 0; _settingVolume = false;
+        _volumeSend.Stop();
+        _volumeSend.Start();   // once the slider rests
+    }
+
+    private void Mute_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_settingVolume || !IsLoaded) return;
+        int to;
+        if (MuteBox.IsChecked == true) { if (VolumeSlider.Value > 0) _volumeBeforeMute = (int)VolumeSlider.Value; to = 0; }
+        else to = _volumeBeforeMute > 0 ? _volumeBeforeMute : 50;
+        _settingVolume = true; VolumeSlider.Value = to; _settingVolume = false;
+        VolumeText.Text = $"{to} %";
+        SendVolume(to);
+    }
+
+    private void SendVolume(int percent)
+    {
+        _volumeSentAt = DateTime.Now;
+        Say(_bridge.Command($"volume {percent}"));
     }
 
     private void Difficulty_Click(object sender, RoutedEventArgs e)

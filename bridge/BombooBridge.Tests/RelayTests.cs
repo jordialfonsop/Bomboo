@@ -447,6 +447,8 @@ public class OperatorCommandTests
     [InlineData("solve", "OP,SOLVE")]
     [InlineData("goto 3", "OP,GOTO,3")]
     [InlineData("diff easy", "OP,DIFF,EASY")]
+    [InlineData("volume 40", "OP,VOL,40")]
+    [InlineData("vol 0", "OP,VOL,0")]
     [InlineData("difficulty Hard", "OP,DIFF,HARD")]
     public void Game_commands_become_OP_lines(string input, string line)
     {
@@ -466,6 +468,7 @@ public class OperatorCommandTests
     [InlineData("goto 6")]
     [InlineData("goto")]
     [InlineData("diff medium")]
+    [InlineData("volume 120")]
     public void Bad_commands_explain_themselves(string input)
     {
         var c = OperatorCommand.Parse(input);

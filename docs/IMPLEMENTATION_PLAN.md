@@ -198,7 +198,7 @@ For each exhibit: logic class + `ISolver` + EditMode tests → Unity greybox set
 
 ## P7 — Audio, polish, performance (≈ 4–6 days)
 
-- [ ] Music states, ambience, every feedback sound, intro voice line.
+- [ ] Music states, ambience, every feedback sound, intro voice line. *Music (lobby, exploring, last minute, defused, exploded) and a room sound per wing, made in code, with the headset volume on Bomboo Control (VISUALS_PLAN §10 "As built"). Still to do: the intro's voice line (needs a recording), and listening to it all in the headset.*
 - [ ] Performance pass with OVR Metrics Tool; fix any area under 90 Hz. *(`PerfTour` gives a first pass without a player: VISUALS_PLAN §8.)*
 - [ ] Robustness: 1-hour soak with the strip, Wi-Fi drop, USB unplug, headset off/on, app restart → resume.
 - [ ] Second round of playtests (≥ 5 new pairs) with final visuals.

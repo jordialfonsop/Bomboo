@@ -13,7 +13,7 @@ namespace Bomboo.Net
     /// <summary>The bomb console's buttons, as a D-pad (GAMEPLAY_PLAN §3).</summary>
     public enum BombButton { Up, Left, Right, Down }
 
-    public enum OperatorKind { Skip, Time, Pause, Resume, Restart, Enter, Poke, Goto, Difficulty, Solve }
+    public enum OperatorKind { Skip, Time, Pause, Resume, Restart, Enter, Poke, Goto, Difficulty, Solve, Volume }
 
     /// <summary>A command typed in the bridge console (OP,…). The Quest decides what to do with it.</summary>
     public readonly struct OperatorCommand
@@ -30,6 +30,7 @@ namespace Bomboo.Net
             OperatorKind.Poke => $"Poke {Target}",
             OperatorKind.Goto => $"Goto {Seconds}",
             OperatorKind.Difficulty => $"Difficulty {Target}",
+            OperatorKind.Volume => $"Volume {Seconds} %",
             _ => Kind.ToString(),
         };
     }
@@ -228,6 +229,7 @@ namespace Bomboo.Net
                 case "GOTO" when m.TryInt(2, out var n) && n >= 1 && n <= 5: command = new OperatorCommand(OperatorKind.Goto, n); return true;
                 case "DIFF" when m[2] == "EASY" || m[2] == "NORMAL" || m[2] == "HARD": command = new OperatorCommand(OperatorKind.Difficulty, 0, m[2]); return true;
                 case "SOLVE": command = new OperatorCommand(OperatorKind.Solve); return true;
+                case "VOL" when m.TryInt(2, out var v) && v >= 0 && v <= 100: command = new OperatorCommand(OperatorKind.Volume, v); return true;
                 default: return false;
             }
         }

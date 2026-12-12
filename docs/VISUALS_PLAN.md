@@ -264,3 +264,9 @@ All patterns respect the **25 % brightness cap** (HARDWARE §4).
 ## 10. Audio (companion list)
 
 Not part of this plan's scope, but listed so the visuals and sounds line up: music states (lobby, exploring, under 60 s, defused, exploded), per-wing ambience, the voice line in the intro, and a sound for every effect in §5 and every feedback event in GAMEPLAY_PLAN §6. The buzzer patterns live in the firmware.
+
+**As built (12 Dec 2026):** all made in code by `AudioSynth` (no audio files, all original) and played by `MuseumAudio`.
+- **Music:** one theme in D minor, four bars (Dm(add9) · B♭maj7 · Gm7 · A7sus4→A) with a pad, a celesta tune and a plucked bass. **Lobby** at 66 bpm with only the pad and a sparse celesta; **exploring** at 84 bpm with the whole tune and the bass on quarters; **the last minute** at 116 bpm with the bass on eighths and a quiet clock tick. The loops crossfade over 2 s and drop to 30 % while the run is paused. **Defused** ends on a rising D-major arpeggio over a bright chord; **exploded** on a deep boom with a falling sub tone, then the theme's first chord, low and fading in.
+- **Room sounds**, one per wing and the Main Hall, 3D, fading to nothing within 3.5 m: Renaissance, room tone and an old clock; Natural History, wind high in the roof; Prehistory, a low cave drone with water dripping; Ancient Egypt, desert wind and a low fifth; Main Hall, a deep room tone.
+- **Volume:** everything on the headset goes through `HeadsetVolume` (50 % by default, remembered), set from Bomboo Control's **Headset sound** slider (`OP,VOL,n`). The feedback sounds stay at 0.25 under it.
+- **Not done:** the intro's voice line needs a recorded voice. **Bomboo → Export Sound Previews** saves every sound as a WAV in `unity/Bomboo/Builds/Sounds` to listen to on the laptop.
