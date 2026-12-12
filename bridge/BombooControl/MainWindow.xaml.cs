@@ -153,6 +153,7 @@ public partial class MainWindow : Window
         // --- Game card, banner, play tab ---
         UpdateGame(host, state, boardUp, questUp, roomBad);
         UpdateBoardTab(host);
+        PollCalibration(boardUp);
         PollLcd(boardUp);
     }
 
@@ -297,7 +298,7 @@ public partial class MainWindow : Window
                 Poke("The eye", "eye"); Poke("Red gem", "R"); Poke("Blue gem", "B"); Poke("Green gem", "G"); Poke("Yellow gem", "Y");
                 break;
             case "MaatBridge":
-                PokeHelp.Text = "The console's potentiometer (A2) shows each answer and its tile. Step onto the live row's tile (left or right, as the Explorer faces along the bridge), or walk off the far end once all rows are crossed.";
+                PokeHelp.Text = "The console's tilt sensor shows the two answers, one per tile. Step onto the live row's tile (left or right, as the Explorer faces along the bridge), or walk off the far end once all rows are crossed.";
                 Poke("Step on the left tile", "L"); Poke("Step on the right tile", "R"); Poke("Reach the far platform", "end");
                 break;
             case "Finale":
@@ -332,6 +333,78 @@ public partial class MainWindow : Window
         string v(string k) => cfg.TryGetValue(k, out var x) ? x : "?";
         ConfigDetails.Text = _repo is null ? "Not found (run the app from the repository)." :
             $"FIRMWARE_VERSION  {v("FIRMWARE_VERSION")}\nBTN_COUNT         {v("BTN_COUNT")}   (buttons: 2 = ◀ ▶, 4 = D-pad)\nHAS_STRIP         {v("HAS_STRIP")}   (LED strip fitted)\nBUZ_ENABLED       {v("BUZ_ENABLED")}   (0 = silent)";
+    }
+
+    // ---------- Calibration ----------
+
+    private bool _calReading;
+    private DateTime _lastCal;
+
+    private void PollCalibration(bool boardUp)
+    {
+        if (!IsLoaded || Tabs.SelectedIndex != 3) return;
+        if (!boardUp || _busy is not null) { CalStatus.Text = _busy ?? "Connect the bomb console to calibrate it."; return; }
+        if (_calReading || (DateTime.Now - _lastCal).TotalMilliseconds < 250) return;
+        RunCalibration("CAL?", 3);
+    }
+
+    private void RunCalibration(string request, int expected)
+    {
+        _calReading = true;
+        _lastCal = DateTime.Now;
+        Task.Run(() => _bridge.Calibration(request, expected)).ContinueWith(t =>
+        {
+            _calReading = false;
+            var lines = t.IsCompletedSuccessfully ? t.Result : [];
+            if (lines.Count == 0)
+            {
+                CalStatus.Text = "The console didn't answer. If it has older firmware, upload the firmware from the Bomb console tab.";
+                return;
+            }
+            CalStatus.Text = _bridge.UsingVirtual ? "The on-screen console (its sliders already span the full range)." : "Live from the board.";
+            foreach (var l in lines) ShowCalibration(l);
+        }, TaskScheduler.FromCurrentSynchronizationContext());
+    }
+
+    /// <summary>CAL,&lt;name&gt;,&lt;raw&gt;,&lt;lo&gt;,&lt;hi&gt;,&lt;pos&gt;,&lt;calibrated&gt; → that control's bar and line.</summary>
+    private void ShowCalibration(string line)
+    {
+        var f = line.Split(',');
+        if (f.Length < 7 || f[0] != "CAL") return;
+        if (!int.TryParse(f[2], out int raw) || !int.TryParse(f[3], out int lo) || !int.TryParse(f[4], out int hi) || !int.TryParse(f[5], out int pos)) return;
+        bool fixedEnds = f[6] == "1";
+        var (bar, text) = f[1] switch
+        {
+            "DIGIT" => (CalDIGITBar, CalDIGITText),
+            "SLOT" => (CalSLOTBar, CalSLOTText),
+            "TILT" => (CalTILTBar, CalTILTText),
+            _ => ((System.Windows.Controls.ProgressBar?)null, (System.Windows.Controls.TextBlock?)null),
+        };
+        if (bar is null || text is null) return;
+        bar.Value = pos;
+        string value = f[1] switch
+        {
+            "DIGIT" => $"digit {Math.Min(9, pos * 10 / 1024)}",
+            "SLOT" => $"slot {Math.Min(3, pos * 4 / 1024) + 1}",
+            _ => pos < 512 ? "left answer" : "right answer",
+        };
+        string ends = lo < 0 || hi < 0 ? "ends not known yet" : $"min {lo}, max {hi}";
+        string state = fixedEnds ? "calibrated, saved on the board"
+            : f[1] == "TILT" ? "not calibrated: using ±45°"
+            : "not calibrated: learning its ends from use";
+        text.Text = $"Now {value} (reading {raw}) · {ends} · {state}";
+    }
+
+    private void Calibrate_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: string tag } || _bridge.Host?.Relay.IsUp != true) return;
+        var parts = tag.Split(',');
+        string request = parts[0] == "RESET" ? $"CAL,RESET,{parts[1]}" : $"CAL,{parts[0]},{parts[1]}";
+        if (parts[0] == "RESET" &&
+            MessageBox.Show(this, "Forget this control's saved ends? Until it's calibrated again, it learns them from use.", "Bomboo Control",
+                MessageBoxButton.OKCancel) != MessageBoxResult.OK) return;
+        _bridge.Event($"Calibration: {request}");
+        RunCalibration(request, 1);
     }
 
     // ---------- The LCD mirror ----------

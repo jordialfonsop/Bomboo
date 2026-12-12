@@ -257,9 +257,15 @@ public sealed class LinkRelay : IDisposable
             _log.Event("The Arduino said HELLO again (it reset?). Passing it on so the Quest re-sends the state.");
         }
         BoardLine?.Invoke(line);
-        if (line.StartsWith("LCD,", StringComparison.Ordinal)) return; // the answer to the operator's "lcd"
+        if (IsBridgeAnswer(line)) return; // an answer to the bridge's own question (LCD?, CAL?, PINS?...), not for the Quest
         _toQuest(line);
     }
+
+    /// <summary>The board's answers to the bridge's own questions: the LCD mirror, calibration and diagnostics.</summary>
+    public static bool IsBridgeAnswer(string line) =>
+        line.StartsWith("LCD,", StringComparison.Ordinal) || line.StartsWith("CAL,", StringComparison.Ordinal) ||
+        line.StartsWith("ERR,CAL", StringComparison.Ordinal) || line.StartsWith("PINS,", StringComparison.Ordinal) ||
+        line.StartsWith("I2C", StringComparison.Ordinal) || line.StartsWith("SLOW,", StringComparison.Ordinal);
 
     private void ToQuest(string line, bool log = true)
     {

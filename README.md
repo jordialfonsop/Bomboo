@@ -40,13 +40,13 @@ Together they solve four exhibits, each of which opens a glass case holding a ca
                                                               UDP 7778                           └──────────────────┘
 ```
 
-- **The Quest runs the whole game** as a standalone app. It reads the room you scanned in the headset's **Space Setup** (walls, doors, furniture) and fits the museum to it: each wing goes on a free stretch of real wall, the bridge on a strip of free floor, the bomb in the open, and the portal windows wherever there's wall left. Nothing is placed in front of furniture or doors.
+- **The Quest runs the whole game** as a standalone app. It reads the room you scanned in the headset's **Space Setup** (walls, doors, furniture) and fits the museum to it: each wing goes on a free stretch of real wall, the bridge on a strip of free floor, the bomb in the open, and the portal windows wherever there's wall left. Nothing is placed in front of furniture or doors, and the real furniture hides any virtual piece behind it (each scanned piece gets an invisible depth box).
 - **The laptop runs Bomboo Control**, a Windows app with the bridge inside it. The bridge finds the Arduino on its own, answers the headset's search on the network, relays messages both ways and writes a log of every session. The app shows whether the bomb console, the headset and the game are working, says what to do when they aren't, and has the operator's tools (§6). The bridge also runs on its own as **BombooBridge**, a console program.
 - **The Arduino runs the bomb console's firmware.** It draws each puzzle on the LCD, reads the knob and buttons, and judges anything timing-critical on the board itself, so Wi-Fi delay never matters.
 
 ### The look
 
-The museum is a night-time natural-history museum: marble, brass, dark walnut and glass cases, warm lamps in a moonlit blue gloom. The real room is dimmed and desaturated so the museum's lamps stand out. Every model, texture and painting is made in code and is an original design. The lettering is **EB Garamond** (SIL Open Font License, its licence is `unity/Bomboo/Assets/Bomboo/Art/Fonts/EBGaramond-OFL.txt`).
+The museum is a night-time natural-history museum: marble, brass, dark walnut and glass cases, warm lamps in a moonlit blue gloom. The real room is dimmed and desaturated so the museum's lamps stand out, and during a game **the lights go off**: the real room goes dark apart from a soft pool of light on the exhibit in play (and a dim glow around the Explorer's feet, to walk safely), so the lit exhibit is also where to go. Every model, texture and painting is made in code and is an original design. The lettering is **EB Garamond** (SIL Open Font License, its licence is `unity/Bomboo/Assets/Bomboo/Art/Fonts/EBGaramond-OFL.txt`).
 
 The sound is made in code too: a quiet theme on celesta, pad and plucked bass that changes with the game (lobby, exploring, the last minute, defused, exploded), and a soft room sound at each wing that only carries a few metres. Its volume is set from the laptop.
 
@@ -173,7 +173,7 @@ The LCD then shows `BOMBOO v2` / `WAITING FOR VR`.
 
 ### 3.5 Scan the room
 
-In the headset: **Settings → Physical space → Space Setup**. Scan the walls and **mark the furniture** (tables, sofas, shelves, and so on), the doors and the windows. The game keeps the museum clear of everything you mark. Redo the scan whenever the furniture moves.
+In the headset: **Settings → Physical space → Space Setup**. Scan the walls and **mark the furniture** (tables, sofas, shelves, and so on), the doors and the windows. The game keeps the museum clear of everything you mark, and marked furniture hides the virtual pieces behind it. Redo the scan whenever the furniture moves.
 
 Set up the room like this:
 
@@ -262,17 +262,21 @@ The timer shows on the bomb in the Main Hall and on the LCD. A wrong answer cost
 ![The console after a wrong answer](docs/screenshots/lcd_11_penalty.png)
  If it reaches 0:00, the bomb explodes and the run is lost.
 
-### Step 1: The lobby
+### Step 1: The main menu and getting ready
+
+![The main menu in the headset](docs/screenshots/00_main_menu.png)
+
+When the app starts, the Explorer sees only their room and the **main menu** floating in front of them: the title, **START** and **QUIT**. The museum isn't there yet. Poke the buttons with a fingertip or the tip of a controller; if you turn away, the menu comes back in front of you after a moment.
+
+1. The Explorer pokes **START**. The menu looks for the laptop and the bomb console and says what it's waiting for ("Open Bomboo Control on the laptop", "plug the bomb console into the laptop"). If both are already there it goes straight on. **BACK** returns to the title.
+2. On the getting-ready page, the Explorer can change the difficulty (**EASY**, **NORMAL**, **HARD**, one poke each) and then pokes **READY**. If a game was interrupted, **RESUME** continues it instead.
+3. The Defuser presses any button on the bomb console. The LCD shows `READY! WAIT VR..` until the Explorer is ready too.
 
 ![The console in the lobby](docs/screenshots/lcd_01_lobby.png)
 
-The bomb stands on its marble column, its timer reading `--:--`. On the wooden reading stand in front of it are two buttons: **START** and **RESUME**.
+The menu has its own sounds (a soft click for each button, a chime as each player gets their tick) over the slow lobby theme. When both have a tick, the menu goes and **the museum appears around the Explorer** with a rising chord. A moment later a breaker clunks and **the lights go off**: the room goes dark except a pool of light on the first exhibit. The bomb arms and the countdown starts after a short intro. Each time a puzzle is solved, the light moves on to the next one; in the finale it's on the bomb and the four display cases. At the end of the game the lights come back on, the menu returns, and the museum goes until the next one. **QUIT** closes the app.
 
-1. The Explorer picks the difficulty in the wrist menu.
-2. The Defuser presses **▶**. The LCD shows `READY! WAIT VR..`.
-3. The Explorer pokes **START** on the reading stand.
-
-The lights dim, the bomb arms, and the countdown starts after a short intro.
+![The museum with the lights off: only the exhibit in play is lit](docs/screenshots/13_lights_out.png)
 
 ### Step 2: Finding a wing
 
@@ -388,7 +392,7 @@ All four display cases are open, and each has released its **cable**: a brass pl
 
 After about 8 seconds the **results** show: the result, the time left and the number of mistakes. To play again, the Defuser presses **▶** on the console, or the Explorer picks **AGAIN** in the wrist menu. That goes back to the lobby, and a new game has new combinations, sequences, questions and codes.
 
-**If the app crashes or is closed mid-game,** start it again: **RESUME** on the reading stand (or RESUME RUN in the wrist menu, or **Resume the interrupted game** in Bomboo Control) continues from the same exhibit with the same time.
+**If the app crashes or is closed mid-game,** start it again: **RESUME** on the main menu's getting-ready page (or RESUME RUN in the wrist menu, or **Resume the interrupted game** in Bomboo Control) continues from the same exhibit with the same time.
 
 ### Packing up
 
@@ -407,6 +411,7 @@ Keep it open while you play: closing it stops the bridge, and the game pauses un
 - **Play:** the five puzzles with the current one lit, the time left, the mistakes and the difficulty for the next game. **Pause**/**Resume**, **+1 minute**, **−1 minute** and **Back to the lobby**. **Headset sound**: the volume of everything the Quest plays (music, room sounds, effects), with **Mute**; the headset remembers it. On the right, a copy of what the bomb console's screen shows.
 - **Puzzles** (for testing): **Jump to a puzzle** starts a fresh game straight at one of the five, with full time and the earlier display cases open; by default the Explorer is also put straight into that wing. **Solve it** and **Skip it** finish the current puzzle. **Act for the Explorer** has that puzzle's actions: throw a sphere at the button, poke the eye or a colour gem, step on a bridge tile, plug a cable into a socket. **Use an on-screen bomb console** swaps the real board for one in the window, with ◀ ▲ ▼ ▶ and a knob slider.
 - **Bomb console:** the port, firmware, hardware and message statistics, and the firmware's settings from `Config.h`. **Check the bomb console** and **Upload firmware…** (§3.4).
+- **Calibration:** each control of the bomb console (right knob, left knob, tilt sensor) with a live bar. Move it to its lowest point and press **Set min here**, then to its highest and press **Set max here**. The ends are saved on the board, so every session and every laptop uses the same ones and play never changes them. **Reset** forgets them. Do it once for a new board, or if a control stops reaching its first or last value. Uncalibrated, a knob learns its ends from use and the tilt sensor uses ±45°.
 - **Log:** every message and event, live. **Open the log folder** shows the saved logs (`%LOCALAPPDATA%\Bomboo\logs`, one file a day).
 
 ### Without the app

@@ -7,10 +7,13 @@
 
 /// The Trials of Maat's tilt sensor: a Grove 3-Axis Digital Accelerometer (MMA7660FC, I2C 0x4C) in an I2C port.
 /// Only its tilt counts: the axis tilted most (X or Y, whichever way it's held) gives a signed tilt, and
-/// -TILT_RANGE..+TILT_RANGE (about ±45°) maps to 0-1023. Shaking or turning it flat changes nothing.
+/// -1 g..+1 g (±90°) maps to 0-1023. The Knob that reads it uses ±TILT_RANGE (about ±45°) as its ends until it's
+/// calibrated. Shaking or turning it flat changes nothing.
 namespace Tilt {
 const uint8_t ADDR = 0x4C;
 const int8_t TILT_RANGE = 15;   // counts: the sensor gives 21.3 per g, so 15 ≈ sin 45°
+const int8_t ONE_G = 21;
+int raw(int t) { return (int)((long)(t + ONE_G) * 1023 / (2 * ONE_G)); }
 bool present = false;
 
 bool write(uint8_t reg, uint8_t v) {
@@ -37,9 +40,9 @@ int read() {
     if ((rx | ry) & 0x40) continue;   // alert bit: mid-update
     int8_t x = axis(rx), y = axis(ry);
     int t = abs(x) >= abs(y) ? x : y;
-    if (t < -TILT_RANGE) t = -TILT_RANGE;
-    if (t > TILT_RANGE) t = TILT_RANGE;
-    return (int)((long)(t + TILT_RANGE) * 1023 / (2 * TILT_RANGE));
+    if (t < -ONE_G) t = -ONE_G;
+    if (t > ONE_G) t = ONE_G;
+    return raw(t);
   }
   return 512;
 }
@@ -84,9 +87,12 @@ void update(F onEdge) {
 
 }  // namespace Buttons
 
-/// An analog control (a rotary knob or the potentiometer): smoothed, mapped from its own min..max (learned),
-/// split into bands with hysteresis.
+/// An analog control (a rotary knob, or the tilt sensor): smoothed, mapped from its own two ends to 0-1023, split
+/// into bands with hysteresis. Its ends are either calibrated (set from Bomboo Control's Calibration tab with
+/// CAL,MIN / CAL,MAX, kept in EEPROM and never changed by play) or, until then, learned from where it rests.
 struct Knob {
+  const char *name;
+  uint8_t slot;              // its EEPROM record
   uint8_t pin;
   float smooth = -1;
   unsigned long lastSample = 0;
@@ -97,51 +103,77 @@ struct Knob {
   int8_t pending = -1;
   unsigned long pendingSince = 0;
   static const uint16_t HOLD_MS = 250;
-  // Its ends: learned from where the knob rests (a reading that holds still for REST_MS), kept in EEPROM.
+  // The ends (raw readings). lo may be above hi: a control turned the other way round.
   int lo = -1, hi = -1;
+  int defLo = -1, defHi = -1;   // the ends when nothing is saved (the tilt sensor's ±45°)
+  bool fixed = false;           // calibrated: never learned over
   int anchor = -1;
   unsigned long anchorSince = 0, lastSave = 0;
   bool unsaved = false;
   static const uint16_t REST_MS = 300, MIN_SPAN = 100;
-  static const uint8_t EE_MAGIC = 0xB7;
+  static const uint8_t EE_LEARNED = 0xB8, EE_FIXED = 0xC4;
 
-  int (*source)() = nullptr;   // a reading other than analogRead (the tilt sensor); no learned ends then
+  int (*source)() = nullptr;   // a reading other than analogRead (the tilt sensor); never learned
 
-  explicit Knob(uint8_t p) : pin(p) {}
-  Knob(int (*src)()) : pin(0xFF), source(src) {}
+  Knob(const char *n, uint8_t s, uint8_t p) : name(n), slot(s), pin(p) {}
+  Knob(const char *n, uint8_t s, int (*src)(), int dLo, int dHi) : name(n), slot(s), pin(0xFF), defLo(dLo), defHi(dHi), source(src) {}
 
-  int eeAddr() const { return 16 + (pin - A0) * 5; }
+  int eeAddr() const { return 16 + slot * 6; }
 
   void begin() {
     smooth = read();
-    if (source) return;
+    lo = defLo; hi = defHi;
     int a = eeAddr();
-    if (EEPROM.read(a) == EE_MAGIC) { EEPROM.get(a + 1, lo); EEPROM.get(a + 3, hi); }
-    if (lo < 0 || hi > 1023 || hi < lo) lo = hi = -1;
+    uint8_t magic = EEPROM.read(a);
+    if (magic == EE_FIXED || (magic == EE_LEARNED && !source)) {
+      int l, h; EEPROM.get(a + 1, l); EEPROM.get(a + 3, h);
+      if (l >= -1 && l <= 1023 && h >= -1 && h <= 1023) { lo = l; hi = h; fixed = magic == EE_FIXED; }
+    }
   }
 
-  /// Forgets the learned ends (CAL,RESET).
-  void forget() { lo = hi = -1; unsaved = false; if (!source) EEPROM.update(eeAddr(), 0xFF); }
+  void save(uint8_t magic) {
+    int a = eeAddr();
+    EEPROM.update(a, magic); EEPROM.put(a + 1, lo); EEPROM.put(a + 3, hi);
+  }
 
-  /// Where the knob is between its ends, 0-1023. Until both ends are known, the raw reading.
+  /// Calibration: the control is at its min (or max) now; that reading becomes the end, saved and fixed.
+  void setEnd(bool max) {
+    int v = value();
+    if (max) hi = v; else lo = v;
+    fixed = true; unsaved = false;
+    save(EE_FIXED);
+    sync();
+  }
+
+  /// Forgets the ends (CAL,RESET): back to learning (knobs) or ±45° (the tilt sensor).
+  void forget() { lo = defLo; hi = defHi; fixed = false; unsaved = false; EEPROM.update(eeAddr(), 0xFF); }
+
+  /// Where the control is between its ends, 0-1023. Until both ends are known and apart, the raw reading.
   float pos() const {
-    if (lo < 0 || hi - lo < MIN_SPAN) return smooth;
+    if (lo < 0 || hi < 0 || abs(hi - lo) < MIN_SPAN) return smooth;
     float p = (smooth - lo) * 1023.0f / (hi - lo);
     return p < 0 ? 0 : p > 1023 ? 1023 : p;
   }
 
-  /// A reading that has held still is a place the knob can rest: widen the ends to include it.
+  /// Not calibrated yet: a reading that has held still is a place the knob can rest; widen the ends to include it.
   void learn(int m, unsigned long now) {
+    if (fixed || source) return;
     if (anchor < 0 || abs(m - anchor) > 15) { anchor = m; anchorSince = now; return; }
     if (now - anchorSince < REST_MS) return;
-    if (lo < 0) { lo = hi = anchor; unsaved = true; }
+    if (lo < 0 || hi < 0) { lo = hi = anchor; unsaved = true; }
     else if (anchor < lo - 4) { lo = anchor; unsaved = true; }
     else if (anchor > hi + 4) { hi = anchor; unsaved = true; }
     if (unsaved && now - lastSave > 2000) {   // spare the EEPROM: at most every 2 s
-      int a = eeAddr();
-      EEPROM.update(a, EE_MAGIC); EEPROM.put(a + 1, lo); EEPROM.put(a + 3, hi);
+      save(EE_LEARNED);
       unsaved = false; lastSave = now;
     }
+  }
+
+  /// CAL,<name>,<raw>,<lo>,<hi>,<pos 0-1023>,<1 calibrated | 0>
+  void report(Print &out) const {
+    out.print(F("CAL,")); out.print(name); out.print(','); out.print(value()); out.print(',');
+    out.print(lo); out.print(','); out.print(hi); out.print(','); out.print((int)(pos() + 0.5f)); out.print(',');
+    out.println(fixed ? 1 : 0);
   }
 
   /// One clean reading. The ADC shares one sampling capacitor between all inputs, so a knob's first reading
@@ -180,7 +212,7 @@ struct Knob {
     next = (next + 1) % 5;
     if (filled < 5) filled++;
     int m = median();
-    if (!source) learn(m, now);
+    learn(m, now);
     smooth += 0.3f * (m - smooth);
     float p = pos();
     float width = 1024.0f / bands;
@@ -206,6 +238,7 @@ struct Knob {
   }
 };
 
-Knob DigitKnob(PIN_KNOB_DIGIT);   // right knob (pin A1): the Safe's digit, the Sequence's direction
-Knob SlotKnob(PIN_KNOB_SLOT);     // left knob (pin A3): the Safe's slot (1-4)
-Knob Pot(Tilt::read);             // the tilt sensor (I2C): the Trials of Maat's answer
+Knob DigitKnob("DIGIT", 0, PIN_KNOB_DIGIT);   // right knob (pin A1): the Safe's digit, the Sequence's direction
+Knob SlotKnob("SLOT", 1, PIN_KNOB_SLOT);       // left knob (pin A3): the Safe's slot (1-4)
+Knob Pot("TILT", 2, Tilt::read, Tilt::raw(-Tilt::TILT_RANGE), Tilt::raw(Tilt::TILT_RANGE));   // the Maat's answer
+Knob *const KNOBS[3] = { &DigitKnob, &SlotKnob, &Pot };

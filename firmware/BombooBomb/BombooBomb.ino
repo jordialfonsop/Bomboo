@@ -4,7 +4,7 @@
 //
 // Link (from the bridge, 115200 baud):
 //   #<seq>,<message>  -> ACK,<seq> at once; a repeated seq is ACKed again but not applied twice
-//   PING -> PONG · PINS? -> PINS,A0:<0-1023>,A1:..,A2:..,A3:.. · CAL? -> CAL,DIGIT:<lo>-<hi>,SLOT:..,POT:.. (the digit knob, slot knob and potentiometer's learned ends) · CAL,RESET · HELLO? -> HELLO · LCD? -> LCD,0,<row> + LCD,1,<row> · anything else -> ERR,UNKNOWN,<line>
+//   PING -> PONG · PINS? -> PINS,A0:<0-1023>,A1:..,A2:..,A3:.. · CAL? -> CAL,<DIGIT|SLOT|TILT>,<raw>,<lo>,<hi>,<pos>,<calibrated> per control · CAL,MIN|MAX,<name> · CAL,RESET[,<name>] · HELLO? -> HELLO · LCD? -> LCD,0,<row> + LCD,1,<row> · anything else -> ERR,UNKNOWN,<line>
 // Quest messages: MODE, NAV, TMR, PEN, END, BL, STRIP, SND, and the exhibits' (SAFE, PULSE/HITS, SEQ, QOPT/QUIZ, CODE).
 // To the Quest also: DIAL,<d> and SAFE,TRY,<idx>,<d> in SAFE mode; PULSE,HIT / PULSE,MISS in PULSE mode;
 // DIR,<U|L|R|D> in SEQ mode; QUIZ,PICK,<i> in QUIZ mode; CODE,TRY,<digits> in CODE mode.
@@ -207,13 +207,18 @@ void handleLine(char *s) {
     Serial.println();
     return;
   }
-  if (!strcmp(s, "CAL?")) {   // the knobs' learned ends (-1 = not yet)
-    Serial.print(F("CAL,DIGIT:")); Serial.print(DigitKnob.lo); Serial.print('-'); Serial.print(DigitKnob.hi);
-    Serial.print(F(",SLOT:")); Serial.print(SlotKnob.lo); Serial.print('-'); Serial.print(SlotKnob.hi);
-    Serial.print(F(",POT:")); Serial.print(Pot.lo); Serial.print('-'); Serial.println(Pot.hi);
+  // Calibration (Bomboo Control's Calibration tab). CAL? -> one CAL line per control; CAL,MIN,<name> /
+  // CAL,MAX,<name> -> saves where it is now as that end; CAL,RESET[,<name>] -> forgets the ends.
+  if (!strcmp(s, "CAL?")) { for (Knob *k : KNOBS) k->report(Serial); return; }
+  if (!strncmp(s, "CAL,MIN,", 8) || !strncmp(s, "CAL,MAX,", 8)) {
+    for (Knob *k : KNOBS) if (!strcmp(s + 8, k->name)) { k->setEnd(s[5] == 'A'); k->report(Serial); return; }
+    Serial.print(F("ERR,CAL,")); Serial.println(s + 8);
     return;
   }
-  if (!strcmp(s, "CAL,RESET")) { DigitKnob.forget(); SlotKnob.forget(); Pot.forget(); Serial.println(F("CAL,RESET")); return; }
+  if (!strncmp(s, "CAL,RESET", 9)) {
+    for (Knob *k : KNOBS) if (!s[9] || !strcmp(s + 10, k->name)) { k->forget(); k->report(Serial); }
+    return;
+  }
   if (!strcmp(s, "HELLO?")) { sendHello(); return; }
   if (!strcmp(s, "LCD?")) { sendLcd(); return; }
   unknown(s);

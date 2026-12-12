@@ -71,6 +71,7 @@ namespace Bomboo.Museum
             if (room == null) { Status = "Museum: no room found. Run Space Setup on the Quest."; Debug.LogWarning("[Bomboo] " + Status); return; }
             var space = new RoomSpace(room);
             RoomFloor.TryGet(room, out var floor);
+            RoomOccluders.Build(space);   // real furniture hides the virtual pieces behind it
 
             // The bridge wing first: it needs the most floor.
             int bridgeWing = System.Array.FindIndex(wings, w => w && w.GetComponent<MaatExhibit>());

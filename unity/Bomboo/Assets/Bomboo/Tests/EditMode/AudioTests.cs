@@ -61,6 +61,18 @@ namespace Bomboo.Tests
         }
 
         [Test]
+        public void Every_menu_and_light_sound_is_short_clean_and_ends_quietly()
+        {
+            foreach (UiSound sound in Enum.GetValues(typeof(UiSound)))
+            {
+                var buf = AudioSynth.Ui(sound);
+                Assert.Less(buf.Length, 3 * AudioSynth.Rate, $"{sound}: a short one-shot");
+                AssertClean(buf, sound.ToString());
+                Assert.Less(Math.Abs(buf[buf.Length - 1]), 0.01f, $"{sound}: no click at the end");
+            }
+        }
+
+        [Test]
         public void The_same_every_time()
         {
             CollectionAssert.AreEqual(AudioSynth.Room(Ambience.Prehistory), AudioSynth.Room(Ambience.Prehistory));

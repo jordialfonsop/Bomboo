@@ -92,6 +92,13 @@ public sealed class BridgeService : IDisposable
         return host is not null && host.Relay.IsUp ? host.ReadLcd(TimeSpan.FromMilliseconds(900)) : null;
     }
 
+    /// <summary>Sends a calibration line (CAL?, CAL,MIN,DIGIT...) and returns the board's CAL answers (blocks ≤ 0.8 s).</summary>
+    public List<string> Calibration(string request, int expected)
+    {
+        var host = _host;
+        return host is not null && host.Relay.IsUp ? host.QueryBoard(request, "CAL,", expected, TimeSpan.FromMilliseconds(800)) : [];
+    }
+
     public void Event(string text) => _log.Event(text);
 
     public static IEnumerable<string> LocalAddresses() =>

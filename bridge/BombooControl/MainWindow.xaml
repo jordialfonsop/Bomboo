@@ -230,6 +230,63 @@
         </Grid>
       </TabItem>
 
+      <!-- ============ CALIBRATION ============ -->
+      <TabItem Header="Calibration">
+        <ScrollViewer Background="{StaticResource Card}" VerticalScrollBarVisibility="Auto">
+          <StackPanel Margin="16">
+            <TextBlock Text="Calibrate the bomb console's controls" Style="{StaticResource Heading}"/>
+            <TextBlock Style="{StaticResource Small}" Margin="0,0,0,12" TextWrapping="Wrap"
+                       Text="Move each control to its lowest point and press Set min, then to its highest point and press Set max. The ends are saved on the board itself, so every session (and any laptop) uses the same ones, and play never changes them. Do it once for a new board, or if a control stops reaching its first or last value. The bar shows where the control is between its ends, live."/>
+            <TextBlock x:Name="CalStatus" Margin="0,0,0,10" FontSize="14"/>
+              <Border Style="{StaticResource CardBorder}" Margin="0,0,0,10">
+                <StackPanel>
+                  <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                      <Button Content="Set min here" Tag="MIN,DIGIT" Click="Calibrate_Click"/>
+                      <Button Content="Set max here" Tag="MAX,DIGIT" Click="Calibrate_Click"/>
+                      <Button Content="Reset" Tag="RESET,DIGIT" Click="Calibrate_Click"/>
+                    </StackPanel>
+                    <TextBlock Text="Right knob (the digit)" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                  </DockPanel>
+                  <TextBlock Style="{StaticResource Small}" Margin="0,4,0,8" TextWrapping="Wrap" Text="Port A0. The Safe's digit (min = 0, max = 9) and the Sequence's direction. Turn it fully one way for min, fully the other way for max."/>
+                  <ProgressBar x:Name="CalDIGITBar" Height="16" Minimum="0" Maximum="1023" Foreground="#C9A24A" Background="#14110D" BorderBrush="#3A3226"/>
+                  <TextBlock x:Name="CalDIGITText" FontFamily="Consolas" FontSize="13" Margin="0,6,0,0"/>
+                </StackPanel>
+              </Border>
+              <Border Style="{StaticResource CardBorder}" Margin="0,0,0,10">
+                <StackPanel>
+                  <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                      <Button Content="Set min here" Tag="MIN,SLOT" Click="Calibrate_Click"/>
+                      <Button Content="Set max here" Tag="MAX,SLOT" Click="Calibrate_Click"/>
+                      <Button Content="Reset" Tag="RESET,SLOT" Click="Calibrate_Click"/>
+                    </StackPanel>
+                    <TextBlock Text="Left knob (the slot)" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                  </DockPanel>
+                  <TextBlock Style="{StaticResource Small}" Margin="0,4,0,8" TextWrapping="Wrap" Text="Port A3. The Safe's slot (min = slot 1, max = slot 4)."/>
+                  <ProgressBar x:Name="CalSLOTBar" Height="16" Minimum="0" Maximum="1023" Foreground="#C9A24A" Background="#14110D" BorderBrush="#3A3226"/>
+                  <TextBlock x:Name="CalSLOTText" FontFamily="Consolas" FontSize="13" Margin="0,6,0,0"/>
+                </StackPanel>
+              </Border>
+              <Border Style="{StaticResource CardBorder}" Margin="0,0,0,10">
+                <StackPanel>
+                  <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                      <Button Content="Set min here" Tag="MIN,TILT" Click="Calibrate_Click"/>
+                      <Button Content="Set max here" Tag="MAX,TILT" Click="Calibrate_Click"/>
+                      <Button Content="Reset" Tag="RESET,TILT" Click="Calibrate_Click"/>
+                    </StackPanel>
+                    <TextBlock Text="Tilt sensor (the Trials of Maat)" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                  </DockPanel>
+                  <TextBlock Style="{StaticResource Small}" Margin="0,4,0,8" TextWrapping="Wrap" Text="I2C port. Hold the console level, then tilt it to the left as far as a player should and press Set min (the left tile's answer); tilt it to the right and press Set max (the right tile's answer). Uncalibrated it uses ±45°."/>
+                  <ProgressBar x:Name="CalTILTBar" Height="16" Minimum="0" Maximum="1023" Foreground="#C9A24A" Background="#14110D" BorderBrush="#3A3226"/>
+                  <TextBlock x:Name="CalTILTText" FontFamily="Consolas" FontSize="13" Margin="0,6,0,0"/>
+                </StackPanel>
+              </Border>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+
       <!-- ============ LOG ============ -->
       <TabItem Header="Log">
         <DockPanel Background="{StaticResource Card}">

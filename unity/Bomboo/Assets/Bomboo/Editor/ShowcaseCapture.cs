@@ -62,6 +62,108 @@ namespace Bomboo.EditorTools
             Debug.Log($"[Bomboo] Showcase pictures written to {OutDir}");
         }
 
+        /// <summary>
+        /// The lights-off look during a run (docs/screenshots/13_lights_out.png): the stand-in room darkened by the
+        /// Room Darkness shader as LightsOut sets it, with the light on the Safe's wing only.
+        /// </summary>
+        [MenuItem("Bomboo/Capture Lights-Out Picture")]
+        public static void CaptureLightsOut()
+        {
+            EditorSceneManager.OpenScene(MuseumSceneBuilder.ScenePath, OpenSceneMode.Single);
+            int editorQuality = QualitySettings.GetQualityLevel();
+            QualitySettings.SetQualityLevel(0, false);
+            Directory.CreateDirectory(OutDir);
+            var layout = Object.FindAnyObjectByType<MuseumLayout>();
+            Place(layout);
+            BuildStandInRoom(layout.wings[3].GetComponent<MaatExhibit>().chasm.GetComponent<Renderer>().bounds);
+            Pose(layout);
+            foreach (var rig in Object.FindObjectsByType<OVRCameraRig>(FindObjectsSortMode.None)) rig.gameObject.SetActive(false);
+            var menu = Object.FindAnyObjectByType<Bomboo.UI.MainMenu>();
+            if (menu) menu.gameObject.SetActive(false);
+
+            // Only the Safe's wing keeps its lamp; the virtual pieces' ambient light goes down, as LightsOut does.
+            var lit = layout.wings[0];
+            foreach (var l in Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
+            {
+                if (l.type == LightType.Spot) { l.enabled = l.transform.IsChildOf(lit); if (l.enabled && l.name == "Wing Lamp") l.intensity = 3f; }
+                if (l.type == LightType.Directional) l.intensity *= 0.25f;
+            }
+            RenderSettings.ambientLight *= 0.25f;
+
+            // The darkness over the stand-in room, as it's drawn over the room scan in the game.
+            // The stand-in walls are solid (the real ones aren't drawn in the game), so pull it in front of them here.
+            var dark = new Material(AssetDatabase.LoadAssetAtPath<Material>("Assets/Bomboo/Art/Materials/RoomDarkness.mat"));
+            dark.SetFloat("_DepthFactor", -1f);
+            dark.SetFloat("_DepthUnits", -1f);
+            var room = GameObject.Find("Stand-in Room (passthrough in the game)").transform;
+            foreach (var f in room.GetComponentsInChildren<MeshFilter>())
+            {
+                var copy = new GameObject(f.name + " (darkness)");
+                copy.transform.SetPositionAndRotation(f.transform.position, f.transform.rotation);
+                copy.transform.localScale = f.transform.lossyScale;
+                copy.AddComponent<MeshFilter>().sharedMesh = f.sharedMesh;
+                copy.AddComponent<MeshRenderer>().sharedMaterial = dark;
+            }
+            var box = new Bounds(lit.position, Vector3.zero);
+            foreach (var r in lit.GetComponentsInChildren<Renderer>()) box.Encapsulate(r.bounds);
+            box.Expand(0.7f);
+            var lo = new Vector4[6]; var hi = new Vector4[6];
+            lo[0] = new Vector4(box.min.x, box.min.y, box.min.z, 0.8f);
+            hi[0] = new Vector4(box.max.x, box.max.y, box.max.z, 1f);
+            Shader.SetGlobalFloat("_BombooDarkness", 0.82f);
+            Shader.SetGlobalVectorArray("_BombooPoolMin", lo);
+            Shader.SetGlobalVectorArray("_BombooPoolMax", hi);
+            Shader.SetGlobalFloat("_BombooPoolCount", 1);
+            Shader.SetGlobalVector("_BombooPlayer", new Vector4(0.6f, 1.6f, -0.6f, 1.1f));
+
+            var cam = new GameObject("Showcase Camera").AddComponent<Camera>();
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color(0.02f, 0.02f, 0.03f);
+            cam.nearClipPlane = 0.02f;
+            Shot(cam, "13_lights_out", new Vector3(-0.2f, 5.6f, -5.4f), new Vector3(0, 0.4f, 0.2f), 58);
+            Shader.SetGlobalFloat("_BombooDarkness", 0f);
+            QualitySettings.SetQualityLevel(editorQuality, false);
+            Debug.Log($"[Bomboo] Lights-out picture written to {OutDir}");
+        }
+
+        /// <summary>The main menu's title page, as the Explorer sees it before a game (docs/screenshots/00_main_menu.png).</summary>
+        [MenuItem("Bomboo/Capture Main Menu Picture")]
+        public static void CaptureMainMenu()
+        {
+            EditorSceneManager.OpenScene(MuseumSceneBuilder.ScenePath, OpenSceneMode.Single);
+            int editorQuality = QualitySettings.GetQualityLevel();
+            QualitySettings.SetQualityLevel(0, false);
+            Directory.CreateDirectory(OutDir);
+            var layout = Object.FindAnyObjectByType<MuseumLayout>();
+            layout.gameObject.SetActive(false);   // before a game the museum isn't there yet
+            foreach (var rig in Object.FindObjectsByType<OVRCameraRig>(FindObjectsSortMode.None)) rig.gameObject.SetActive(false);
+            var menu = Object.FindAnyObjectByType<Bomboo.UI.MainMenu>();
+            var eye = new Vector3(0, 1.6f, 0f);
+            var at = eye + new Vector3(0, -0.22f, 0.55f);
+            menu.panel.SetPositionAndRotation(at, Quaternion.LookRotation(at - eye, Vector3.up));
+            menu.buttons[0].localPosition = new Vector3(-0.0625f, menu.buttons[0].localPosition.y, menu.buttons[0].localPosition.z);
+            menu.labels[0].transform.localPosition = new Vector3(-0.0625f, menu.labels[0].transform.localPosition.y, menu.labels[0].transform.localPosition.z);
+            menu.buttons[1].localPosition = new Vector3(0.0625f, menu.buttons[1].localPosition.y, menu.buttons[1].localPosition.z);
+            menu.labels[1].transform.localPosition = new Vector3(0.0625f, menu.labels[1].transform.localPosition.y, menu.labels[1].transform.localPosition.z);
+            menu.body.text = "A night at the museum. One of you explores it in the headset;\nthe other defuses the bomb from the console.";
+            menu.labels[0].text = "START";
+            menu.labels[1].text = "QUIT";
+            menu.buttons[2].gameObject.SetActive(false); menu.labels[2].gameObject.SetActive(false);
+            menu.buttons[3].gameObject.SetActive(false); menu.labels[3].gameObject.SetActive(false);
+            BuildStandInRoom(new Bounds(new Vector3(0, -5, 0), Vector3.one * 0.01f));
+            var cam = new GameObject("Showcase Camera").AddComponent<Camera>();
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color(0.02f, 0.02f, 0.03f);
+            cam.nearClipPlane = 0.02f;
+            var key = new GameObject("Menu Light").AddComponent<Light>();
+            key.type = LightType.Directional;
+            key.intensity = 0.9f;
+            key.transform.rotation = Quaternion.Euler(25, 10, 0);   // from behind the viewer
+            Shot(cam, "00_main_menu", eye, at, 50);
+            QualitySettings.SetQualityLevel(editorQuality, false);
+            Debug.Log($"[Bomboo] Main menu picture written to {OutDir}");
+        }
+
         static Vector3 At(Transform t, float x, float y, float z) => t.TransformPoint(new Vector3(x, y, z));
 
         static void Shot(Camera cam, string name, Vector3 from, Vector3 lookAt, float fov)

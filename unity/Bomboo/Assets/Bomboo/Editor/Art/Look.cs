@@ -153,6 +153,7 @@ namespace Bomboo.EditorTools.Art
         public static Material Papyrus => Lit("Papyrus", Color.white, 0f, 0.1f, TextureKit.Papyrus("Papyrus"), 0.5f, 1f);
         public static Material Velvet => Lit("Velvet", new Color(0.42f, 0.04f, 0.07f), 0f, 0.25f);
         public static Material Black => Lit("Ebony", new Color(0.03f, 0.03f, 0.035f), 0f, 0.6f);
+        public static Material MatteBlack => Lit("MatteEbony", new Color(0.025f, 0.022f, 0.02f), 0f, 0.08f);   // the main menu's backing: no glare
         public static Material Painting => Lit("Painting", Color.white, 0f, 0.45f, TextureKit.Painting("Painting"), 0.4f);
         public static Material Dial => Lit("Dial", Color.white, 0.9f, 0.7f, TextureKit.Dial("DialFace"), 0.6f);
         public static Material Medallion(TextureKit.Emblem e) => Lit($"Medallion_{e}", Color.white, 1f, 0.65f, TextureKit.Medallion(e), 1f);

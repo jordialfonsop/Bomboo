@@ -164,6 +164,33 @@ public class RelayTests
 public class VirtualBoardTests
 {
     [Fact]
+    public void Answers_calibration_like_the_firmware()
+    {
+        var b = new VirtualBoard();
+        string[] Read() { var r = new List<string>(); while (b.TryReadLine(TimeSpan.Zero, out var l)) r.Add(l); return [.. r]; }
+        b.WriteLine("CAL?");
+        Assert.Equal(["CAL,DIGIT,512,0,1023,512,0", "CAL,SLOT,512,0,1023,512,0", "CAL,TILT,1023,0,1023,1023,0"], Read());
+        b.SetControl(0, 900); Read();
+        b.WriteLine("CAL,MAX,DIGIT");
+        b.SetControl(0, 100); Read();
+        b.WriteLine("CAL,MIN,DIGIT");
+        Assert.Equal(["CAL,DIGIT,100,100,900,0,1"], Read());   // calibrated: 100 is now its min
+        b.SetControl(0, 500); Read();
+        b.WriteLine("CAL?");
+        Assert.Equal("CAL,DIGIT,500,100,900,512,1", Read()[0]);
+        b.WriteLine("CAL,RESET,DIGIT");
+        Assert.Equal(["CAL,DIGIT,500,0,1023,500,0"], Read());
+    }
+
+    [Fact]
+    public void The_relay_keeps_calibration_answers_from_the_Quest()
+    {
+        Assert.True(LinkRelay.IsBridgeAnswer("CAL,DIGIT,500,0,1023,500,0"));
+        Assert.True(LinkRelay.IsBridgeAnswer("PINS,A0:1,A1:2,A2:3,A3:4,TILT:512"));
+        Assert.False(LinkRelay.IsBridgeAnswer("DIAL,5"));
+    }
+
+    [Fact]
     public void Speaks_the_link_protocol()
     {
         var b = new VirtualBoard();
@@ -502,8 +529,12 @@ public class BridgeHostTests
         Assert.Equal("BRIDGE,ARDUINO,UP,virtual", reader.ReadLine());
         Assert.Equal(VirtualBoard.HelloLine, reader.ReadLine());
 
+        // A Quest that connects just as the board comes up can get the UP + HELLO pair twice (once on connecting,
+        // once from the relay's own announcement); that's harmless, so skip a repeat.
         writer.WriteLine("PING");
-        Assert.Equal("PONG", reader.ReadLine());
+        string? line;
+        do line = reader.ReadLine(); while (line == "BRIDGE,ARDUINO,UP,virtual" || line == VirtualBoard.HelloLine);
+        Assert.Equal("PONG", line);
         writer.WriteLine("PING,17");
         Assert.Equal("PONG,17", reader.ReadLine());
 

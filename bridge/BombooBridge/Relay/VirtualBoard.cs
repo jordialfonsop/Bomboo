@@ -193,6 +193,18 @@ public sealed class VirtualBoard : IBoardConnection
             }
             else if (line == "PING") Say("PONG");
             else if (line == "HELLO?") Say(HelloLine);
+            else if (line == "CAL?") { for (int c = 0; c < 3; c++) Say(CalLine(c)); }
+            else if ((line.StartsWith("CAL,MIN,") || line.StartsWith("CAL,MAX,")) && Array.IndexOf(CalNames, line[8..]) is var ci and >= 0)
+            {
+                _calEnds[ci, line[5] == 'A' ? 1 : 0] = ControlValue(ci);
+                _calFixed[ci] = true;
+                Say(CalLine(ci));
+            }
+            else if (line.StartsWith("CAL,RESET"))
+            {
+                for (int c = 0; c < 3; c++)
+                    if (line.Length == 9 || line[10..] == CalNames[c]) { _calEnds[c, 0] = 0; _calEnds[c, 1] = 1023; _calFixed[c] = false; Say(CalLine(c)); }
+            }
             else if (line == "LCD?") { var rows = LcdRows(); Say($"LCD,0,{rows[0]}"); Say($"LCD,1,{rows[1]}"); }
             else if (line.Length > 0) Say($"ERR,UNKNOWN,{line}");
         }
@@ -426,6 +438,19 @@ public sealed class VirtualBoard : IBoardConnection
     }
 
     /// <summary>Sets a control to an absolute value (0–1023); see <see cref="Turn"/>.</summary>
+    // Calibration, as the firmware reports it (CAL?): the on-screen console's controls already span 0-1023, so the
+    // ends only change what the report says; the virtual board's play keeps using the raw values.
+    private static readonly string[] CalNames = ["DIGIT", "SLOT", "TILT"];
+    private readonly int[,] _calEnds = { { 0, 1023 }, { 0, 1023 }, { 0, 1023 } };
+    private readonly bool[] _calFixed = new bool[3];
+    private int ControlValue(int c) => c == 1 ? SlotKnob : c == 2 ? Pot : Knob;
+    private string CalLine(int c)
+    {
+        int raw = ControlValue(c), lo = _calEnds[c, 0], hi = _calEnds[c, 1];
+        int pos = Math.Abs(hi - lo) < 100 ? raw : Math.Clamp((int)Math.Round((raw - lo) * 1023.0 / (hi - lo)), 0, 1023);
+        return $"CAL,{CalNames[c]},{raw},{lo},{hi},{pos},{(_calFixed[c] ? 1 : 0)}";
+    }
+
     public void SetControl(int control, int value)
     {
         int now = control == 1 ? SlotKnob : control == 2 ? Pot : Knob;

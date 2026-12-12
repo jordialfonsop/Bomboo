@@ -1,0 +1,174 @@
+using System.Collections.Generic;
+using Bomboo.Core;
+using UnityEngine;
+
+namespace Bomboo.Museum
+{
+    /// <summary>
+    /// The museum with its lights off. When a run starts a breaker clunks and the real room goes dark (the room
+    /// scan is drawn with <c>Bomboo/Room Darkness</c>, which dims the passthrough behind it), and so do the virtual
+    /// pieces (ambient light and moonlight turned down); only the exhibit in play keeps a pool of light, so it's
+    /// also where to go. A dim glow stays around the Explorer's feet so they can walk safely. The pool moves to the
+    /// next exhibit as each one is solved (in the finale: the bomb and the four display cases). The lights come
+    /// back on at the end of the run.
+    /// </summary>
+    public sealed class LightsOut : MonoBehaviour
+    {
+        [Tooltip("How dark the real room gets with the lights off (0 = not at all, 1 = black).")]
+        [Range(0, 1)] public float darkness = 0.82f;
+        [Tooltip("The virtual pieces' ambient light and moonlight with the lights off, as a share of normal.")]
+        [Range(0, 1)] public float virtualShare = 0.25f;
+        [Tooltip("Seconds for the lights to go off or come on, and for a pool to move.")]
+        public float fadeSeconds = 1.2f;
+        [Tooltip("Seconds after the run starts before the lights go off (the museum appears first).")]
+        public float offDelay = 1.6f;
+        [Tooltip("A lit pool reaches this far past its exhibit (m), then fades out over the soft edge.")]
+        public float poolMargin = 0.35f, poolSoftEdge = 0.8f;
+        [Tooltip("The glow around the Explorer's feet (m).")]
+        public float playerGlow = 1.1f;
+        [Range(0, 1)] public float soundLevel = 0.5f;
+
+        const int MaxPools = 6;
+        static readonly int DarknessId = Shader.PropertyToID("_BombooDarkness"), PoolMinId = Shader.PropertyToID("_BombooPoolMin"),
+            PoolMaxId = Shader.PropertyToID("_BombooPoolMax"), PoolCountId = Shader.PropertyToID("_BombooPoolCount"), PlayerId = Shader.PropertyToID("_BombooPlayer");
+
+        sealed class Pool { public Transform Target; public Bounds Box; public bool Has; public float Strength; public bool Wanted; }
+
+        readonly List<Pool> _pools = new List<Pool>();
+        readonly Vector4[] _min = new Vector4[MaxPools], _max = new Vector4[MaxPools];
+        MuseumLayout _layout;
+        float _level;            // 0 = lights on, 1 = off
+        bool _off;
+        float _runningFor;
+        ExhibitId _target = (ExhibitId)(-1);
+        UnityEngine.Rendering.SphericalHarmonicsL2 _ambient;
+        float _reflections;
+        Light _moon;
+        float _moonIntensity;
+        AudioSource _audio;
+        AudioClip _offClip, _onClip;
+        Transform _head;
+
+        void Start()
+        {
+            _layout = GetComponent<MuseumLayout>();
+            _ambient = RenderSettings.ambientProbe;
+            _reflections = RenderSettings.reflectionIntensity;
+            foreach (var l in FindObjectsByType<Light>(FindObjectsSortMode.None))
+                if (l.type == LightType.Directional) { _moon = l; _moonIntensity = l.intensity; break; }
+            _audio = gameObject.AddComponent<AudioSource>();
+            _audio.playOnAwake = false;
+            _audio.spatialBlend = 0;
+            _offClip = Clip("Lights Off", AudioSynth.Ui(UiSound.LightsOff));
+            _onClip = Clip("Lights On", AudioSynth.Ui(UiSound.LightsOn));
+            Apply();
+        }
+
+        void OnDestroy()
+        {
+            Shader.SetGlobalFloat(DarknessId, 0);
+            RenderSettings.ambientProbe = _ambient;
+        }
+
+        void LateUpdate()
+        {
+            var game = GameManager.Instance;
+            var run = game ? game.Logic : null;
+            _runningFor = run != null && run.IsRunning ? _runningFor + Time.deltaTime : 0f;
+            bool off = _runningFor >= offDelay;
+            if (off != _off)
+            {
+                _off = off;
+                _audio.PlayOneShot(off ? _offClip : _onClip, soundLevel);
+                Debug.Log($"[Bomboo] Museum: lights {(off ? "off" : "on")}");
+            }
+            float step = Time.deltaTime / Mathf.Max(0.05f, fadeSeconds);
+            _level = Mathf.MoveTowards(_level, off ? 1f : 0f, step);
+
+            if (off && run.CurrentExhibit != _target) Aim(run.CurrentExhibit);
+            for (int i = _pools.Count - 1; i >= 0; i--)
+            {
+                var p = _pools[i];
+                if (!p.Has) p.Has = Measure(p.Target, out p.Box);   // the museum may only just have been revealed
+                p.Strength = Mathf.MoveTowards(p.Strength, p.Wanted && p.Has ? 1f : 0f, step);
+                if (!p.Wanted && p.Strength <= 0f) _pools.RemoveAt(i);
+            }
+            Apply();
+        }
+
+        /// <summary>Lights the exhibit in play; the previous pools fade out.</summary>
+        void Aim(ExhibitId id)
+        {
+            _target = id;
+            foreach (var p in _pools) p.Wanted = false;
+            if (!_layout) return;
+            if (id == ExhibitId.Finale)
+            {
+                Add(_layout.mainHall);
+                var finale = FindAnyObjectByType<FinaleExhibit>(FindObjectsInactive.Include);
+                if (finale) foreach (var c in finale.cases) Add(c);
+            }
+            else
+            {
+                int i = System.Array.IndexOf(Exhibits.Order, id);
+                if (i >= 0 && i < _layout.wings.Length) Add(_layout.wings[i]);
+            }
+            Debug.Log($"[Bomboo] Museum: the light is on the {id}");
+        }
+
+        void Add(Transform target)
+        {
+            if (!target) return;
+            var p = _pools.Find(x => x.Target == target);   // already lit (a case in the finale): keep it
+            if (p == null) { p = new Pool { Target = target }; _pools.Add(p); }
+            p.Wanted = true;
+            p.Has = false;
+        }
+
+        /// <summary>The visible pieces' bounds, a little bigger.</summary>
+        bool Measure(Transform t, out Bounds box)
+        {
+            box = default;
+            bool any = false;
+            foreach (var r in t.GetComponentsInChildren<Renderer>())
+            {
+                if (!r.enabled || r is ParticleSystemRenderer) continue;
+                if (!any) { box = r.bounds; any = true; } else box.Encapsulate(r.bounds);
+            }
+            if (any) box.Expand(poolMargin * 2);
+            return any;
+        }
+
+        void Apply()
+        {
+            float d = darkness * _level;
+            Shader.SetGlobalFloat(DarknessId, d);
+            int n = 0;
+            foreach (var p in _pools)
+            {
+                if (n == MaxPools || !p.Has) continue;
+                _min[n] = new Vector4(p.Box.min.x, p.Box.min.y, p.Box.min.z, poolSoftEdge);
+                _max[n] = new Vector4(p.Box.max.x, p.Box.max.y, p.Box.max.z, p.Strength);
+                n++;
+            }
+            Shader.SetGlobalVectorArray(PoolMinId, _min);
+            Shader.SetGlobalVectorArray(PoolMaxId, _max);
+            Shader.SetGlobalFloat(PoolCountId, n);
+            if (!_head && Camera.main) _head = Camera.main.transform;
+            var at = _head ? _head.position : Vector3.zero;
+            Shader.SetGlobalVector(PlayerId, new Vector4(at.x, at.y, at.z, playerGlow));
+
+            float k = Mathf.Lerp(1f, virtualShare, _level);
+            RenderSettings.ambientProbe = _ambient * k;
+            RenderSettings.reflectionIntensity = _reflections * k;
+            if (_moon) _moon.intensity = _moonIntensity * k;
+        }
+
+        static AudioClip Clip(string name, float[] samples)
+        {
+            var clip = AudioClip.Create(name, samples.Length, 1, AudioSynth.Rate, false);
+            clip.SetData(samples, 0);
+            return clip;
+        }
+    }
+}

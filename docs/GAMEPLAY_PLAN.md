@@ -19,9 +19,9 @@ BOOT ─► CONNECTING ─► LOBBY ─► INTRO ─► EXHIBIT 1 ─► EXHIBIT
 | State | Quest (Explorer) | Arduino (Defuser) | Leaves when |
 |---|---|---|---|
 | CONNECTING | "Looking for the bomb console…" panel | `BOMBOO v2` / `WAITING FOR VR` | Bridge + Arduino `HELLO` received |
-| LOBBY | Standing on the start marker; a **START** pedestal; comfort settings | `READY? PRESS ▶` | Defuser presses a button **and** Explorer pokes START |
-| INTRO | Lights dim, the bomb arms in the Main Hall, short voice line (≈ 10 s) | Countdown appears; then the first NAV icon | Intro ends |
-| EXHIBIT n | Free to roam; only wing *n* is awake | NAV icon until the Explorer reaches wing *n*, then the exhibit's mode | Exhibit solved |
+| LOBBY | The **main menu** in front of the Explorer (title, START, QUIT → connecting → getting ready: difficulty, READY, RESUME); **the museum is hidden** until the run starts; menu sounds over the lobby theme | `READY? PRESS ▶` | Defuser presses a button **and** Explorer pokes READY |
+| INTRO | The museum appears, then the lights go off (the real room dark, a pool of light on exhibit 1), the bomb arms in the Main Hall, short voice line (≈ 10 s) | Countdown appears; then the first NAV icon | Intro ends |
+| EXHIBIT n | Free to roam; only wing *n* is awake and lit (the rest of the room is dark) | NAV icon until the Explorer reaches wing *n*, then the exhibit's mode | Exhibit solved |
 | FINALE | All 4 cases open; bomb sockets live | Code entry mode | All 4 cables correctly plugged |
 | DEFUSED / EXPLODED | Win or loss sequence | `*** DEFUSED ***` + strip solid green / `* * B O O M * *` + red | Sequence ends (≈ 8 s) |
 | RESULTS | Time, errors per exhibit, replay / lobby buttons | Time left, `▶ = AGAIN` | Either player picks |
@@ -91,7 +91,7 @@ All LCD mockups are exactly 16 characters. `ⓘ` = custom glyph, `14:59` = the t
 | Validation | Quest: correct → digit lights, next digit; wrong → **−15 s**, the digit resets to blank |
 | Done | All 4 → safe door swings open → `Complete()` → Display Case 1 unlocks → `NAV,PAW` |
 
-**Knob → value mapping (firmware):** each knob's own lowest and highest resting points (learned as it's turned, kept in EEPROM; `CAL?` shows them, `CAL,RESET` forgets them) are stretched to 0–1023, split into equal bands (10 digits or 4 slots), with **hysteresis** (±20 counts at each band edge), a median of 5 samples, smoothing (α = 0.3), and a new band counts once it has held for 250 ms. Pins: the right knob on A1 (it sits in port A0 but uses the port's 2nd line), the left knob on A3. `SLOT,<1-4>` (A→Q) reports the slot; `SAFE,TRY,<slot>,<digit>` the try.
+**Knob → value mapping (firmware):** each control's own two ends, set in Bomboo Control's **Calibration** tab (`CAL,MIN,<DIGIT|SLOT|TILT>` / `CAL,MAX,…` save the reading there in EEPROM, never changed by play; `CAL?` reports raw, ends, position and whether calibrated; `CAL,RESET` forgets them). Uncalibrated, a knob learns its ends from where it rests and the tilt sensor uses ±45°. The ends are stretched to 0–1023, split into equal bands (10 digits or 4 slots), with **hysteresis** (±20 counts at each band edge), a median of 5 samples, smoothing (α = 0.3), and a new band counts once it has held for 250 ms. Pins: the right knob on A1 (it sits in port A0 but uses the port's 2nd line), the left knob on A3. `SLOT,<1-4>` (A→Q) reports the slot; `SAFE,TRY,<slot>,<digit>` the try.
 
 **Why the digit is computed on the Arduino:** the LCD reacts instantly with no Wi-Fi round trip; the Arduino sends `DIAL,<digit>` only when the digit changes, and the Quest moves the VR dial to it (animated over 80 ms so it looks continuous).
 

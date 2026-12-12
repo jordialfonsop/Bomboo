@@ -46,7 +46,9 @@ namespace Bomboo.EditorTools
             Lighting();
 
             SpikeSceneBuilder.AddRoom(Look.Black);
+            AddRoomDarkness();
             BuildWristMenu(rig);
+            BuildMainMenu();
             new GameObject("Bomb Link").AddComponent<BombLinkHost>();
             var gameObj = new GameObject("Game");
             gameObj.AddComponent<GameManager>();
@@ -54,6 +56,8 @@ namespace Bomboo.EditorTools
 
             // ---------- The museum ----------
             var layout = new GameObject("Museum Layout").AddComponent<MuseumLayout>();
+            layout.gameObject.AddComponent<MuseumReveal>();   // out of sight until a run starts
+            layout.gameObject.AddComponent<LightsOut>();      // the lights go off during a run, except on the exhibit in play
             var root = layout.transform;
             for (int i = 0; i < 4; i++)
                 layout.wings[i] = BuildWing(Exhibits.Order[i], root);
@@ -711,7 +715,7 @@ namespace Bomboo.EditorTools
 
         /// <summary>
         /// One pedestal holds it all (about 0.5 m of floor): a turned marble column with the bomb on top, a walnut
-        /// lectern on its front with the START and RESUME buttons and the finale's instructions, and the status
+        /// lectern on its front with the finale's instructions (START and RESUME are on the main menu), and the status
         /// board on a brass stand behind. Players stand on its −z side.
         /// </summary>
         static void BuildMainHall(Transform hall, Transform root, MuseumLayout layout)
@@ -727,7 +731,7 @@ namespace Bomboo.EditorTools
             var display = hall.gameObject.AddComponent<MainHallDisplay>();
             BuildBomb(hall, display, out var sockets, out var socketLamps);
 
-            // The lectern on the pedestal's front: START / RESUME and the finale's instructions.
+            // The lectern on the pedestal's front: the finale's instructions.
             var lectern = new GameObject("Lectern").transform;
             lectern.SetParent(hall, false);
             lectern.SetLocalPositionAndRotation(new Vector3(0, 0.84f, -0.3f), Quaternion.Euler(-28f, 0, 0));
@@ -735,8 +739,6 @@ namespace Bomboo.EditorTools
             Look.Part("Panel Rim", lectern, Look.Mesh("LecternRim", MeshKit.Sweep(MeshKit.Rect(0.44f, 0.22f), new[] { new Vector2(0, 0.002f), new Vector2(0.004f, 0.006f), new Vector2(0.008f, 0.002f) })),
                 Look.Brass, new Vector3(0, 0.011f, 0), Quaternion.Euler(90, 0, 0));
             Look.Box("Bracket", hall, Look.Brass, new Vector3(0, 0.8f, -0.2f), new Vector3(0.3f, 0.02f, 0.06f), 0.004f);
-            AddPokeButton("START", PokeButton.Action.Start, lectern, new Vector3(-0.1f, 0.012f, 0.07f), new Color(0.15f, 0.85f, 0.3f));
-            AddPokeButton("RESUME", PokeButton.Action.Resume, lectern, new Vector3(0.1f, 0.012f, 0.07f), new Color(0.2f, 0.55f, 1f));
 
             var finale = hall.gameObject.AddComponent<FinaleExhibit>();
             finale.label = Look.Text("Finale Label", lectern, new Vector3(0, 0.012f, -0.06f), Quaternion.Euler(90, 0, 0), "", 0.016f, Cream, TextAlignmentOptions.Center, 0.42f);
@@ -953,6 +955,61 @@ namespace Bomboo.EditorTools
             AssetDatabase.CreateAsset(bank, QuestionBankPath);
             AssetDatabase.SaveAssets();
             return bank;
+        }
+
+        // ---------- The lights-off look ----------
+
+        /// <summary>
+        /// The room scan's walls, floor, ceiling and furniture drawn with <c>Bomboo/Room Darkness</c> (see
+        /// <see cref="LightsOut"/>). Door and window frames and wall art are left out: they lie on the walls.
+        /// </summary>
+        static void AddRoomDarkness()
+        {
+            const string path = "Assets/Bomboo/Art/Materials/RoomDarkness.mat";
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (!mat)
+            {
+                mat = new Material(Shader.Find("Bomboo/Room Darkness")) { enableInstancing = true };
+                AssetDatabase.CreateAsset(mat, path);
+            }
+            var mesh = new GameObject("Room Darkness").AddComponent<Meta.XR.MRUtilityKit.EffectMesh>();
+            mesh.MeshMaterial = mat;
+            mesh.Colliders = false;
+            mesh.CastShadow = false;
+            mesh.Labels = ~(Meta.XR.MRUtilityKit.MRUKAnchor.SceneLabels.DOOR_FRAME | Meta.XR.MRUtilityKit.MRUKAnchor.SceneLabels.WINDOW_FRAME
+                            | Meta.XR.MRUtilityKit.MRUKAnchor.SceneLabels.WALL_ART | Meta.XR.MRUtilityKit.MRUKAnchor.SceneLabels.GLOBAL_MESH);
+        }
+
+        // ---------- The main menu ----------
+
+        /// <summary>
+        /// The main menu (title, START / QUIT, then connecting and getting ready): a panel of dark glass in a carved
+        /// brass frame, floating in front of the Explorer. Placed at run time by <see cref="Bomboo.UI.MainMenu"/>.
+        /// </summary>
+        static void BuildMainMenu()
+        {
+            const float W = 0.5f, H = 0.32f;
+            var root = new GameObject("Main Menu");
+            var menu = root.AddComponent<Bomboo.UI.MainMenu>();
+            var panel = new GameObject("Panel").transform;
+            panel.SetParent(root.transform, false);
+            menu.panel = panel;
+            // The Explorer is on the panel's -z side (MainMenu turns +z away from them), like the wrist menu.
+            var face = new GameObject("Face").transform;
+            face.SetParent(panel, false);
+            Look.Box("Background", face, Look.MatteBlack, new Vector3(0, 0, 0.006f), new Vector3(W, H, 0.006f), 0.003f);
+            Look.Part("Frame", face, Look.Mesh("MainMenuFrame", MeshKit.Sweep(MeshKit.Rect(W, H), new[] { new Vector2(0, 0f), new Vector2(0.005f, 0.006f), new Vector2(0.011f, 0f) })), Look.Brass, new Vector3(0, 0, 0.003f));
+            menu.title = Look.Text("Title", face, new Vector3(0, 0.105f, 0), Quaternion.identity, "BOMBOO", 0.07f, new Color(0.93f, 0.76f, 0.38f), TextAlignmentOptions.Center, W - 0.04f, FontStyles.Bold, 12f);
+            Look.Box("Rule", face, Look.Brass, new Vector3(0, 0.063f, -0.001f), new Vector3(0.22f, 0.002f, 0.002f), 0.0005f);
+            menu.body = Look.Text("Body", face, new Vector3(0, 0.0f, 0), Quaternion.identity, "", 0.016f, Cream, TextAlignmentOptions.Center, W - 0.06f, sans: true);
+            menu.body.rectTransform.sizeDelta = new Vector2(W - 0.06f, 0.11f);
+            for (int i = 0; i < 4; i++)
+            {
+                var x = -0.18f + i * 0.12f;
+                var b = Look.Box($"Button {i + 1}", face, Look.Black, new Vector3(x, -0.115f, -0.008f), new Vector3(0.105f, 0.042f, 0.014f), 0.005f);
+                menu.buttons[i] = b;
+                menu.labels[i] = Look.Text($"Button {i + 1} Label", face, new Vector3(x, -0.115f, -0.0165f), Quaternion.identity, "", 0.013f, new Color(0.96f, 0.8f, 0.45f), TextAlignmentOptions.Center, 0.1f, FontStyles.Bold, sans: true);
+            }
         }
 
         // ---------- The wrist menu ----------

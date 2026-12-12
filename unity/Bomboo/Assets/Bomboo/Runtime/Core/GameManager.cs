@@ -27,6 +27,8 @@ namespace Bomboo.Core
         public RunLogic Logic { get; } = new RunLogic();
         /// <summary>A saved run the players can resume ("Resume run?"), or null.</summary>
         public RunSnapshot PendingResume { get; private set; }
+        /// <summary>The laptop bridge and bomb console, as the main menu shows them.</summary>
+        public LinkState Link => _link?.State ?? LinkState.NoLaptop;
         public IReadOnlyList<ExhibitBase> AllExhibits => exhibits;
         /// <summary>The result of the last run, for the results screen.</summary>
         public string LastResult { get; private set; } = "";

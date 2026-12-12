@@ -129,6 +129,29 @@ public sealed class BridgeHost : IDisposable
         return true;
     }
 
+    /// <summary>
+    /// Sends <paramref name="request"/> straight to the board and collects the answer lines that start with
+    /// <paramref name="prefix"/>, until <paramref name="expected"/> came or the timeout. Empty if none came.
+    /// </summary>
+    public List<string> QueryBoard(string request, string prefix, int expected, TimeSpan timeout)
+    {
+        var lines = new List<string>();
+        using var done = new ManualResetEventSlim();
+        void OnLine(string l)
+        {
+            if (!l.StartsWith(prefix, StringComparison.Ordinal) && !l.StartsWith("ERR,CAL", StringComparison.Ordinal)) return;
+            lock (lines) { lines.Add(l); if (lines.Count >= expected) done.Set(); }
+        }
+        Relay.BoardLine += OnLine;
+        try
+        {
+            if (!Relay.SendDirect(request)) return lines;
+            done.Wait(timeout);
+        }
+        finally { Relay.BoardLine -= OnLine; }
+        lock (lines) return [.. lines];
+    }
+
     /// <summary>Asks the board for its LCD rows ("LCD?" → "LCD,0,…" and "LCD,1,…"). Null if it didn't answer.</summary>
     public string[]? ReadLcd(TimeSpan timeout)
     {

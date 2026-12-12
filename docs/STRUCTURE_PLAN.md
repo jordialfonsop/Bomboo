@@ -134,7 +134,7 @@ Missing parts never block play: each exhibit has a **variant** for them, and the
 | Arduino unplugged | Bridge (no PONG) → `BRIDGE,ARDUINO,DOWN` | Quest **pauses** the timer, and the Explorer sees "Bomb console disconnected". It resumes on the next `HELLO` |
 | Bridge or Wi-Fi lost | Quest heartbeat | Pause, and the Explorer sees "Lost the laptop". The Arduino shows `LINK LOST` after 2 s with no PING |
 | Headset taken off | `OVRManager.HMDUnmounted` / OpenXR focus lost | Pause. The LCD shows `PAUSED` |
-| App crashed or restarted | — | **Checkpoint resume:** the Quest saves the seed, the exhibits completed and the time left after every change (`PlayerPrefs`). On launch it offers "Resume run?" |
+| App crashed or restarted | — | **Checkpoint resume:** the Quest saves the seed, the exhibits completed and the time left after every change (`PlayerPrefs`). On launch the main menu's getting-ready page offers RESUME |
 | Arduino reset | `HELLO` arrives unexpectedly | The Quest re-sends the current mode and state (each exhibit can restore its LCD from state) |
 
 All pauses freeze the timer on both sides. The operator can also `pause` and `resume` from the bridge console.

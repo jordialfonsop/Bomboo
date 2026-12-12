@@ -77,8 +77,8 @@ A board that shows `BOMBOO v2` when plugged in already has it: skip this.
 | 3 | Open **Bomboo Control** | The **bomb console** light turns green |
 | 4 | Explorer puts on the headset, stands on the start spot, launches **Bomboo** | The **Quest** light turns green; the banner says *Ready to play!*. In the headset: **Laptop ✓ · Bomb console ✓** |
 | 5 | Explorer holds the **Meta button** to recenter | The start marker is under their feet, facing the bomb |
-| 6 | Defuser picks the difficulty with the knob and presses **▶** | LCD: `READY`; VR lobby shows the difficulty |
-| 7 | Explorer pokes **START** | Intro, the timer starts, the LCD shows the first wing's icon |
+| 6 | Explorer pokes **START** on the main menu | The menu finds the laptop and the bomb console and shows the getting-ready page |
+| 7 | Explorer pokes **READY** (after picking the difficulty); Defuser presses any button | Both ticked: the menu goes, the museum appears, the intro starts, the LCD shows the first wing's icon |
 
 **First time?** Play **Easy**, and read the rules card (§5) aloud first.
 
@@ -141,7 +141,7 @@ Without the app, `BombooBridge.exe` does the same job in a console window and ac
 | Buzzer chirps when the bridge starts | The board was reset (e.g. after an upload). It goes quiet after ~1 s. If it keeps sounding, re-upload the firmware (§2.3) |
 | A button or the knob doesn't react | Re-seat its Grove cable; run the self-test (◀ + ▶ at power-up) |
 | LED Bar dark, stuck, or all on | Check its Grove cable is on **D8**, and `HAS_STRIP 1` in `Config.h` |
-| The app crashed or was closed | Relaunch it, then **Resume the interrupted game** in Bomboo Control (or RESUME in the lobby): same exhibit, same time |
+| The app crashed or was closed | Relaunch it, then **Resume the interrupted game** in Bomboo Control (or RESUME on the main menu): same exhibit, same time |
 | Explorer feels unwell | Pause (wrist menu or `pause`) and take the headset off for a minute. There's no artificial movement, so it's usually the fall fade: say so before Exhibit 4 |
 | Tracking jumps or drifts | Improve the room lighting. If exhibits sit in the wrong place, redo Space Setup and relaunch |
 | Can't find a wing | The Defuser re-shows the icon (hold ▼). Describe shapes, not names |

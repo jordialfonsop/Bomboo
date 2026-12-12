@@ -5,6 +5,9 @@ namespace Bomboo.Core
     /// <summary>The music states (VISUALS_PLAN §10, GAMEPLAY_PLAN §6).</summary>
     public enum MusicState { Silent, Lobby, Exploring, Hurry, Defused, Exploded }
 
+    /// <summary>The main menu's sounds, and the museum's lights going off and on.</summary>
+    public enum UiSound { Press, Back, Ready, Start, LightsOff, LightsOn }
+
     /// <summary>The looping room sounds: one per wing and the Main Hall.</summary>
     public enum Ambience { Renaissance, NaturalHistory, Prehistory, Egypt, MainHall }
 
@@ -107,6 +110,54 @@ namespace Bomboo.Core
                 // Then the theme's first chord, low and fading in: the museum, quiet again.
                 foreach (var n in new[] { 38, 50, 57 }) Pad(buf, 2.2f, 2.8f, Hz(n), 0.05f, wrap: false);
             }
+            return Normalise(buf);
+        }
+
+        // ---------- The main menu and the lights ----------
+
+        /// <summary>A one-shot for the main menu or the museum's lights (in the theme's key, D minor).</summary>
+        public static float[] Ui(UiSound sound)
+        {
+            float seconds = sound switch { UiSound.Press => 0.35f, UiSound.Back => 0.45f, UiSound.Ready => 1.6f, UiSound.Start => 2.6f, _ => 1.8f };
+            var buf = new float[(int)(seconds * Rate)];
+            switch (sound)
+            {
+                case UiSound.Press:   // a soft wooden key: a high pluck with a click
+                    Tick(buf, 0, 0.25f, 2600);
+                    Pluck(buf, 0.005f, Hz(81), 0.3f, 0.3f);
+                    break;
+                case UiSound.Back:    // the same, falling
+                    Tick(buf, 0, 0.2f, 2000);
+                    Pluck(buf, 0.005f, Hz(76), 0.3f, 0.18f);
+                    Pluck(buf, 0.1f, Hz(69), 0.3f, 0.3f);
+                    break;
+                case UiSound.Ready:   // two celesta notes, up a fifth
+                    Bell(buf, 0, Hz(86), 0.3f, 1.2f, wrap: false);
+                    Bell(buf, 0.13f, Hz(93), 0.3f, 1.3f, wrap: false);
+                    break;
+                case UiSound.Start:   // the theme's first chord swelling under a rising celesta arpeggio
+                    int[] arp = { 62, 65, 69, 74, 77, 81 };
+                    for (int i = 0; i < arp.Length; i++) Bell(buf, i * 0.09f, Hz(arp[i]), 0.16f, 1.6f, wrap: false);
+                    foreach (var n in new[] { 38, 50, 57, 62 }) Pad(buf, 0.1f, 2.4f, Hz(n), 0.08f, wrap: false);
+                    break;
+                case UiSound.LightsOff:
+                case UiSound.LightsOn:   // a big breaker switch in an empty hall: a click, a low thump, a little rumble
+                    var rng = new Random(sound == UiSound.LightsOff ? 11 : 12);
+                    float lp = 0;
+                    for (int i = 0; i < buf.Length; i++)
+                    {
+                        float t = i / (float)Rate;
+                        lp += ((float)(rng.NextDouble() * 2 - 1) - lp) * 0.05f;
+                        float thump = (float)Math.Sin(2 * Math.PI * (sound == UiSound.LightsOff ? 62 : 74) * t) * (float)Math.Exp(-t * 9);
+                        buf[i] += thump * 0.9f + lp * 3f * (float)Math.Exp(-t * 3.5f) * Math.Min(1f, t * 300f);
+                    }
+                    Tick(buf, 0, 0.6f, 1800);
+                    Tick(buf, 0.018f, 0.4f, 900);
+                    if (sound == UiSound.LightsOn)   // and the lamps humming back
+                        foreach (var n in new[] { 50, 57 }) Pad(buf, 0.2f, 1.5f, Hz(n), 0.05f, wrap: false);
+                    break;
+            }
+            for (int i = buf.Length - 200; i < buf.Length; i++) buf[i] *= (buf.Length - i) / 200f;   // no click at the end
             return Normalise(buf);
         }
 
