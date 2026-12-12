@@ -4,19 +4,19 @@ using UnityEngine;
 namespace Bomboo.Museum
 {
     /// <summary>
-    /// A wing's look by exhibit state (VISUALS_PLAN §0): sleeping wings are dark, the awake one glows and is
-    /// lit, the engaged one is fully lit, solved wings get a soft gold light. Greybox colours until the art pass.
+    /// A wing's look by exhibit state (VISUALS_PLAN §4, "the museum wakes up"): a sleeping wing is dark; the
+    /// awake one (the wing to find) breathes a warm glow in its accents and its spotlight comes on; the engaged
+    /// one is fully lit; a solved wing keeps a soft steady gold.
     /// </summary>
     public sealed class WingController : MonoBehaviour
     {
         public ExhibitBase exhibit;
+        [Tooltip("Glowing accents (the arch's light strip, the sconce bulbs): tinted by state.")]
         public Renderer[] panels;
         public Light lamp;
 
-        static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
-        static readonly Color Dormant = new Color(0.18f, 0.2f, 0.26f), Awake = new Color(0.2f, 0.8f, 1f),
-                              Engaged = new Color(0.55f, 0.95f, 1f), Done = new Color(1f, 0.78f, 0.3f);
-        MaterialPropertyBlock _block;
+        static readonly Color Dormant = new Color(0.05f, 0.04f, 0.03f), Warm = new Color(1f, 0.72f, 0.38f), Gold = new Color(0.85f, 0.62f, 0.3f);
+        ExhibitState _state;
 
         void OnEnable()
         {
@@ -32,21 +32,26 @@ namespace Bomboo.Museum
 
         void Show(ExhibitState s)
         {
-            var c = s == ExhibitState.Awake ? Awake : s == ExhibitState.Engaged ? Engaged : s == ExhibitState.Done ? Done : Dormant;
-            _block ??= new MaterialPropertyBlock();
-            foreach (var r in panels)
-            {
-                if (!r) continue;
-                r.GetPropertyBlock(_block);
-                _block.SetColor(BaseColor, c);
-                r.SetPropertyBlock(_block);
-            }
+            _state = s;
             if (lamp)
             {
                 lamp.enabled = s != ExhibitState.Dormant;
-                lamp.color = s == ExhibitState.Done ? Done : Color.Lerp(Color.white, Awake, 0.4f);
-                lamp.intensity = s == ExhibitState.Engaged ? 3f : s == ExhibitState.Awake ? 2f : 0.8f;
+                lamp.color = s == ExhibitState.Done ? Gold : Warm;
+                lamp.intensity = s == ExhibitState.Engaged ? 3f : s == ExhibitState.Awake ? 2.2f : 0.9f;
             }
+            Paint(1f);
+        }
+
+        void Update()
+        {
+            // The wing to find breathes, so it can be spotted from across the room.
+            if (_state == ExhibitState.Awake) Paint(0.55f + 0.45f * Mathf.Sin(Time.time * 2.4f));
+        }
+
+        void Paint(float k)
+        {
+            var c = _state == ExhibitState.Dormant ? Dormant : _state == ExhibitState.Done ? Gold * 0.8f : Warm * k;
+            if (panels != null) foreach (var r in panels) Shade.Tint(r, c, _state == ExhibitState.Dormant ? 0f : 2.2f);
         }
     }
 }

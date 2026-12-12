@@ -14,14 +14,14 @@ namespace Bomboo.UI
     /// the timer, the connection panel (laptop, bomb console, its capability warnings), the room, and buttons
     /// poked with the right hand. Opens with the left controller's ☰ button or the left hand's menu pinch.
     /// Holding both thumbsticks for 2 s (or poking the panel's corner 5 times) opens the hidden debug page.
-    /// Greybox: TextMesh and cubes, restyled in P6.
+    /// Brass and dark glass, TextMeshPro labels.
     /// </summary>
     public sealed class WristMenu : MonoBehaviour
     {
         public Transform panel;
-        public TextMesh info;
+        public TMPro.TMP_Text info;
         public Transform[] buttons = new Transform[4];
-        public TextMesh[] labels = new TextMesh[4];
+        public TMPro.TMP_Text[] labels = new TMPro.TMP_Text[4];
         public Transform secretCorner;
         public float reach = 0.025f;
 

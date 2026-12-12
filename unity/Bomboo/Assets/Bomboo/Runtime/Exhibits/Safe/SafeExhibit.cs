@@ -18,17 +18,15 @@ namespace Bomboo.Museum
         public Transform paintingHandle;
         public Transform doorHinge;
         public Transform dial;
-        public TextMesh dialDigit;
+        public TMPro.TMP_Text dialDigit;
         public Renderer lamp;
         public Renderer[] codeLights = new Renderer[SafeLogic.DefaultLength];
-        public TextMesh label;
+        public TMPro.TMP_Text label;
 
         public override ExhibitId Id => ExhibitId.Safe;
         public SafeLogic Logic { get; private set; }
 
-        static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
         static readonly Color Off = new Color(0.08f, 0.08f, 0.08f), Green = new Color(0.2f, 1f, 0.3f), Red = new Color(1f, 0.1f, 0.05f);
-        MaterialPropertyBlock _block;
         bool _paintingOpen;
         float _paintingAngle, _doorAngle, _dialAngle, _redUntil, _completeAt = -1;
 
@@ -76,6 +74,7 @@ namespace Bomboo.Museum
             {
                 case SafeLogic.TryResult.Correct:
                     Bomb?.SafeResult(index, true);
+                    Correct(transform.position);
                     Debug.Log($"[Bomboo] Safe: digit {index + 1} correct ({tried})");
                     if (Logic.Solved)
                     {
@@ -128,14 +127,7 @@ namespace Bomboo.Museum
             if (dial) dial.localRotation = Quaternion.Euler(0, 0, _dialAngle);
         }
 
-        void Tint(Renderer r, Color c)
-        {
-            if (!r) return;
-            _block ??= new MaterialPropertyBlock();
-            r.GetPropertyBlock(_block);
-            _block.SetColor(BaseColor, c);
-            r.SetPropertyBlock(_block);
-        }
+        static void Tint(Renderer r, Color c) => Shade.Tint(r, c);
 
         void ShowLabel(string s)
         {

@@ -318,6 +318,8 @@ Exhibit messages are listed in §4. `firmware/conformance.txt` holds the expecte
 
 `FeedbackService.Play(FeedbackEvent)` drives all four in one call, so every exhibit gets consistent feedback for free.
 
+**As built:** `FeedbackService.Play` does the Quest's column: a short synthesised sound (no audio files; master volume 0.25 so it stays quiet), a controller pulse, and for a penalty a "-15 s" that floats up in front of the Explorer ("1:00 LEFT" when the timer goes under 60 s). Exhibits call it through `ExhibitBase.Correct()` and `Complete()`; the GameManager plays Penalty, Hurry, Paused, Defused and Exploded. The console's columns need no extra messages: the board already reacts to `PEN`, `END` and each exhibit's OK/BAD lines (LCD and backlight); the buzzer stays muted and the strip waits for its hardware.
+
 ---
 
 ## 7. Firmware v2 (`firmware/BombooBomb/`)

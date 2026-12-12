@@ -1,7 +1,10 @@
 {
     "name": "Bomboo.Core",
     "rootNamespace": "Bomboo.Core",
-    "references": ["Bomboo.Net"],
+    "references": [
+        "Bomboo.Net",
+        "Unity.TextMeshPro"
+    ],
     "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,

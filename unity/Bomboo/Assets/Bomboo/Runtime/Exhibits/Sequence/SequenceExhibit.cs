@@ -22,20 +22,18 @@ namespace Bomboo.Museum
         public Transform eyeStone;
         [Tooltip("Red, blue, green, yellow: the order of SequenceLogic.ColourLetters.")]
         public Transform[] stones = new Transform[4];
-        public TextMesh label;
+        public TMPro.TMP_Text label;
         public float reach = 0.07f;
 
         public override ExhibitId Id => ExhibitId.Monolith;
         public SequenceLogic Logic { get; private set; }
 
-        static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
         static readonly Color Off = new Color(0.08f, 0.08f, 0.08f), Glow = new Color(1f, 0.85f, 0.5f),
             Blue = new Color(0.1f, 0.35f, 1f), Amber = new Color(1f, 0.55f, 0.05f), Red = new Color(1f, 0.1f, 0.05f),
-            Green = new Color(0.2f, 1f, 0.3f), Stone = new Color(0.45f, 0.42f, 0.38f), Dark = new Color(0.12f, 0.11f, 0.1f);
+            Green = new Color(0.2f, 1f, 0.3f), Stone = Color.white, Dark = new Color(0.45f, 0.45f, 0.45f);   // multiply the basalt texture
         public static readonly Color[] StoneColours =
             { new Color(0.9f, 0.1f, 0.1f), new Color(0.1f, 0.3f, 0.95f), new Color(0.1f, 0.8f, 0.2f), new Color(0.95f, 0.8f, 0.1f) };
 
-        MaterialPropertyBlock _block;
         readonly bool[] _touching = new bool[5];            // the 4 stones and the eye
         readonly float[] _flash = new float[4];
         float _cooldown, _errorUntil = -1, _completeAt = -1, _carving;
@@ -81,10 +79,12 @@ namespace Bomboo.Museum
             {
                 case SequenceLogic.StepResult.Correct:
                     Debug.Log($"[Bomboo] Sequence: step {Logic.Step}/{Logic.Total} ({what})");
+                    Correct(transform.position);
                     Bomb?.SequenceTurn(Logic.ExplorersTurn, Logic.Step, Logic.Total);
                     break;
                 case SequenceLogic.StepResult.Solved:
                     Debug.Log($"[Bomboo] Sequence: done ({what})");
+                    Correct(transform.position);
                     Bomb?.SequenceDone();
                     _completeAt = Time.time + 1.5f;
                     break;
@@ -187,7 +187,7 @@ namespace Bomboo.Museum
             {
                 if (!stones[c]) continue;
                 _flash[c] = Mathf.Max(0, _flash[c] - Time.deltaTime);
-                Tint(stones[c].GetComponent<Renderer>(), StoneColours[c] * (_flash[c] > 0 ? 1.6f : 0.8f));
+                Shade.Tint(stones[c].GetComponent<Renderer>(), StoneColours[c], _flash[c] > 0 ? 2.2f : 0.35f);   // gems: a soft inner glow, bright when poked
             }
 
             if (!label) return;
@@ -202,13 +202,6 @@ namespace Bomboo.Museum
         /// <summary>The carving's roll for U, L, R, D (the arrow is built pointing up).</summary>
         public static float DirectionAngle(int direction) => direction == 0 ? 0f : direction == 1 ? 90f : direction == 2 ? -90f : 180f;
 
-        void Tint(Renderer r, Color c)
-        {
-            if (!r) return;
-            _block ??= new MaterialPropertyBlock();
-            r.GetPropertyBlock(_block);
-            _block.SetColor(BaseColor, c);
-            r.SetPropertyBlock(_block);
-        }
+        static void Tint(Renderer r, Color c) => Shade.Tint(r, c);
     }
 }

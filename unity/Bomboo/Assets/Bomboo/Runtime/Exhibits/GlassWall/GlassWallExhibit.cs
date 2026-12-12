@@ -25,7 +25,7 @@ namespace Bomboo.Museum
         public Transform[] slots = new Transform[GlassWallLogic.MaxWaiting];
         public List<Grabbable> spheres = new List<Grabbable>();
         public Renderer[] hitLights = new Renderer[GlassWallLogic.HitsNeeded];
-        public TextMesh label;
+        public TMPro.TMP_Text label;
         [Tooltip("Wing-space z: a sphere counts only if it was let go behind this line.")]
         public float throwLineZ = -0.25f;
 
@@ -44,10 +44,8 @@ namespace Bomboo.Museum
         }
 
         const float PanelHalf = 0.5f;                       // the glass spans x = -0.5 … 0.5
-        static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
         static readonly Color Off = new Color(0.08f, 0.08f, 0.08f), Green = new Color(0.2f, 1f, 0.3f);
         readonly List<Ball> _balls = new List<Ball>();
-        MaterialPropertyBlock _block;
         float _open, _press, _completeAt = -1, _hintUntil;
         string _hint = "";
 
@@ -108,7 +106,7 @@ namespace Bomboo.Museum
             }
             bool spawn = Logic.PulseHit();
             Debug.Log($"[Bomboo] GlassWall: timed press {(spawn ? "→ a sphere" : "(the dispenser is full)")}");
-            if (spawn) Spawn();
+            if (spawn) { Spawn(); Correct(transform.position); }
         }
 
         void OnButtonHit(Ball ball)
@@ -128,11 +126,13 @@ namespace Bomboo.Museum
                     Debug.Log($"[Bomboo] GlassWall: button hit {Logic.Hits}/{GlassWallLogic.HitsNeeded}");
                     Bomb?.PulseSpeed(Logic.SweepMs);
                     Bomb?.ShowHits(Logic.Hits, Logic.GapSeconds);
+                    Correct(ball.body.position);
                     break;
                 case GlassWallLogic.ButtonResult.Solved:
                     Debug.Log("[Bomboo] GlassWall: button hit 3/3, the glass opens");
                     Bomb?.StopPulse();
                     Bomb?.ShowHits(Logic.Hits, 0);
+                    Correct(ball.body.position);
                     _completeAt = Time.time + 1.5f;
                     break;
             }
@@ -295,13 +295,6 @@ namespace Bomboo.Museum
             _hintUntil = Time.time + 2.5f;
         }
 
-        void Tint(Renderer r, Color c)
-        {
-            if (!r) return;
-            _block ??= new MaterialPropertyBlock();
-            r.GetPropertyBlock(_block);
-            _block.SetColor(BaseColor, c);
-            r.SetPropertyBlock(_block);
-        }
+        static void Tint(Renderer r, Color c) => Shade.Tint(r, c);
     }
 }

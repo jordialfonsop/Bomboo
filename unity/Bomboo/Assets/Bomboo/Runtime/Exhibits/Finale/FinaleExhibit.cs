@@ -19,21 +19,19 @@ namespace Bomboo.Museum
         [Tooltip("The 4 wings' exhibits, in order (their cases hold the segments and cables).")]
         public ExhibitBase[] wings = new ExhibitBase[4];
         public Transform[] cases = new Transform[4];
-        public TextMesh[] plaques = new TextMesh[4];
+        public TMPro.TMP_Text[] plaques = new TMPro.TMP_Text[4];
         public Grabbable[] cables = new Grabbable[4];
         public Transform[] sockets = new Transform[4];
         public Renderer[] socketLamps = new Renderer[4];
-        public TextMesh label;
+        public TMPro.TMP_Text label;
         public float plugReach = 0.08f;
 
         public override ExhibitId Id => ExhibitId.Finale;
         public DefusalLogic Logic { get; private set; }
 
-        static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
         public static readonly Color[] SocketColours =
             { new Color(0.9f, 0.15f, 0.1f), new Color(0.15f, 0.35f, 1f), new Color(0.15f, 0.85f, 0.25f), new Color(1f, 0.8f, 0.1f) };
         static readonly Color Green = new Color(0.2f, 1f, 0.3f), Spark = new Color(1f, 1f, 0.9f);
-        MaterialPropertyBlock _block;
         DefusalLogic _plaqueLogic;   // from the run's seed, so the plaques show before the finale wakes
         int _plaqueSeed;
         readonly float[] _spark = new float[4];
@@ -71,6 +69,13 @@ namespace Bomboo.Museum
             for (int i = 0; i < 4; i++) Pool(i);
         }
 
+        /// <summary>The case's lid is open (true if the case has no <see cref="DisplayCase"/>).</summary>
+        bool CaseOpen(int i)
+        {
+            var c = cases.Length > i && cases[i] ? cases[i].GetComponent<DisplayCase>() : null;
+            return !c || c.IsOpen;
+        }
+
         static NavIcon Emblem(int cable) => Exhibits.Icon(Exhibits.Order[cable]);
 
         public override void OnBombMessage(Message m)
@@ -82,6 +87,7 @@ namespace Bomboo.Museum
                     Debug.Log($"[Bomboo] Finale: segment {digits} opens case {cable + 1}; its cable goes to socket {DefusalLogic.Roman(Logic.Sockets[cable])}");
                     Bomb?.CodeOk(cable, Emblem(cable), Logic.Sockets[cable]);
                     Eject(cable);
+                    Correct(EjectPoint(cable));
                     break;
                 case DefusalLogic.CodeResult.Again:
                     Bomb?.CodeOk(cable, Emblem(cable), Logic.Sockets[cable]);
@@ -150,6 +156,7 @@ namespace Bomboo.Museum
                 case DefusalLogic.PlugResult.Defused:
                     Debug.Log($"[Bomboo] Finale: cable {cable + 1} in socket {DefusalLogic.Roman(socket)} ({Logic.PluggedCount}/4)");
                     Bomb?.CodeIn(cable);
+                    Correct(sockets[socket].position);
                     StartCoroutine(Snap(cable, socket));
                     if (Logic.Defused) { Debug.Log("[Bomboo] Finale: all 4 cables in: DEFUSED"); _completeAt = Time.time + 1.5f; }
                     break;
@@ -214,7 +221,7 @@ namespace Bomboo.Museum
             for (int i = 0; i < plaques.Length; i++)
             {
                 if (!plaques[i]) continue;
-                bool open = source != null && wings.Length > i && wings[i] && wings[i].State == ExhibitState.Done;
+                bool open = source != null && wings.Length > i && wings[i] && wings[i].State == ExhibitState.Done && CaseOpen(i);
                 string text = open ? $"{Emblem(i).ToString().ToUpperInvariant()}\n{string.Join(" ", source.Segments[i].ToCharArray())}" : "";
                 if (open && Logic != null && Logic.Released[i]) text += Logic.Plugged[i] ? "\ncable in" : "\ncable out";
                 if (plaques[i].text != text) plaques[i].text = text;
@@ -236,13 +243,6 @@ namespace Bomboo.Museum
             else label.text = $"Read each case's segment to the Defuser.\nPlug each cable into the socket they name.\ncables out {Logic.ReleasedCount}/4, in {Logic.PluggedCount}/4";
         }
 
-        void Tint(Renderer r, Color c)
-        {
-            if (!r) return;
-            _block ??= new MaterialPropertyBlock();
-            r.GetPropertyBlock(_block);
-            _block.SetColor(BaseColor, c);
-            r.SetPropertyBlock(_block);
-        }
+        static void Tint(Renderer r, Color c) => Shade.Tint(r, c);
     }
 }

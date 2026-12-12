@@ -53,7 +53,12 @@ namespace Bomboo.Core
             Logic.PhaseChanged += OnPhase;
             Logic.ExhibitStarted += OnExhibitStarted;
             Logic.PausedChanged += OnPaused;
-            Logic.Penalized += (s, why) => { Debug.Log($"[Bomboo] Run: −{s} s ({why})"); _link?.ShowPenalty(s); };
+            Logic.Penalized += (s, why) =>
+            {
+                Debug.Log($"[Bomboo] Run: −{s} s ({why})");
+                _link?.ShowPenalty(s);
+                FeedbackService.Play(FeedbackEvent.Penalty);
+            };
             Logic.Changed += SaveCheckpoint;
         }
 
@@ -83,6 +88,8 @@ namespace Bomboo.Core
             }
         }
 
+        bool _hurry;   // under 60 s already announced
+
         void Update()
         {
             Attach(BombLink.Current);
@@ -90,6 +97,9 @@ namespace Bomboo.Core
             Logic.SetLink(state != LinkState.NoLaptop, state == LinkState.Ready);
             Logic.Tick(Time.unscaledDeltaTime);
             if (_stateDirty) FlushState();
+            bool hurry = Logic.Hurry && Logic.Phase == RunPhase.Exhibit;
+            if (hurry && !_hurry && !Logic.IsPaused) FeedbackService.Play(FeedbackEvent.Hurry);
+            _hurry = hurry;
 
             if (Logic.IsRunning && !Logic.IsPaused && (_sinceSync += Time.unscaledDeltaTime) >= RunRules.TimerSyncSeconds)
             {
@@ -215,6 +225,7 @@ namespace Bomboo.Core
                 case RunPhase.Defused:
                 case RunPhase.Exploded:
                     LastResult = phase == RunPhase.Defused ? "DEFUSED" : "EXPLODED";
+                    FeedbackService.Play(phase == RunPhase.Defused ? FeedbackEvent.Defused : FeedbackEvent.Exploded);
                     if (phase == RunPhase.Defused) Find(ExhibitId.Finale)?.Finish();
                     ClearCheckpoint();
                     WriteRunLog();
@@ -242,6 +253,7 @@ namespace Bomboo.Core
         void OnPaused(bool paused)
         {
             Debug.Log(paused ? $"[Bomboo] Run: PAUSED ({Logic.Pause})" : "[Bomboo] Run: resumed");
+            if (paused && Logic.IsRunning) FeedbackService.Play(FeedbackEvent.Paused);
             SendState();
         }
 

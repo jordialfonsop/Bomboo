@@ -127,7 +127,7 @@ The details are in STRUCTURE_PLAN §10.
 
 (GAMEPLAY_PLAN §1–3, §5–7)
 - [x] `GameManager` + `RunLogic` with every run state, the timer (sync to the Arduino every 5 s and on time changes), penalties, difficulty, `SeededRandom`. 15 EditMode tests.
-- [~] `ExhibitBase`, sequential waking and wing-entry detection done, with `PlaceholderExhibit`; `DisplayCase` unlocking and `FeedbackService` to do.
+- [x] `ExhibitBase`, sequential waking and wing-entry detection, with `PlaceholderExhibit`; `DisplayCase` (locked dark glass → a beam from the set-piece → the brass lid swings open and the case glows; the finale's plaque shows once it is open); `FeedbackService` (GAMEPLAY_PLAN §6 on the Quest side: short synthesised sounds at a low volume, controller pulses, the "-15 s" and "1:00 LEFT" pop-ups; the console side stays with PEN/END and the exhibits' lines, buzzer muted). Pictures: `ShowcaseCapture` (Unity, `docs/screenshots/`) and `tools/lcd-preview/draw_lcd.py` (the LCD screens).
 - [x] Lobby (Defuser button + Explorer START), intro, DEFUSED / EXPLODED / RESULTS flows (greybox versions).
 - [~] **Firmware v2 framework** (`firmware/BombooBomb/`, 12.5 KB flash, 781 B RAM): link with `#seq`/ACK and the duplicate filter, buttons (2 now, 4 with `BTN_COUNT 4`), dial (smoothing, bands with hysteresis), LCD (direct Wire, shadow buffer, a few characters per loop), timer, watchdog (`LINK LOST`), screens for CONNECTING, LOBBY, NAV, PAUSE, END and the penalty flash; the exhibit modes show their title until P4. The buzzer is muted (`BUZ_ENABLED 0`); `Strip` waits for the strip.
 - [~] **5 NAV icons + 4 mini emblems** drawn as pixel art in `tools/lcd-icons/make_icons.py` (writes `Icons.h`); still to check by eye on the real LCD.
@@ -188,7 +188,7 @@ For each exhibit: logic class + `ISolver` + EditMode tests → Unity greybox set
 ## P6 — Visual production (≈ 12–20 days, depends on the style)
 
 (VISUALS_PLAN)
-- [ ] Style frame (one wing) on the device, meeting the budgets in VISUALS_PLAN §8.
+- [ ] Style frame (one wing) on the device, meeting the budgets in VISUALS_PLAN §8. *First art pass done (12 Dec 2026): every wing, the bridge, the Main Hall and the wrist menu are detailed, code-made and compact (VISUALS_PLAN §0 "As built"); portal windows into two virtual galleries and the EB Garamond lettering added; the budget check while wearing the headset is still to do.*
 - [ ] Art bible.
 - [ ] Main Hall → wings 1–4 → finale pieces → state lighting → VFX → UI → player hands.
 - [ ] LCD icons, backlight and strip patterns restyled if the brief needs it.

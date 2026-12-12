@@ -106,6 +106,12 @@ namespace Bomboo.Core
         /// <summary>A wrong answer: −15 s and feedback on both sides.</summary>
         protected void Penalty(string reason) => Run.Penalty(reason);
         /// <summary>Solved: the display case unlocks and the next exhibit wakes.</summary>
-        protected void Complete() => Run.ExhibitSolved(Id);
+        protected void Complete()
+        {
+            if (Id != ExhibitId.Finale) FeedbackService.Play(FeedbackEvent.ExhibitSolved, transform.position);   // the finale ends in DEFUSED
+            Run.ExhibitSolved(Id);
+        }
+        /// <summary>A right step: the shared chime and pulse (GAMEPLAY_PLAN §6).</summary>
+        protected void Correct(Vector3 at) => FeedbackService.Play(FeedbackEvent.Correct, at);
     }
 }

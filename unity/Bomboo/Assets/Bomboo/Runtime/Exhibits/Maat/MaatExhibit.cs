@@ -19,7 +19,7 @@ namespace Bomboo.Museum
     /// </summary>
     public sealed class MaatExhibit : ExhibitBase
     {
-        public const float HalfWidth = 0.75f, Platform = 0.5f, TileX = 0.35f, MinPitch = 0.4f, MaxPitch = 0.65f;
+        public const float HalfWidth = 0.6f, Platform = 0.5f, TileX = 0.28f, TileWidth = 0.44f, MinPitch = 0.4f, MaxPitch = 0.65f;
 
         [Header("Set-piece")]
         public QuestionBank bank;
@@ -29,8 +29,8 @@ namespace Bomboo.Museum
         public Transform[] railings = new Transform[3];
         public Transform endGate;                 // the pylon past the end platform, with Case 4 in front
         public Transform questionBoard;
-        public TextMesh question;
-        public TextMesh label;
+        public TMPro.TMP_Text question;
+        public TMPro.TMP_Text label;
         [SerializeField] float dwellSeconds = 0.25f, minHeadHeight = 0.8f, rowDelay = 1.5f;
 
         public override ExhibitId Id => ExhibitId.MaatBridge;
@@ -50,10 +50,9 @@ namespace Bomboo.Museum
         bool _pending = true;   // the live row's question hasn't gone to the console yet (at the start, after a cross or a fall)
         Vector3[] _home;
 
-        static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
-        static readonly Color Sand = new Color(0.78f, 0.66f, 0.42f), Solid = new Color(0.95f, 0.8f, 0.35f),
+        // Multipliers over the sandstone texture: near white keeps it warm and light; crossed tiles turn gold.
+        static readonly Color Sand = new Color(1f, 0.97f, 0.92f), Solid = new Color(1f, 0.86f, 0.45f),
             Crack = new Color(0.35f, 0.15f, 0.08f), Path = new Color(0.25f, 0.6f, 1f), Faint = new Color(1f, 0.95f, 0.6f);
-        MaterialPropertyBlock _block;
 
         void Awake() { if (Pitch <= 0) Configure(0.55f); }
 
@@ -68,18 +67,25 @@ namespace Bomboo.Museum
                 if (!tiles[i]) continue;
                 tiles[i].localPosition = _home[i] = new Vector3(i % 2 == 0 ? -TileX : TileX, -0.03f, zs + Pitch * (i / 2 + 0.5f));
                 tiles[i].localRotation = Quaternion.identity;
-                tiles[i].localScale = new Vector3(0.5f, 0.1f, tileLength);
+                tiles[i].localScale = new Vector3(TileWidth, 0.1f, tileLength);
             }
-            Box(chasm, -HalfWidth, HalfWidth, -0.011f, -0.001f, zs, ze);
+            // The chasm is a pit mesh with a unit footprint (its depth is in the mesh): only x and z scale.
+            if (chasm)
+            {
+                chasm.localPosition = new Vector3(0, -0.002f, (zs + ze) / 2);
+                chasm.localRotation = Quaternion.identity;
+                chasm.localScale = new Vector3(2 * HalfWidth, 1f, ze - zs);
+            }
             Box(startPlate, -HalfWidth, HalfWidth, 0f, 0.006f, -Platform / 2 + 0.02f, zs - 0.02f);
             Box(endPlate, -HalfWidth, HalfWidth, 0f, 0.006f, ze + 0.02f, ze + Platform - 0.02f);
             Box(returnPath, -0.3f, 0.3f, -0.02f, 0.03f, zs, ze);
             // The end platform is fenced on three sides: it's only reachable over the bridge.
             if (railings.Length > 2)
             {
-                Box(railings[0], -HalfWidth - 0.03f, -HalfWidth + 0.03f, 0f, 1f, ze - 0.05f, ze + Platform);
-                Box(railings[1], HalfWidth - 0.03f, HalfWidth + 0.03f, 0f, 1f, ze - 0.05f, ze + Platform);
-                Box(railings[2], -HalfWidth, HalfWidth, 0f, 1f, ze + Platform - 0.03f, ze + Platform + 0.03f);
+                // Built to length (the platform's size doesn't change): only moved with the pitch.
+                Move(railings[0], -HalfWidth, ze + Platform / 2);
+                Move(railings[1], HalfWidth, ze + Platform / 2);
+                Move(railings[2], 0, ze + Platform);
             }
             if (endGate) endGate.localPosition = new Vector3(0, 0, ze + Platform / 2);
             if (returnPath) returnPath.gameObject.SetActive(false);
@@ -184,6 +190,7 @@ namespace Bomboo.Museum
             {
                 Debug.Log($"[Bomboo] Maat: row {r + 1} crossed ({(left ? "LEFT" : "RIGHT")})");
                 Bomb?.QuizCrossed(r);
+                Correct(transform.position);
                 _pending = true;
                 _rowAt = Time.time + rowDelay;
                 if (Logic.AllCrossed) Debug.Log("[Bomboo] Maat: every row crossed; on to the far platform");
@@ -304,7 +311,7 @@ namespace Bomboo.Museum
             else label.text = "Read the question aloud.\nStep on the tile\nthe Defuser names.";
         }
 
-        /// <summary>Breaks a question into lines for the floating board (TextMesh doesn't wrap).</summary>
+        /// <summary>Breaks a question into lines for the floating board (kept short and centred).</summary>
         public static string Wrap(string text, int width)
         {
             var sb = new StringBuilder();
@@ -319,6 +326,11 @@ namespace Bomboo.Museum
             return sb.ToString();
         }
 
+        static void Move(Transform t, float x, float z)
+        {
+            if (t) t.localPosition = new Vector3(x, 0, z);
+        }
+
         static void Box(Transform t, float x0, float x1, float y0, float y1, float z0, float z1)
         {
             if (!t) return;
@@ -327,13 +339,6 @@ namespace Bomboo.Museum
             t.localScale = new Vector3(Mathf.Max(0.01f, x1 - x0), Mathf.Max(0.001f, y1 - y0), Mathf.Max(0.01f, z1 - z0));
         }
 
-        void Tint(Renderer r, Color c)
-        {
-            if (!r) return;
-            _block ??= new MaterialPropertyBlock();
-            r.GetPropertyBlock(_block);
-            _block.SetColor(BaseColor, c);
-            r.SetPropertyBlock(_block);
-        }
+        static void Tint(Renderer r, Color c) => Shade.Tint(r, c);
     }
 }

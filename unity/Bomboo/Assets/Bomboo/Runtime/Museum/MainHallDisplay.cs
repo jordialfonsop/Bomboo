@@ -13,12 +13,10 @@ namespace Bomboo.Museum
     /// </summary>
     public sealed class MainHallDisplay : MonoBehaviour
     {
-        public TextMesh bombTimer;
-        public TextMesh board;
+        public TMPro.TMP_Text bombTimer;
+        public TMPro.TMP_Text board;
         public Renderer bombLight;
 
-        static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
-        MaterialPropertyBlock _block;
         float _nextLog;
 
         void Update()
@@ -37,11 +35,8 @@ namespace Bomboo.Museum
             }
             if (bombLight && run != null)
             {
-                _block ??= new MaterialPropertyBlock();
                 var c = run.Phase == RunPhase.Defused ? Color.green : run.IsRunning ? (run.Hurry ? Color.red : new Color(1f, 0.35f, 0.05f)) : new Color(0.3f, 0.1f, 0.05f);
-                bombLight.GetPropertyBlock(_block);
-                _block.SetColor(BaseColor, c);
-                bombLight.SetPropertyBlock(_block);
+                Shade.Tint(bombLight, c, 2.5f);
             }
             if (board) board.text = Describe(game, run, link);
 

@@ -10,11 +10,11 @@ namespace Bomboo.Core
     public sealed class PlaceholderExhibit : ExhibitBase
     {
         [SerializeField] ExhibitId exhibit;
-        [SerializeField] TextMesh label;
+        [SerializeField] TMPro.TMP_Text label;
 
         public override ExhibitId Id => exhibit;
 
-        public void Configure(ExhibitId id, TextMesh text)
+        public void Configure(ExhibitId id, TMPro.TMP_Text text)
         {
             exhibit = id;
             label = text;
