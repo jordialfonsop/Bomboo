@@ -20,7 +20,7 @@ namespace Bomboo.Bridge.Relay
         public int Out { get; private set; }
         public int In { get; private set; }
         public string Entered { get; private set; } = "";
-        readonly string[] _emblem = new string[Cables];
+        readonly string?[] _emblem = new string?[Cables];
         readonly int[] _socket = { -1, -1, -1, -1 };
         int _shown = -1;
         bool _recalled, _waiting;

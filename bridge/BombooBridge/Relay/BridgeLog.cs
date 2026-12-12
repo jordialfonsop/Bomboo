@@ -28,8 +28,17 @@ public sealed class BridgeLog : IDisposable
         _console = console;
         if (directory is null) return;
         Directory.CreateDirectory(directory);
-        FilePath = Path.GetFullPath(Path.Combine(directory, $"bridge-{DateTime.Now:yyyy-MM-dd}.log"));
-        _file = new StreamWriter(new FileStream(FilePath, FileMode.Append, FileAccess.Write, FileShare.Read)) { AutoFlush = true };
+        // Another bridge may already be writing today's file: then bridge-<date>-2.log, -3, and so on.
+        for (int n = 1; ; n++)
+        {
+            FilePath = Path.GetFullPath(Path.Combine(directory, $"bridge-{DateTime.Now:yyyy-MM-dd}{(n > 1 ? $"-{n}" : "")}.log"));
+            try
+            {
+                _file = new StreamWriter(new FileStream(FilePath, FileMode.Append, FileAccess.Write, FileShare.Read)) { AutoFlush = true };
+                break;
+            }
+            catch (IOException) when (n < 9) { }
+        }
         _file.WriteLine($"{Stamp()} -- log opened");
     }
 

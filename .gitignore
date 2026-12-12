@@ -26,3 +26,6 @@ logs/
 *.log
 
 # Unity ignores live in unity/Bomboo/.gitignore (its paths are relative to the project folder)
+
+# Release zips (tools/release/make_release.sh)
+dist/

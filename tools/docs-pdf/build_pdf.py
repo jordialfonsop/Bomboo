@@ -2,6 +2,7 @@
 
 Usage (from anywhere):
     python tools/docs-pdf/build_pdf.py [--docs DIR] [--out PDF] [--browser EXE]
+    python tools/docs-pdf/build_pdf.py --guide README.md --out "Bomboo guide.pdf"   (one Markdown file, with its pictures)
 
 Defaults: --docs <repo>/docs, --out <repo>/docs/Bomboo_Complete_Plan.pdf,
 --browser auto-detects Chrome, then Edge (or set the BOMBOO_BROWSER env var).
@@ -206,6 +207,37 @@ th strong { color: #f2b632; }
 """
 
 
+def guide_html(md_path: Path) -> str:
+    """One Markdown file as a printable page: its pictures as file links, a plain cover, no plan contents."""
+    md_text = preprocess(md_path.read_text(encoding="utf-8"))
+    body = markdown.markdown(md_text, extensions=["tables", "fenced_code", "sane_lists", "toc"],
+                             extension_configs={"toc": {"permalink": False}})
+    base = md_path.resolve().parent
+    body = re.sub(r'src="(?!https?:|data:|file:)([^"]+)"',
+                  lambda m: f'src="{(base / html.unescape(m.group(1))).resolve().as_uri()}"', body)
+    body = fit_pre(body)
+    title = re.search(r"<h1[^>]*>(.*?)</h1>", body, flags=re.S)
+    name = re.sub(r"<[^>]+>", "", title.group(1)) if title else md_path.stem
+    body = re.sub(r"<h1[^>]*>.*?</h1>", "", body, count=1, flags=re.S)
+    today = datetime.date.today().strftime("%d %B %Y").lstrip("0")
+    cover = f"""
+<div class="cover"><div class="band"></div>
+  <div class="inner">
+    <div class="kicker">Asymmetric co-op escape room &middot; Quest 3 + Arduino</div>
+    <h1>{name}</h1>
+    <div class="sub">What it is, how to set it up, and how to play it from start to finish.</div>
+    <div class="rule"></div>
+    <div class="meta">Built {today}</div>
+  </div>
+  <div class="band bottom"></div></div>"""
+    css = CSS.replace("Complete Plan", "Guide") + "\nimg { max-width: 100%; } td img { max-width: 80mm; }"
+    return f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<title>{name} - Guide</title><style>{css}</style></head><body>
+{cover}
+<section class="part">{body}</section>
+</body></html>"""
+
+
 def main():
     global DOCS_DIR
     ap = argparse.ArgumentParser(description="Build the Bomboo complete-plan PDF from docs/*.md")
@@ -213,8 +245,12 @@ def main():
     ap.add_argument("--out", default=str(REPO / "docs" / "Bomboo_Complete_Plan.pdf"))
     ap.add_argument("--browser", default=None)
     ap.add_argument("--keep-html", action="store_true", help="also write the intermediate HTML next to the PDF")
+    ap.add_argument("--guide", default=None, help="render this one Markdown file instead of the plan")
     args = ap.parse_args()
     DOCS_DIR, out_pdf, chrome = args.docs, Path(args.out), find_browser(args.browser)
+    if args.guide:
+        print_pdf(guide_html(Path(args.guide)), out_pdf, chrome, args.keep_html)
+        return
     today = datetime.date.today().strftime("%d %B %Y").lstrip("0")
     parts, toc = [], []
     for name, part, title in DOCS:
@@ -253,6 +289,10 @@ def main():
 <div class="toc"><h2>Contents</h2>{''.join(toc)}</div>
 {''.join(parts)}
 </body></html>"""
+    print_pdf(doc, out_pdf, chrome, args.keep_html)
+
+
+def print_pdf(doc: str, out_pdf: Path, chrome: str, keep_html: bool):
     out_pdf.parent.mkdir(parents=True, exist_ok=True)
     # A fresh browser profile in a temp dir, so the build doesn't touch the user's own profile.
     # Removed with ignore_errors because Windows can keep the profile locked for a moment after exit.
@@ -260,10 +300,10 @@ def main():
     try:
         html_path = Path(tmp, "bomboo_plan.html")
         html_path.write_text(doc, encoding="utf-8")
-        if args.keep_html:
+        if keep_html:
             shutil.copy(html_path, out_pdf.with_suffix(".html"))
         subprocess.run(
-            [chrome, "--headless=new", "--disable-gpu", "--no-pdf-header-footer",
+            [chrome, "--headless=new", "--disable-gpu", "--no-pdf-header-footer", "--allow-file-access-from-files",
              "--print-to-pdf-no-header", f"--user-data-dir={Path(tmp, 'profile')}",
              f"--print-to-pdf={out_pdf.resolve()}", html_path.resolve().as_uri()],
             check=True, capture_output=True, timeout=120,

@@ -105,7 +105,21 @@ tools/             docs-pdf (builds the plan PDF), lcd-icons (LCD pixel art), lc
 
 ## 3. Setup (once)
 
-### 3.1 Get the code
+### 3.1 Get Bomboo
+
+**The release (the simple way).** Download `Bomboo-<version>.zip` from the repository's **Releases** page on GitHub and unzip it to a folder of its own, for example `C:\Games\Bomboo`. Nothing else needs installing on the laptop. It holds:
+
+| File | What it is |
+|---|---|
+| `Bomboo Control.exe` | The operator's app, the only thing to open on the laptop (§3.3) |
+| `Bomboo-<version>.apk` | The Quest app (§3.2) |
+| `firmware\` | The bomb console's firmware and its check, used by Bomboo Control |
+| `BombooBridge.exe` | The same bridge in a console window, for when the app can't be used (§6) |
+| `Bomboo guide.pdf` | This README |
+
+Keep the files together: Bomboo Control finds the firmware next to it.
+
+**From source (to change the game).** Install Git with Git LFS, then:
 
 ```powershell
 git lfs install
@@ -115,41 +129,38 @@ git lfs install
 git clone https://github.com/jordialfonsop/Bomboo.git
 ```
 
-### 3.2 Build and install the Quest app
+Build the Quest app:
 
 1. Open `unity/Bomboo` in **Unity Hub** with Unity 6000.3.29f1. The first import takes a while.
 2. In the **Bomboo** menu, run **Setup → Configure Project for Quest**. It sets the Android target, OpenXR with the Meta features, passthrough and URP for the Quest. It's safe to run again.
 3. Run **Setup → Create P2 Museum Scene**. It builds the museum scene and makes it the scene the app starts in.
 4. Run **Build → Quest APK (dev)**. It writes `unity/Bomboo/Builds/Bomboo-dev.apk`.
-5. Connect the Quest to the laptop by USB, allow USB debugging in the headset, and install the app with Meta Quest Developer Hub (drag the APK in) or with:
-
-```powershell
-adb install -r unity/Bomboo/Builds/Bomboo-dev.apk
-```
-
-The app is then in the headset's **Library → Unknown Sources** as **Bomboo**. If it asks for permission to use your **space data** (the room layout), allow it: the museum can't be placed without it.
 
 > Don't apply the Meta Project Setup Tool's fix *"Disable hand pinch detection through OVRInput"*: it crashes Unity 6.3 on startup. **Bomboo → Setup → Apply Known Workarounds** undoes it.
 
+`Bomboo Control.exe` in the repository's top folder is the same app as in the release, but it needs the **.NET 8 Desktop Runtime** (installed with the .NET 8 SDK; otherwise Windows offers the download the first time). §8 explains how to make it again, and how to make a release zip.
+
+### 3.2 Install the Quest app
+
+1. Turn on **Developer Mode** for the headset in the **Meta Horizon** phone app (Menu → Devices → the headset → Headset settings → Developer Mode). It needs a Meta developer account, which is free.
+2. Connect the Quest to the laptop by USB, and in the headset allow **USB debugging** for this computer.
+3. Install the APK with **Meta Quest Developer Hub** (free from Meta: open it, pick the headset, and drag the APK onto it). Or, with Android's `adb`:
+
+```powershell
+adb install -r Bomboo-1.0.0.apk
+```
+
+The app is then in the headset's **Library → Unknown Sources** as **Bomboo**. The first time it starts it asks for permission to use your **space data** (the room layout): allow it, the museum can't be placed without it.
+
 ### 3.3 Bomboo Control
 
-**`Bomboo Control.exe`**, in the repository's top folder, is the only thing to open on the laptop. Pin it to the taskbar or make a desktop shortcut to it, but leave the exe itself where it is: it finds the firmware next to it for checking and uploading. It needs the **.NET 8 Desktop Runtime** (installed with the .NET 8 SDK; otherwise Windows offers the download the first time).
+**`Bomboo Control.exe`** is the only thing to open on the laptop. Pin it to the taskbar or make a desktop shortcut to it, but leave the exe itself next to the `firmware` folder.
 
-The first time you open it, **Windows Firewall** asks about network access: allow it on **Private networks** (or allow TCP 7777 and UDP 7778 inbound by hand).
-
-After changing its code (`bridge/BombooControl`, or the bridge in `bridge/BombooBridge`), make the exe again from the repository folder:
-
-```powershell
-dotnet publish bridge/BombooControl -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:DebugType=none -o bridge/publish
-```
-
-```powershell
-Copy-Item bridge/publish/BombooControl.exe "Bomboo Control.exe"
-```
+The first time you open it, **Windows Firewall** asks about network access: allow it on **Private networks** (or allow TCP 7777 and UDP 7778 inbound by hand). Windows may also warn that the app is from an unknown publisher (it isn't signed): choose **More info → Run anyway**.
 
 ### 3.4 Flash the bomb console
 
-Skip this if you play with the on-screen console. Arduino IDE 2 must be installed (Bomboo Control uses its `arduino-cli`).
+Skip this if you play with the on-screen console, or if the board already shows `BOMBOO v2` when plugged in. **Arduino IDE 2** must be installed, with the **Arduino AVR Boards** (Tools → Board → Boards Manager): Bomboo Control uses its `arduino-cli` to upload.
 
 1. Check `firmware/BombooBomb/Config.h` matches your board: `BTN_COUNT` (2 or 4), `HAS_STRIP` (0 or 1). `BUZ_ENABLED 0` keeps the console silent. Bomboo Control's **Bomb console** tab shows these values.
 2. Unplug the buzzer's Grove cable while uploading: it can sound while the board resets.
@@ -431,7 +442,7 @@ With `--virtual` there are also `press U`/`L`/`R`/`D`, `knob +64`/`knob -64`, an
 | Problem | Fix |
 |---|---|
 | Wrist menu: **Laptop: X** | Is Bomboo Control open? Are the Quest and laptop on the same Wi-Fi (the app's top right shows the laptop's address)? Was the firewall allowed on Private networks? On shared Wi-Fi, switch to the laptop hotspot |
-| Bomboo Control: **Can't listen on TCP 7777** | Another bridge is running: close the BombooBridge console window (or the second Bomboo Control), then press **Retry** |
+| Bomboo Control: **Can't listen on TCP 7777**, or opening it just brings another copy to the front | Another Bomboo Control or the BombooBridge console window is already open on this laptop. Use that one, or close it and press **Retry** |
 | Bomb console light red: **Not found** | Check the USB cable. Close the Arduino IDE or any other serial monitor (it locks the port). Device Manager → Ports should list the Arduino Uno |
 | Bomb console light amber: **The screen isn't detected** | The firmware didn't find the LCD when it started. Re-seat the LCD's Grove cable in an I2C port, then unplug and replug the USB cable |
 | The museum doesn't appear, or the wrist menu says it's waiting for the room layout | Run **Space Setup** in the headset (§3.5), and make sure the app was allowed to use space data (Settings → Privacy → Permissions) |
@@ -457,7 +468,15 @@ With `--virtual` there are also `press U`/`L`/`R`/`D`, `knob +64`/`knob -64`, an
 dotnet test bridge
 ```
 
-The bridge tests cover Bomboo Control's bridge too. To work on the app, open `bridge/BombooBridge.sln` (BombooBridge, its tests and BombooControl) or run `dotnet run --project bridge/BombooControl`; then make `Bomboo Control.exe` again (§3.3).
+The bridge tests cover Bomboo Control's bridge too. To work on the app, open `bridge/BombooBridge.sln` (BombooBridge, its tests and BombooControl) or run `dotnet run --project bridge/BombooControl`. Then make `Bomboo Control.exe` in the top folder again, from the repository folder:
+
+```powershell
+dotnet publish bridge/BombooControl -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:DebugType=none -o bridge/publish
+```
+
+```powershell
+Copy-Item bridge/publish/BombooControl.exe "Bomboo Control.exe"
+```
 
 The Unity project's EditMode tests run from **Window → General → Test Runner**.
 
@@ -467,6 +486,7 @@ The Unity project's EditMode tests run from **Window → General → Test Runner
 - **Setup → Portal Windows and Lamps:** the layer, the URP render feature and the light settings the portal windows need (the scene builder runs it too).
 - **Link → Fake Bomb Console:** an in-editor console and bridge, so Play mode works without the laptop bridge or the board.
 - **Capture Showcase Pictures:** renders the pictures in `docs/screenshots`.
+- **Build → Quest APK (dev)** and **Build → Quest APK (release)** (§ "Making a release").
 - **Export Sound Previews:** saves the music and room sounds as WAV files in `unity/Bomboo/Builds/Sounds`, to listen to on the laptop. They're made in code by `Runtime/Core/AudioSynth.cs`.
 
 **Robustness check.** `tools/robustness/soak.sh` plays one long run on the Quest against the console bridge's virtual console, and over and over unplugs the console for 8 s, kills the bridge for 12 s (as if the Wi-Fi dropped) and kills the Quest app, checking each time that the game paused, its timer stood still and it carried on (after a crash, through the saved run). Close Bomboo Control first (it uses the same ports), build the bridge, then from Git Bash:
@@ -484,7 +504,20 @@ adb shell am start -n com.bomboo.game/com.unity3d.player.UnityPlayerGameActivity
 ```
 
 In the lobby, once the room is placed, the app moves its view to each exhibit, the Main Hall, each portal window and around the room for about a minute. It logs the frame rate, the CPU time, the draw calls and triangles in view, and writes them to `/sdcard/Android/data/com.bomboo.game/files/perf.txt`. The GPU time per view is in the headset's own log (`adb logcat -s VrApi`, the `App=` value). Measured with the first art pass: 90 fps in every view, at most 5.9 ms of GPU time out of the 11.1 ms a 90 Hz frame allows.
-- **Build → Quest APK (dev).**
+
+**Making a release.** From Git Bash, with Unity closed:
+
+```bash
+tools/release/make_release.sh 1.0.0
+```
+
+It runs the bridge tests, builds the release APK (`Bomboo-1.0.0.apk`, the version saved in the project), publishes Bomboo Control and the console bridge as self-contained exes (no .NET needed on the laptop), renders this README to `Bomboo guide.pdf`, and zips them with the firmware into `dist/Bomboo-1.0.0.zip`, ready to attach to a GitHub release. The APK is signed with Unity's debug key, which is all a sideloaded install needs. To sign with your own key, make one once with Java's `keytool` (it asks for the passwords; keep the file and the passwords safe, outside the repository):
+
+```powershell
+keytool -genkeypair -v -keystore C:\Keys\bomboo.keystore -alias bomboo -keyalg RSA -keysize 2048 -validity 10000
+```
+
+then set `BOMBOO_KEYSTORE` (the file's path), `BOMBOO_KEYSTORE_PASS` and `BOMBOO_KEY_PASS` before running the script. The build clears them from the project settings afterwards. A headset with the debug-signed app must uninstall it before installing one signed with your key (and the other way round), which also forgets the saved volume and any interrupted game.
 
 **Batch mode** (no editor window), for example rebuilding the scene:
 
