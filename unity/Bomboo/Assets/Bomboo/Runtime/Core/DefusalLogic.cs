@@ -3,20 +3,16 @@ using System;
 namespace Bomboo.Core
 {
     /// <summary>
-    /// Exhibit 5, the Four-Key Cable Defusal (GAMEPLAY_PLAN §4.5). Each display case (opened by exhibits 1–4) shows
-    /// a 3-digit segment with its wing's emblem. The Defuser enters segments on the console in any order; a valid
-    /// one ejects that case's cable and gives its port clue (emblem → socket I–IV). The Explorer plugs each cable
-    /// into the socket the Defuser names. A wrong segment or a wrong socket costs −15 s. All 4 plugged: defused.
-    /// Segments and sockets come from the run's seed, so the cases can show their segment as soon as they open.
+    /// Exhibit 5, the Four-Key Cable Defusal (GAMEPLAY_PLAN §4.5). Each display case (opened by exhibits 1–4) holds
+    /// a cable with its wing's emblem; the cable comes out when the case opens. When the Explorer grabs a cable the
+    /// console shows its hint (emblem → socket I–IV), and the Explorer plugs it into the socket the Defuser names.
+    /// A wrong socket costs −15 s. All 4 plugged: defused. The sockets come from the run's seed.
     /// </summary>
     public sealed class DefusalLogic
     {
-        public const int Cables = 4, SegmentLength = 3;
-        public enum CodeResult { Ok, Again, Bad, Ignored }
+        public const int Cables = 4;
         public enum PlugResult { In, Wrong, Ignored, Defused }
 
-        /// <summary>Cable i's segment (case i, exhibit i's emblem), e.g. "472".</summary>
-        public readonly string[] Segments = new string[Cables];
         /// <summary>Cable i's socket, 0–3 (shown as I–IV).</summary>
         public readonly int[] Sockets = new int[Cables];
         public readonly bool[] Released = new bool[Cables];
@@ -29,31 +25,17 @@ namespace Bomboo.Core
         public DefusalLogic(int seed)
         {
             var rng = SeededRandom.For(seed, ExhibitId.Finale);
-            for (int i = 0; i < Cables; i++)
-            {
-                string s;
-                do
-                {
-                    var c = new char[SegmentLength];
-                    for (int d = 0; d < SegmentLength; d++) c[d] = (char)('0' + rng.Next(10));
-                    s = new string(c);
-                } while (Array.IndexOf(Segments, s, 0, i) >= 0);
-                Segments[i] = s;
-            }
             for (int i = 0; i < Cables; i++) Sockets[i] = i;
             rng.Shuffle(Sockets);
         }
 
-        /// <summary>The Defuser submitted <paramref name="digits"/> (CODE,TRY). <paramref name="cable"/> is the cable it opens.</summary>
-        public CodeResult Try(string digits, out int cable)
+        /// <summary>Cable <paramref name="cable"/>'s case opened: the cable comes out. False if it was out already.</summary>
+        public bool Release(int cable)
         {
-            cable = digits == null || digits.Length != SegmentLength ? -1 : Array.IndexOf(Segments, digits);
-            if (digits == null || digits.Length != SegmentLength) return CodeResult.Ignored;
-            if (cable < 0) return CodeResult.Bad;
-            if (Released[cable]) return CodeResult.Again;   // entered before: the clue again, no penalty
+            if (cable < 0 || cable >= Cables || Released[cable]) return false;
             Released[cable] = true;
             ReleasedCount++;
-            return CodeResult.Ok;
+            return true;
         }
 
         /// <summary>The Explorer pushed cable <paramref name="cable"/> into socket <paramref name="socket"/>.</summary>

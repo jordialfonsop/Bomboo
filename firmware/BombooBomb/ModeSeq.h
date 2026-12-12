@@ -3,7 +3,7 @@
 //     RED BLU GRN YEL
 //     MEMORISE!  14:59
 //   Execute (SEQ,HIDE, then SEQ,TURN,<VR|ARD>,<step>,<total>): whose turn and the step; the directions below.
-//     With 4 buttons each press is a direction; with 2 (today) the knob picks one, shown in [ ], and ▶ enters it.
+//     With 4 buttons each press is a direction; with 2 (today) the right knob picks one, shown in [ ], and ▶ enters it.
 //     YOUR TURN    4/8
 //      ▲[◀]▶ ▼   14:59
 //   Every entry is sent (DIR,<U|L|R|D>), in either turn, so the Quest catches out-of-turn ones. 400 ms lockout.
@@ -55,8 +55,8 @@ void hide() {
   step = 0;
   total = 0;                        // no count until the first SEQ,TURN
   Lcd::loadGlyphs(ARROW_SET, ARROW_GLYPHS);
-  Dial::setBands(4);
-  Dial::sync();
+  DigitKnob.setBands(4);
+  DigitKnob.sync();
 }
 
 void turn(bool vr, int s, int t) {
@@ -80,7 +80,7 @@ void enter(char dir) {
 void onButton(Button b, bool pressed) {
   if (!pressed || phase != EXEC) return;
   if (BTN_COUNT >= 4) enter(DIRS[b]);   // Button is U, L, R, D in the same order
-  else if (b == BTN_R && Dial::band >= 0) enter(DIRS[Dial::band]);
+  else if (b == BTN_R && DigitKnob.band >= 0) enter(DIRS[DigitKnob.band]);
 }
 
 void colourRgb(char c, uint8_t &r, uint8_t &g, uint8_t &b) {
@@ -122,9 +122,9 @@ void draw(uint8_t &r, uint8_t &g, uint8_t &b) {
       else strcpy(row, vrTurn ? "VR TURN" : "YOUR TURN");
       Lcd::text(0, 0, row);
       for (uint8_t d = 0; d < 4; d++) Lcd::glyph(1 + d * 2, 1, d);
-      if (BTN_COUNT < 4 && Dial::band >= 0) {
-        Lcd::text(Dial::band * 2, 1, "[");
-        Lcd::text(Dial::band * 2 + 2, 1, "]");
+      if (BTN_COUNT < 4 && DigitKnob.band >= 0) {
+        Lcd::text(DigitKnob.band * 2, 1, "[");
+        Lcd::text(DigitKnob.band * 2 + 2, 1, "]");
       }
       if (vrTurn) { r = 0; g = 60; b = 255; } else { r = 255; g = 120; b = 0; }
       break;

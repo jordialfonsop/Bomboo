@@ -11,8 +11,13 @@
 #define PIN_BTN_LEFT  6    // ◀  active HIGH (the module has its own pull-down)
 #define PIN_BTN_RIGHT 7    // ▶  active HIGH
 #define PIN_BTN_UP    2    // ▲  only with BTN_COUNT 4 (no such buttons fitted)
-#define PIN_BTN_DOWN  A3   // ▼  only with BTN_COUNT 4
-#define PIN_POT       A2   // the knob the game reads (a second knob on A0 is fitted but unused)
+#define PIN_BTN_DOWN  A0   // ▼  only with BTN_COUNT 4 (pin A0 is free: the right knob's module uses its port's 2nd pin)
+// The knobs (measured 2026-12-12): the right knob is in Grove port A0 but its module puts its signal on the
+// port's 2nd pin, A1. The left knob is in port A3 (pin A3). Ports A0 and A1 share pin A1, so the left knob
+// can't go in port A1 next to the right one.
+#define PIN_KNOB_DIGIT A1  // right knob: the Safe's digit (0-9), the Sequence's direction
+#define PIN_KNOB_SLOT A3   // left knob: the Safe's slot (1-4)
+#define PIN_POT       A2   // unused: the Trials of Maat's control is the tilt sensor in an I2C port (Input.h, Tilt)
 #define PIN_STRIP     8    // Grove LED Bar data, port D8 (must be D8-D13: Strip.h drives PORTB)
 #define PIN_STRIP_CLK 9    // its clock: the same port's second line
 

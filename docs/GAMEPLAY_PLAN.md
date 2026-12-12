@@ -86,12 +86,12 @@ All LCD mockups are exactly 16 characters. `ⓘ` = custom glyph, `14:59` = the t
 | | Detail |
 |---|---|
 | Puzzle | **4 digits, 0–9** (*default*), generated from the seed, no repeats next to each other |
-| Explorer | Grabs and swings the painting open to reveal the safe. The **dial follows the knob live**. A small lamp on the safe's lock **glows green when the dial is on the right digit** (only the Explorer sees it). They call "stop!" |
-| Defuser | Turns the knob: the digit changes on the LCD and in VR at once. Presses **▶** to lock the digit in |
+| Explorer | Grabs and swings the painting open to reveal the safe. The **dial follows the right knob live**. A small lamp on the safe's lock **glows green when the dial is on the right digit** (only the Explorer sees it). They call "stop!" |
+| Defuser | Two knobs: the **left knob picks the slot** (1–4, min to max) and the **right knob the digit** (0–9, min to max); the digit changes on the LCD and in VR at once. Presses **▶** to lock that slot's digit in. Slots go in any order |
 | Validation | Quest: correct → digit lights, next digit; wrong → **−15 s**, the digit resets to blank |
 | Done | All 4 → safe door swings open → `Complete()` → Display Case 1 unlocks → `NAV,PAW` |
 
-**Knob → digit mapping (firmware):** 0–1023 split into 10 equal bands, with **hysteresis** (±12 counts at each band edge, so a digit never flickers), and smoothing (exponential, α = 0.3).
+**Knob → value mapping (firmware):** each knob's own lowest and highest resting points (learned as it's turned, kept in EEPROM; `CAL?` shows them, `CAL,RESET` forgets them) are stretched to 0–1023, split into equal bands (10 digits or 4 slots), with **hysteresis** (±20 counts at each band edge), a median of 5 samples, smoothing (α = 0.3), and a new band counts once it has held for 250 ms. Pins: the right knob on A1 (it sits in port A0 but uses the port's 2nd line), the left knob on A3. `SLOT,<1-4>` (A→Q) reports the slot; `SAFE,TRY,<slot>,<digit>` the try.
 
 **Why the digit is computed on the Arduino:** the LCD reacts instantly with no Wi-Fi round trip; the Arduino sends `DIAL,<digit>` only when the digit changes, and the Quest moves the VR dial to it (animated over 80 ms so it looks continuous).
 
@@ -172,7 +172,7 @@ YOUR TURN  14:59       ← execute phase (row 0 then shows "STEP 3/8")
 | `DIR,<U\|L\|R\|D>` | A→Q | Defuser input (sent in every turn, so out-of-turn presses are caught) |
 | `SEQ,ERR` / `SEQ,DONE` | Q→A | Reset or solved |
 
-*Fallback with 2 buttons:* the knob selects a direction (the LCD shows `▲ ◀ ▶ ▼` with a cursor) and ▶ (B2) confirms it.
+*Fallback with 2 buttons:* the right knob selects a direction (the LCD shows `▲ ◀ ▶ ▼` with a cursor) and ▶ (B2) confirms it.
 
 *As built (P4):*
 ```
@@ -189,24 +189,24 @@ The eye stone is low on the monolith's face; the 4 colour stones are on a pedest
 
 | | Detail |
 |---|---|
-| Question bank | `QuestionBank.asset`: each question has its text (VR), and **2–4 options** (each ≤ 12 characters, so `> option   L` fits the LCD) each linked to **L** or **R**, and the correct option. **≥ 25 questions** (*default*), drawn without repeats per run |
+| Question bank | `QuestionBank.asset`: each question has its text (VR), and **2–4 options** (each row uses the right one and one wrong one, so **2 per row, one per tile**) (each ≤ 12 characters, so `> option   L` fits the LCD) each linked to **L** or **R**, and the correct option. **≥ 25 questions** (*default*), drawn without repeats per run |
 | Explorer | Reads the question shown above the next row aloud (no options in VR). Walks onto the tile the Defuser names |
-| Defuser | Turns the knob to cycle the options on the LCD; each shows its side (`L` / `R`). Presses **▶** to submit → the LCD shows `GO LEFT` / `GO RIGHT` |
+| Defuser | **Tilts the 3-axis sensor** one way or the other: the LCD shows the two options, each with its side (`L` / `R`). Only tilt counts (the more-tilted of X and Y, ±45°). No button: the option showing is the pick |
 | Solid tile | Always the side of the correct option, so the Explorer's step is the real test |
-| Submitting | Records the choice for the log and lights a faint marker on that tile in VR (so a mis-heard "left" is visible). The Explorer may still step on either tile |
+| Picking | Records the choice for the log and lights a faint marker on that tile in VR (so a mis-heard "left" is visible). The Explorer may still step on either tile |
 | Wrong tile | It cracks → fade → the Explorer walks back to the start on a lit path (STRUCTURE_PLAN §5.2). **Solved rows stay solid**; the failed row gets a **new question** (*default*). No time penalty (the walk back costs time) |
 | Done | The far platform → Case 4 → `NAV,BOMB` |
 
 ```
-> NILE RIVER   L         ← option 2 of 3, linked to the left tile
-OPT2/3 R4  14:59
+> NILE RIVER   L         ← option 1 of 2, linked to the left tile
+OPT1/2 R4  14:59
 ```
 
 | Message | Direction | Meaning |
 |---|---|---|
 | `QOPT,<i>,<n>,<L\|R>,<text>` | Q→A | Sent once per option (n lines) when a row starts |
 | `QUIZ,ROW,<r>` | Q→A | Row r is live (after the options) |
-| `QUIZ,PICK,<i>` | A→Q | ▶ pressed on option i |
+| `QUIZ,PICK,<i>` | A→Q | Option i is showing (sent when the row starts and on every change) |
 | `QUIZ,OK,<r>` / `QUIZ,FALL,<r>` | Q→A | Crossed the row / fell |
 
 *As built (P4):*
@@ -217,59 +217,41 @@ OPT2/3 R4  14:59
 - **The Defuser's pick** lights a faint marker on that tile.
 - **The LCD:**
 ```
-> AMAZON       L        ← browsing: the knob's option and its tile
-OPT2/3 R4  14:59
-GO LEFT!                ← after ▶, until the knob moves to another option
+> AMAZON       L        ← the tilt's option and its tile
+OPT2/2 R4  14:59
 ```
 - The question bank is `Assets/Bomboo/Data/QuestionBank.asset`: 31 starter questions (Egypt, natural history, art, science). Options use capitals, digits, spaces and `. ' -` only, up to 12 characters. If fewer than 25 usable questions are left, the defaults are used. `QUIZ`/`QOPT` lines outside QUIZ mode are ignored.
 
 ### 4.5 Exhibit 5 — Four-Key Cable Defusal (Main Hall, finale)
 
-**Goal:** enter 4 code segments; each opens a cable; plug all 4 cables into the right sockets.
+**Goal:** plug all 4 cables into the right sockets. (Changed 12 Dec 2026 at the owner's request: there's no code entry.)
 
 | | Detail |
 |---|---|
-| Segments | Each display case (unlocked by exhibits 1–4) shows **one 3-digit segment** (*default*) on a plaque, with its wing's emblem |
-| Defuser | Enters a segment with the knob (digit) and **▶** (next digit); **◀** deletes the last digit. Any segment can be entered in any order |
-| Validation | Quest: matches one of the 4 segments not yet used → that case **ejects its cable**, and the LCD shows that cable's **port clue** for 5 s (recall it with ▲). Wrong → **−15 s** |
-| Port clues | The bomb has 4 sockets labelled **I II III IV** and coloured. The clue links the cable's emblem to a socket: `ⓘ PAW -> III` (the emblem as a mini glyph). Mapping from the seed |
-| Explorer | Reads each segment aloud, picks up each ejected cable, plugs it into the socket the Defuser names |
+| Cables | Each display case (unlocked by exhibits 1–4) releases its **cable** once its wing is solved and the case is open: a brass plug in the wing's colour with its **emblem**, matching the emblem on the case's plaque |
+| Hint | When the Explorer **grabs a cable**, the LCD shows where it goes: its emblem and socket, e.g. `# PAW -> III` over `CABLE 2` |
+| Port clues | The bomb has 4 sockets labelled **I II III IV** and coloured. Mapping from the seed |
+| Defuser | Reads the hint and tells the Explorer the socket. Any button shows the hints found so far again (`HINT k/4`) |
+| Explorer | Takes each cable, carries it to the bomb, plugs it into the socket the Defuser names |
 | Wrong socket | Sparks, the cable pops out, **−15 s** |
-| Done | All 4 correct → `END,WIN` → the Arduino stops the timer, the strip goes solid green → DEFUSED |
+| Done | All 4 correct → `END,DEFUSED` → the Arduino stops the timer → DEFUSED |
 
 ```
-SEGMENT 3 OF 4         ← entering
-[4]  47_   14:59
-ⓘ PAW -> III           ← clue after a valid segment (5 s)
-CABLE3 OUT 14:59
+CABLE DEFUSAL           ← waiting
+GRAB CABLE  14:59
+# PAW -> III            ← a grabbed cable's hint
+CABLE 2     14:59
 ```
 
 | Message | Direction | Meaning |
 |---|---|---|
-| `CODE,START,<len>,<count>` | Q→A | Finale entry mode |
-| `CODE,TRY,<digits>` | A→Q | Segment submitted (after the last digit) |
-| `CODE,OK,<n>,<glyph>,<socket>` / `CODE,BAD` | Q→A | Valid (clue to show) or wrong |
-| `END,<WIN\|BOOM>` | Q→A | Final state |
+| `CODE,START,<len>,<count>` | Q→A | Finale mode (len is ignored) |
+| `CODE,OK,<cable 1–4>,<EMBLEM>,<socket 1–4>` | Q→A | A cable was grabbed: show its hint |
+| `CODE,CLUE,…` | Q→A | Same fields: a hint kept without showing it (resent after a reconnect) |
+| `CODE,IN,<cable>` | Q→A | A cable is in the right socket |
+| `END,<DEFUSED\|BOOM>` | Q→A | Final state |
 
-*As built (P4):*
-- **Messages:**
-  - `CODE,OK,<cable 1–4>,<EMBLEM>,<socket 1–4>` (e.g. `CODE,OK,2,PAW,3`), and `CODE,CLUE` with the same fields: a clue the console keeps without showing it (resent after a reconnect).
-  - `CODE,IN,<cable>`: a cable is plugged into the right socket.
-  - The finale ends with the existing `END,DEFUSED`.
-- **Entry:** the knob picks the digit and ▶ adds it; after the 3rd digit the console sends `CODE,TRY` and ignores buttons for up to 2 s while it waits for the answer.
-- **Recalling clues:** ◀ with nothing entered shows the clues again, one per press (the 2-button board has no ▲). The emblem is a custom glyph.
-- **Screens:**
-```
-SEGMENT 2 OF 4          ← entering
-[4]  47_   14:59
-▣ PAW -> III            ← a new clue (5 s), or a recalled one ("CLUE 2/4")
-CABLE2 OUT 14:59
-WRONG SEGMENT!          ← 1.5 s (with the −15s flash)
-PLUG IN CABLES          ← every cable out; any button shows the clues
-IN 2/4     14:59
-```
-- **Segments** come from the run's seed, so each case's plaque shows its emblem and segment as soon as its wing is solved. A segment entered twice shows its clue again, without a penalty.
-- **Cables:** a cable floats in front of its case once ejected. It stays where it's let go, without falling. Pushed within 8 cm of a socket:
+- **Cables:** a released cable floats in front of its case. It stays where it's let go, without falling. Pushed within 8 cm of a socket:
   - the right socket takes it, and the socket's ring turns green;
   - a wrong socket sparks, throws the cable 30 cm back out and costs −15 s. It can't be retried in that socket until it has moved away.
 - **Sockets** I–IV sit on top of the bomb, in red, blue, green and yellow, labelled on a strip behind them. All 4 in: defused 1.5 s later.
@@ -353,7 +335,7 @@ RAM budget (Uno, 2 KB): strip 30 × 3 = 90 B, LCD buffer 32 B, quiz options 4 ×
 | 3 | Glass wall: what happens when the gap closes | Hits reset to 0, a new 2-minute window after 5 s |
 | 4 | Sequence: length, and new sequences after an error? | 4 + 4 on Normal; same sequences (new ones on Hard) |
 | 5 | Maat: question source, options per question, after a fall | ≥ 25 questions, 2–4 options; new question for the failed row, solved rows stay |
-| 6 | Finale: segment format, entry method, clue format | 3 digits per segment, any order, knob + ▶/◀; clue = emblem → socket I–IV |
+| 6 | Finale: how cables are found and placed | No code entry (owner, 12 Dec 2026): each case releases its cable; grabbing it shows emblem → socket I–IV on the LCD |
 | 7 | Can wings be done out of order? | No: one exhibit awake at a time, in GDD order |
 | 8 | Language of questions and UI | English (all text in string tables, so other languages can be added) |
 | 9 | The buzzer and the 2 single LEDs (not in the GDD) | Buzzer used for feedback; LEDs show whose turn when there's no strip |

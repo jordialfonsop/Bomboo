@@ -176,10 +176,16 @@
                 <Button Content="▲" Width="52" Click="Press_Click" Tag="U"/>
                 <Button Content="▼" Width="52" Click="Press_Click" Tag="D"/>
                 <Button Content="▶" Width="52" Click="Press_Click" Tag="R"/>
-                <TextBlock Text="Knob" VerticalAlignment="Center" Margin="12,0,8,8"/>
-                <Slider x:Name="Knob" Width="260" Minimum="0" Maximum="1023" Value="512" VerticalAlignment="Center" Margin="0,0,0,8" ValueChanged="Knob_Changed"/>
                 <Button Content="Unplug" Click="Unplug_Click" Margin="12,0,8,8"/>
                 <Button Content="Plug in" Click="Replug_Click"/>
+              </StackPanel>
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="Knob A0 (digit)" VerticalAlignment="Center" Margin="0,0,8,8"/>
+                <Slider x:Name="Knob" Tag="0" Width="150" Minimum="0" Maximum="1023" Value="512" VerticalAlignment="Center" Margin="0,0,12,8" ValueChanged="Knob_Changed"/>
+                <TextBlock Text="Knob A1 (slot)" VerticalAlignment="Center" Margin="0,0,8,8"/>
+                <Slider x:Name="SlotKnob" Tag="1" Width="150" Minimum="0" Maximum="1023" Value="512" VerticalAlignment="Center" Margin="0,0,12,8" ValueChanged="Knob_Changed"/>
+                <TextBlock Text="Potentiometer A2 (answer)" VerticalAlignment="Center" Margin="0,0,8,8"/>
+                <Slider x:Name="PotSlider" Tag="2" Width="150" Minimum="0" Maximum="1023" Value="1023" VerticalAlignment="Center" Margin="0,0,0,8" ValueChanged="Knob_Changed"/>
               </StackPanel>
               <TextBlock Style="{StaticResource Small}" Text="It behaves like the real board: its screen is shown on the Play tab."/>
             </StackPanel>

@@ -5,13 +5,12 @@ namespace Bomboo.Net
 {
     /// <summary>
     /// The bomb console's QUIZ mode as the firmware runs it (firmware/BombooBomb/ModeQuiz.h), for the Editor's fake
-    /// bridge and tests: QOPT lines fill the options, QUIZ,ROW makes them live; the knob browses them (one band
-    /// each) and ▶ sends QUIZ,PICK (400 ms lockout), after which the LCD says which way to go.
+    /// bridge and tests: QOPT lines fill the options, QUIZ,ROW makes them live; the potentiometer (A2) browses them
+    /// (one band each). No button: each move to another option sends QUIZ,PICK, so the VR marker follows the LCD.
     /// </summary>
     public sealed class QuizConsole
     {
-        public enum Phase { Wait, Browse, Picked, Crossed, Fell }
-        public const int LockoutMs = 400;
+        public enum Phase { Wait, Browse, Crossed, Fell }
 
         public Phase State { get; private set; }
         public int Count { get; private set; }
@@ -19,8 +18,6 @@ namespace Bomboo.Net
         public int PickedOption { get; private set; } = -1;
         readonly string[] _opts = new string[4];
         readonly bool[] _left = new bool[4];
-        long _lastPick = long.MinValue / 2;
-        int _pickedAtBand = -1;
 
         public void Reset() { State = Phase.Wait; Count = 0; }
 
@@ -32,34 +29,38 @@ namespace Bomboo.Net
             _left[i] = left;
         }
 
-        public void Live(int row) { Row = row; State = Phase.Browse; }
+        /// <summary>QUIZ,ROW: the row goes live and the option under the potentiometer is sent.</summary>
+        public void Live(int row, int pot, List<string> outLines)
+        {
+            Row = row;
+            State = Phase.Browse;
+            PickedOption = OptionAt(pot);
+            outLines?.Add($"QUIZ,PICK,{PickedOption}");
+        }
         public void Crossed(int row) { Row = row; State = Phase.Crossed; }
         public void Fell(int row) { Row = row; State = Phase.Fell; }
 
-        /// <summary>The option under the knob (one equal band per option).</summary>
-        public int OptionAt(int knob) => Count == 0 ? 0 : Math.Min(Count - 1, knob * Count / 1024);
+        /// <summary>The option under the potentiometer (one equal band per option).</summary>
+        public int OptionAt(int pot) => Count == 0 ? 0 : Math.Min(Count - 1, pot * Count / 1024);
 
-        public void Press(BombButton button, int knob, long nowMs, List<string> outLines)
+        /// <summary>The potentiometer moved: QUIZ,PICK when it's on another option.</summary>
+        public void Pot(int pot, List<string> outLines)
         {
-            if (button != BombButton.Right || (State != Phase.Browse && State != Phase.Picked) || Count == 0) return;
-            if (nowMs - _lastPick < LockoutMs) return;
-            _lastPick = nowMs;
-            PickedOption = OptionAt(knob);
-            _pickedAtBand = PickedOption;
-            State = Phase.Picked;
-            outLines.Add($"QUIZ,PICK,{PickedOption}");
+            if (State != Phase.Browse || Count == 0) return;
+            int o = OptionAt(pot);
+            if (o == PickedOption) return;
+            PickedOption = o;
+            outLines.Add($"QUIZ,PICK,{o}");
         }
 
-        public string[] Rows(int knob, string timer)
+        public string[] Rows(int pot, string timer)
         {
             string top, bottom = "";
-            int i = OptionAt(knob);
-            if (State == Phase.Picked && i != _pickedAtBand) State = Phase.Browse;   // the knob moved on
+            int i = OptionAt(pot);
             switch (State)
             {
                 case Phase.Browse:
-                case Phase.Picked:
-                    top = State == Phase.Picked ? (_left[PickedOption] ? "GO LEFT!" : "GO RIGHT!") : $"> {(_opts[i] ?? "").PadRight(12)} {(_left[i] ? 'L' : 'R')}";
+                    top = $"> {(_opts[i] ?? "").PadRight(12)} {(_left[i] ? 'L' : 'R')}";
                     bottom = $"OPT{i + 1}/{Count} R{Row + 1}";
                     break;
                 case Phase.Crossed: top = $"ROW {Row + 1} CROSSED!"; break;

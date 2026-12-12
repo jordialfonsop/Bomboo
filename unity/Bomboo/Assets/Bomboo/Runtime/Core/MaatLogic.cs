@@ -5,7 +5,7 @@ namespace Bomboo.Core
 {
     /// <summary>
     /// Exhibit 4, the Trials of Maat (GAMEPLAY_PLAN §4.4): 5 rows of paired tiles over a chasm. Each row has a
-    /// question (the Explorer reads it aloud; the Defuser browses its options on the LCD, each linked to a side).
+    /// question (the Explorer reads it aloud; the Defuser tilts between its two options on the LCD, one per tile).
     /// The tile on the right option's side holds; the other drops the Explorer, who walks back to the start; that
     /// row gets a new question, and crossed rows stay solid. No time penalty. Questions don't repeat in a run.
     /// </summary>
@@ -61,13 +61,14 @@ namespace Bomboo.Core
             if (_next >= _deck.Length) Shuffle();     // a very unlucky run: the bank starts over
             var q = _bank[_deck[_next++]];
             Asked++;
-            var left = new bool[q.options.Length];
-            left[q.correct] = _rng.Chance(0.5);
-            // The wrong options go either way, but at least one points to the other tile.
-            int other = (q.correct + 1 + _rng.Next(q.options.Length - 1)) % q.options.Length;
-            for (int i = 0; i < left.Length; i++)
-                if (i != q.correct) left[i] = i == other ? !left[q.correct] : _rng.Chance(0.5);
-            return new Row { Question = q, Left = left };
+            // Two options, one per tile: the right answer and one wrong one from the bank's question. Option 0 is
+            // the left tile's, option 1 the right tile's, so tilting the sensor one way or the other picks a side.
+            int wrong = (q.correct + 1 + _rng.Next(q.options.Length - 1)) % q.options.Length;
+            bool rightOnLeft = _rng.Chance(0.5);
+            var two = rightOnLeft
+                ? new MaatQuestion(q.text, 0, q.options[q.correct], q.options[wrong])
+                : new MaatQuestion(q.text, 1, q.options[wrong], q.options[q.correct]);
+            return new Row { Question = two, Left = new[] { true, false } };
         }
 
         /// <summary>▶ on option <paramref name="option"/> (QUIZ,PICK). Returns false if there's no such option.</summary>

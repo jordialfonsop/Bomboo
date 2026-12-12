@@ -68,7 +68,7 @@ tools/             docs-pdf (builds the plan PDF), lcd-icons (LCD pixel art), lc
 |---|---|
 | **Meta Quest 3** and its 2 controllers | With **Developer Mode** on (needs a Meta developer account) |
 | **Windows laptop** | Runs Bomboo Control; plugged into power |
-| **Bomb console** | Arduino Uno + Seeed Grove Base Shield with a Grove LCD RGB Backlight (16×2, on an I2C port), a potentiometer (A2, the dial), two rotary knobs (A0, A1, not used yet), 2 buttons (D6, D7), a Grove LED Bar (D8), 2 LEDs (D3, D5) and a buzzer (D4, muted by default). Wiring below. The game adapts to what the board reports |
+| **Bomb console** | Arduino Uno + Seeed Grove Base Shield with a Grove LCD RGB Backlight (16×2, on an I2C port), two rotary knobs (ports A0 and A3), a 3-axis accelerometer for tilt (on an I2C port), 2 buttons (D6, D7), a Grove LED Bar (D8), 2 LEDs (D3, D5) and a buzzer (D4, muted by default). Wiring below. The game adapts to what the board reports |
 | USB cable | Arduino to laptop |
 | **Wi-Fi the laptop and Quest share** | A laptop hotspot or a small travel router is best: shared or public Wi-Fi often blocks devices from talking to each other |
 | **A room** | At least **3 × 3 m of free floor** (4 × 4 m is better), scanned in the headset's Space Setup **with its furniture**. Plus a table and chair for the Defuser |
@@ -78,15 +78,16 @@ tools/             docs-pdf (builds the plan PDF), lcd-icons (LCD pixel art), lc
 | Grove port | Module | Notes |
 |---|---|---|
 | **I2C** (any of the 4) | Grove **LCD RGB Backlight** 16×2 | An I2C module: it must go on an I2C port, never a D or A port. Addresses 0x3E (text) and 0x62 (backlight) |
-| **A2** | **Potentiometer** (the dial) | Read with `analogRead`, smoothed |
-| **A0**, **A1** | **Rotary angle sensors** | Fitted; not used by the game yet |
+| **I2C** (any free one) | Grove **3-Axis Digital Accelerometer** (MMA7660, address 0x4C) | The **tilt** control for the Trials of Maat. An I2C module: on an analog port it reads nothing. Only its tilt is used |
+| **A0** | **Right knob** (rotary angle sensor) | The Safe's digit, the Sequence's direction. Its module puts the signal on the port's 2nd line, so the firmware reads pin **A1** |
+| **A3** | **Left knob** (rotary angle sensor) | The Safe's slot. Not in port A1: ports A0 and A1 share pin A1, so two knobs there mix into one reading |
 | **D8** | **Grove LED Bar** (10 segments) | Data on D8, clock on D9. The timing bar in the Glass Wall, the time left in play |
 | **D6** | **Button 1** = ◀ | Active HIGH (the module has its own pull-down) |
 | **D7** | **Button 2** = ▶ | Active HIGH |
 | **D3** | **LED 1** | HIGH = on |
 | **D5** | **LED 2** | HIGH = on |
 | **D4** | **Buzzer** | Muted in the firmware (`BUZ_ENABLED 0`) |
-| *free: D2, A3* | *(optional) 2 more buttons* | For the ▲ ▼ of a D-pad; set `BTN_COUNT 4`. Nothing needs them |
+| *free: D2, A2 port* | *(optional) 2 more buttons* | For the ▲ ▼ of a D-pad; set `BTN_COUNT 4` and their pins in `Config.h`. Nothing needs them |
 
 - Set the shield's **VCC switch to 5V**.
 - Each Grove digital port carries two lines (Dn and Dn+1); every module above uses only one, so neighbouring ports are fine.
@@ -222,9 +223,9 @@ When a light isn't green, its card and the banner say what to do (plug the conso
 
 > **Explorer**, you're inside a museum at night. A bomb is ticking in the Main Hall. The museum's exhibits are in this room: walk to them for real. You can grab, throw and press things, but you can't see the bomb console.
 >
-> **Defuser**, you have the bomb console: a screen, a knob and buttons. You can't see the museum.
+> **Defuser**, you have the bomb console: a screen, two knobs, a tilt sensor and two buttons. You can't see the museum.
 >
-> The screen shows the symbol of the wing to visit next. Describe it; the Explorer finds the matching wing. Solve its exhibit together, and a glass case opens. Open all four, enter their codes, plug the cables into the bomb, and it's defused.
+> The screen shows the symbol of the wing to visit next. Describe it; the Explorer finds the matching wing. Solve its exhibit together, and a glass case opens. Open all four, then tell the Explorer which socket each cable goes in, and it's defused.
 >
 > Mistakes cost time. Keep talking!
 
@@ -241,7 +242,9 @@ When a light isn't green, its card and the banner say what to do (plug the conso
 - **Wrist menu:** the menu button on the left controller opens it above your left wrist. In the lobby it picks the difficulty (**EASY**, **NORMAL**, **HARD**) and offers **RESUME RUN** after a crash. During a run it has **PAUSE**. It also shows the connection status.
 
 **Defuser (on the bomb console).**
-- **Knob:** picks a digit, an option or a direction, depending on the screen.
+- **Right knob:** picks a digit (the Safe) or a direction (the Sequence). Its lowest point is the smallest value, its highest the largest.
+- **Left knob:** picks which of the Safe's 4 slots the digit goes in.
+- **Tilt sensor:** tilt it one way or the other to pick an answer in the Trials of Maat.
 - **▶ (right button):** confirms.
 - **◀ (left button):** goes back or recalls information, depending on the screen.
 - With the planned 4-button board, **▲ ◀ ▶ ▼** work as a D-pad, and holding **▼** for 1 s shows the current wing's symbol again.
@@ -297,10 +300,10 @@ When the Explorer **steps up to the right wing**, its lamps come on and the LCD 
 
 A landscape painting in a gold frame hangs in the wing. **The Explorer swings it open** like a door, revealing a green safe with a dial.
 
-- The safe needs a **4-digit combination**.
-- **The Defuser turns the knob**: the safe's dial in the museum turns with it, and the digit shows on the LCD.
-- When the dial is on the right digit, **a small lamp on the safe glows green**, which only the Explorer can see. The Explorer says "stop!".
-- **The Defuser presses ▶** to lock the digit in. A right digit lights up; a wrong one costs 15 s.
+- The safe needs a **4-digit combination**, entered one slot at a time in any order. The LCD shows `SAFE   SLOT 2/4` over the digit and the slots, like `[7]  3___`.
+- **The Defuser turns the left knob** to choose a slot (min = slot 1, max = slot 4) and **the right knob** to choose its digit (min = 0, max = 9). The safe's dial in the museum turns with the right knob.
+- When the dial shows that slot's right digit, **a small lamp on the safe glows green**, which only the Explorer can see. The Explorer says "stop!".
+- **The Defuser presses ▶** to lock the digit in. A right digit stays in its slot; a wrong one costs 15 s.
 
 After four digits the safe door swings open and the first display case unlocks.
 
@@ -333,7 +336,7 @@ A carved black stone stands in the wing, with arrow carvings, an "eye" gem and f
 2. **Hide.** When both are ready, the Explorer pokes **the eye**. The carvings fade and the LCD hides the colours.
 3. **Take turns.** The two sequences interleave: **colour 1, direction 1, colour 2, direction 2…**
    - On the Explorer's turn (the stone's lamp glows blue; the LCD says `VR TURN`), the Defuser **calls out the colour** and the Explorer **pokes that gem**.
-   - On the Defuser's turn (amber; the LCD says `YOUR TURN`), the Explorer **calls out the direction** and the Defuser enters it: **turn the knob** to the arrow and press **▶** (with 4 buttons, press that arrow).
+   - On the Defuser's turn (amber; the LCD says `YOUR TURN`), the Explorer **calls out the direction** and the Defuser enters it: **turn the right knob** to the arrow and press **▶** (with 4 buttons, press that arrow).
 
 A wrong step, or acting out of turn, costs 15 s and goes back to **Memorise** with the same sequences (new ones on Hard). The full chain powers the stone down and unlocks the third case.
 
@@ -343,13 +346,13 @@ A wrong step, or acting out of turn, costs 15 s and goes back to **Memorise** wi
 
 | | |
 |---|---|
-| ![The console browsing answers](docs/screenshots/lcd_07_maat_browse.png) | ![The console after picking an answer](docs/screenshots/lcd_08_maat_picked.png) |
+| ![The console browsing answers](docs/screenshots/lcd_07_maat_browse.png) | |
 
 This wing is on the floor: a bridge of **5 rows of paired sandstone tiles** over a pit that seems sunk into your floor, ending at a platform with two obelisks and the fourth display case. In each row **one tile holds and the other crumbles**.
 
 1. A question floats over the next row on a papyrus tablet (`ROW 1 OF 5` and the question). **The Explorer reads it aloud.** They don't see the answers.
-2. **The Defuser turns the knob** to go through the possible answers on the LCD. Each one shows the side it belongs to, **L** or **R**.
-3. When they agree on an answer, **the Defuser presses ▶**. The LCD shows `GO LEFT!` or `GO RIGHT!`, and a faint marker lights that tile.
+2. **The Defuser tilts the sensor** one way or the other to see the two answers on the LCD, one per tile. Each shows its side, **L** or **R**. No button: the answer showing is the pick, and a faint marker lights its tile.
+3. When they agree on an answer, the Defuser tells the Explorer its side.
 4. **The Explorer steps onto that tile** ("left" is the Explorer's left, facing along the bridge).
    - **Right tile:** it turns gold, and the next row's question appears.
    - **Wrong tile:** it cracks, the view fades, and a lit path leads the Explorer back to the start. Rows already crossed stay solid; the failed row gets a new question. A fall costs no time, apart from the walk back.
@@ -362,19 +365,17 @@ Reaching the far platform unlocks the fourth case.
 
 | | |
 |---|---|
-| ![An open case with its cable and code plaque](docs/screenshots/09_case_plaque_cable.png) | ![The bomb's four sockets](docs/screenshots/07_bomb_sockets.png) |
+| ![An open case with its cable and emblem plaque](docs/screenshots/09_case_plaque_cable.png) | ![The bomb's four sockets](docs/screenshots/07_bomb_sockets.png) |
 
 | | |
 |---|---|
-| ![The console entering a code](docs/screenshots/lcd_09_code_entry.png) | ![The console showing a cable's socket](docs/screenshots/lcd_10_code_clue.png) |
+| ![The console showing a cable's socket](docs/screenshots/lcd_10_code_clue.png) | |
 
-All four display cases are open. Each one holds a **cable** with a brass plug in its wing's colour and symbol, and a brass **plaque with a 3-digit code**. The bomb has four sockets on top, numbered **I II III IV** in red, blue, green and yellow.
+All four display cases are open, and each has released its **cable**: a brass plug in its wing's colour, with its wing's symbol (the plaque shows the same emblem). The bomb has four sockets on top, numbered **I II III IV** in red, blue, green and yellow. There's no code to enter.
 
-1. **The Explorer reads a code aloud** from any plaque, in any order.
-2. **The Defuser enters it**: turn the knob to each digit and press **▶** to add it (**◀** deletes the last digit). After the third digit the console checks it.
-   - **Right code:** that case releases its cable, and the LCD shows its socket for 5 s, e.g. `PAW -> III`. With nothing entered, **◀** shows the clues again.
-   - **Wrong code:** −15 s.
-3. **The Defuser tells the Explorer** which socket the cable goes in. **The Explorer takes the cable** from its case, carries it to the bomb and **pushes it into that socket**.
+1. **The Explorer takes a cable** from any case.
+2. The moment it's grabbed, **the LCD shows where it goes**, e.g. `# PAW -> III` over `CABLE 2`: that cable's emblem and its socket. Any button shows the hints found so far again.
+3. **The Defuser tells the Explorer** which socket. **The Explorer carries the cable** to the bomb and **pushes it into that socket**.
    - **Right socket:** it clicks in, and the socket's ring turns green.
    - **Wrong socket:** sparks, the cable pops back out, and −15 s.
 

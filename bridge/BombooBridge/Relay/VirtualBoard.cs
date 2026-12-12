@@ -36,29 +36,37 @@ public sealed class VirtualBoard : IBoardConnection
     public string Mode { get; private set; } = "CONNECTING";
     public string Nav { get; private set; } = "";
     public string Strip { get; private set; } = "OFF";
+    /// <summary>Knob A0: the Safe's digit, the Sequence's direction (0–1023).</summary>
     public int Knob { get; private set; } = 512;
+    /// <summary>Knob A1: the Safe's slot (0–1023).</summary>
+    public int SlotKnob { get; private set; } = 512;
+    /// <summary>The potentiometer on A2: the Trials of Maat's answer (0–1023).</summary>
+    public int Pot { get; private set; } = 1023;
     public bool LobbyPressed { get; private set; }
 
-    // SAFE mode (Exhibit 1), as firmware/BombooBomb/ModeSafe.h: digit under the knob, digits entered.
+    // SAFE mode (Exhibit 1), as firmware/BombooBomb/ModeSafe.h: knob A0's digit, knob A1's slot, the slots opened.
     public int SafeDigits { get; private set; }
+    /// <summary>Per slot: its digit once opened, else '_'.</summary>
     public string SafeEntered { get; private set; } = "";
     public int SafeDigit { get; private set; } = -1;
-    private int _safeTried = -1;
+    public int SafeSlot { get; private set; }
+    private int _safeTriedSlot = -1, _safeTriedDigit = -1;
     private long _lastTry = long.MinValue / 2;
-    public bool SafeDone => SafeDigits > 0 && SafeEntered.Length >= SafeDigits;
+    public bool SafeDone => SafeDigits > 0 && SafeEntered.IndexOf('_') < 0;
+    private int SlotAt() => SafeDigits <= 0 ? 0 : Math.Min(SafeDigits - 1, SlotKnob * SafeDigits / 1024);
 
     // CODE mode (Exhibit 5), as firmware/BombooBomb/ModeCode.h.
     public CodeConsole Code { get; } = new();
 
-    // QUIZ mode (Exhibit 4), as firmware/BombooBomb/ModeQuiz.h: the knob browses the options, ▶ picks one.
-    public string QuizPhase { get; private set; } = "WAIT";   // WAIT, BROWSE, PICKED, CROSSED, FELL
+    // QUIZ mode (Exhibit 4), as firmware/BombooBomb/ModeQuiz.h: the potentiometer browses the options; each move
+    // to another option sends QUIZ,PICK (no button).
+    public string QuizPhase { get; private set; } = "WAIT";   // WAIT, BROWSE, CROSSED, FELL
     public int QuizCount { get; private set; }
     public int QuizRow { get; private set; }
     private readonly string[] _quizOpts = new string[4];
     private readonly bool[] _quizLeft = new bool[4];
     private int _quizPicked = -1;
-    private long _quizLastPick = long.MinValue / 2;
-    private int QuizOptionAt() => QuizCount == 0 ? 0 : Math.Min(QuizCount - 1, Knob * QuizCount / 1024);
+    private int QuizOptionAt() => QuizCount == 0 ? 0 : Math.Min(QuizCount - 1, Pot * QuizCount / 1024);
 
     // SEQ mode (Exhibit 3), as firmware/BombooBomb/ModeSeq.h. The virtual board has 4 buttons: each is a direction.
     public string SeqPhase { get; private set; } = "WAIT";   // WAIT, SHOW, EXEC, ERR, DONE
@@ -204,7 +212,7 @@ public sealed class VirtualBoard : IBoardConnection
                 _penaltyUntil = long.MinValue; // a new screen ends a penalty flash
                 if (Mode == "LOBBY") { LobbyPressed = false; _timerValid = _timerRunning = false; Nav = ""; }
                 if (Mode == "PAUSE") StopTimer();
-                if (Mode == "SAFE") { SafeDigits = 0; SafeEntered = ""; _safeTried = -1; }
+                if (Mode == "SAFE") { SafeDigits = 0; SafeEntered = ""; _safeTriedSlot = _safeTriedDigit = -1; }
                 if (Mode == "SEQ") { SeqPhase = "WAIT"; SeqColours = ""; }
                 if (Mode == "QUIZ") { QuizPhase = "WAIT"; QuizCount = 0; }
                 if (Mode == "CODE") Code.Reset();
@@ -253,7 +261,12 @@ public sealed class VirtualBoard : IBoardConnection
                 _quizOpts[qi] = f[4].Length > 12 ? f[4][..12] : f[4];
                 _quizLeft[qi] = f[3] == "L";
                 return true;
-            case "QUIZ" when f.Length > 2 && f[1] == "ROW": QuizRow = ParseInt(f[2]); QuizPhase = "BROWSE"; return true;
+            case "QUIZ" when f.Length > 2 && f[1] == "ROW":
+                QuizRow = ParseInt(f[2]);
+                QuizPhase = "BROWSE";
+                _quizPicked = QuizOptionAt();
+                Say($"QUIZ,PICK,{_quizPicked}");
+                return true;
             case "QUIZ" when f.Length > 2 && f[1] == "OK": QuizRow = ParseInt(f[2]); QuizPhase = "CROSSED"; return true;
             case "QUIZ" when f.Length > 2 && f[1] == "FALL": QuizRow = ParseInt(f[2]); QuizPhase = "FELL"; return true;
             case "QUIZ" or "QOPT": return false;
@@ -297,15 +310,25 @@ public sealed class VirtualBoard : IBoardConnection
             case "SAFE" when f.Length > 2 && f[1] == "START":
                 int.TryParse(f[2], out var n);
                 SafeDigits = Math.Clamp(n, 1, 8);
-                SafeEntered = new string((f.Length > 3 ? f[3] : "").TakeWhile(char.IsAsciiDigit).Take(SafeDigits).ToArray());
-                _safeTried = -1;
+                var given = f.Length > 3 ? f[3] : "";
+                var slots = new char[SafeDigits];
+                for (int i = 0; i < SafeDigits; i++) slots[i] = i < given.Length && char.IsAsciiDigit(given[i]) ? given[i] : '_';
+                SafeEntered = new string(slots);
+                _safeTriedSlot = _safeTriedDigit = -1;
                 SafeDigit = DigitFor(Knob, -1);
+                SafeSlot = SlotAt();
                 Say($"DIAL,{SafeDigit}");
+                Say($"SLOT,{SafeSlot}");
                 return true;
             case "SAFE" when f.Length > 2 && (f[1] == "OK" || f[1] == "BAD"):
-                if (SafeDigits == 0 || SafeDone || !int.TryParse(f[2], out var idx) || idx != SafeEntered.Length) return false;
-                if (f[1] == "OK") SafeEntered += (char)('0' + (_safeTried >= 0 ? _safeTried : SafeDigit));
-                _safeTried = -1;
+                if (SafeDigits == 0 || !int.TryParse(f[2], out var idx) || idx < 0 || idx >= SafeDigits || SafeEntered[idx] != '_') return false;
+                if (f[1] == "OK")
+                {
+                    var e = SafeEntered.ToCharArray();
+                    e[idx] = (char)('0' + (idx == _safeTriedSlot && _safeTriedDigit >= 0 ? _safeTriedDigit : SafeDigit));
+                    SafeEntered = new string(e);
+                }
+                if (idx == _safeTriedSlot) _safeTriedSlot = _safeTriedDigit = -1;
                 return true;
             case "SAFE" or "PULSE" or "SEQ" or "QUIZ" or "CODE": return false; // the other exhibits: P4
             default: Say($"ERR,UNKNOWN,{f[0]}"); return false;
@@ -348,15 +371,8 @@ public sealed class VirtualBoard : IBoardConnection
             if (Mode == "CODE")
             {
                 var lines = new List<string>();
-                Code.Press(button, Knob, Clock(), lines);
+                Code.Press(button, Clock(), lines);
                 foreach (var l in lines) Say(l);
-            }
-            if (Mode == "QUIZ" && button == 'R' && (QuizPhase is "BROWSE" or "PICKED") && QuizCount > 0 && Clock() - _quizLastPick >= 400)
-            {
-                _quizLastPick = Clock();
-                _quizPicked = QuizOptionAt();
-                QuizPhase = "PICKED";
-                Say($"QUIZ,PICK,{_quizPicked}");
             }
             if (Mode == "SEQ" && SeqPhase == "EXEC" && Clock() - _seqLastEntry >= 400)
             {
@@ -370,28 +386,50 @@ public sealed class VirtualBoard : IBoardConnection
                 _flashUntil = Clock() + 250;
                 Say(_flashHit ? "PULSE,HIT" : "PULSE,MISS");
             }
-            if (Mode == "SAFE" && button == 'R' && SafeDigits > 0 && !SafeDone && Clock() - _lastTry >= 400)
+            if (Mode == "SAFE" && button == 'R' && SafeDigits > 0 && !SafeDone && SafeEntered[SafeSlot] == '_' && Clock() - _lastTry >= 400)
             {
                 _lastTry = Clock();
-                _safeTried = SafeDigit;
-                Say($"SAFE,TRY,{SafeEntered.Length},{SafeDigit}");
+                _safeTriedSlot = SafeSlot;
+                _safeTriedDigit = SafeDigit;
+                Say($"SAFE,TRY,{SafeSlot},{SafeDigit}");
             }
         }
     }
 
-    /// <summary>Turns the knob (0–1023).</summary>
-    public void Turn(int delta)
+    /// <summary>
+    /// Turns a control by <paramref name="delta"/> (0–1023 range): 0 = knob A0 (digit, direction), 1 = knob A1
+    /// (the Safe's slot), 2 = the potentiometer on A2 (Maat's answer); -1 = the one the current exhibit turns
+    /// most (the potentiometer in the Trials of Maat, knob A0 otherwise).
+    /// </summary>
+    public void Turn(int delta, int control = -1)
     {
-        Knob = Math.Clamp(Knob + delta, 0, 1023);
         lock (_gate)
         {
+            if (control < 0) control = Mode == "QUIZ" ? 2 : 0;
+            if (control == 1) SlotKnob = Math.Clamp(SlotKnob + delta, 0, 1023);
+            else if (control == 2) Pot = Math.Clamp(Pot + delta, 0, 1023);
+            else Knob = Math.Clamp(Knob + delta, 0, 1023);
             if (Mode == "SAFE" && SafeDigits > 0)
             {
                 int d = DigitFor(Knob, SafeDigit);
                 if (d != SafeDigit) { SafeDigit = d; Say($"DIAL,{d}"); }
+                int sl = SlotAt();
+                if (sl != SafeSlot) { SafeSlot = sl; Say($"SLOT,{sl}"); }
+            }
+            if (Mode == "QUIZ" && QuizPhase == "BROWSE" && QuizCount > 0)
+            {
+                int o = QuizOptionAt();
+                if (o != _quizPicked) { _quizPicked = o; Say($"QUIZ,PICK,{o}"); }
             }
         }
         DisplayChanged?.Invoke();
+    }
+
+    /// <summary>Sets a control to an absolute value (0–1023); see <see cref="Turn"/>.</summary>
+    public void SetControl(int control, int value)
+    {
+        int now = control == 1 ? SlotKnob : control == 2 ? Pot : Knob;
+        Turn(Math.Clamp(value, 0, 1023) - now, control);
     }
 
     // ---------- What the Defuser sees ----------
@@ -426,22 +464,17 @@ public sealed class VirtualBoard : IBoardConnection
                 case "PAUSE": Row(0, "     PAUSED"); Time(); break;
                 case "END": Row(0, Defused ? "*** DEFUSED ***" : "* * B O O M * *"); Text(0, 1, "> = AGAIN"); Time(); break;
                 case "CODE":
-                    var code = Code.Rows(Knob, Clock(), "");
+                    var code = Code.Rows(Clock(), "");
                     Row(0, code[0]);
                     Text(0, 1, code[1][..11]);
                     Time();
                     break;
                 case "QUIZ":
                     int qo = QuizOptionAt();
-                    if (QuizPhase == "PICKED" && qo != _quizPicked) QuizPhase = "BROWSE";   // the knob moved on
                     switch (QuizPhase)
                     {
                         case "BROWSE":
                             Row(0, $"> {(_quizOpts[qo] ?? "").PadRight(12)} {(_quizLeft[qo] ? 'L' : 'R')}");
-                            Text(0, 1, $"OPT{qo + 1}/{QuizCount} R{QuizRow + 1}");
-                            break;
-                        case "PICKED":
-                            Row(0, _quizLeft[_quizPicked] ? "GO LEFT!" : "GO RIGHT!");
                             Text(0, 1, $"OPT{qo + 1}/{QuizCount} R{QuizRow + 1}");
                             break;
                         case "CROSSED": Row(0, $"ROW {QuizRow + 1} CROSSED!"); break;
@@ -462,7 +495,7 @@ public sealed class VirtualBoard : IBoardConnection
                             break;
                         case "EXEC":
                             Row(0, (SeqVrTurn ? "VR TURN" : "YOUR TURN").PadRight(11) + (SeqTotal > 0 ? $"{SeqStep + 1}/{SeqTotal}" : ""));
-                            Text(0, 1, " # # # #");             // the arrow glyphs; 4 buttons, so no knob cursor
+                            Text(0, 1, " # # # #");             // the arrow glyphs; any button enters a direction here
                             break;
                         case "ERR": Row(0, "WRONG! RESTART"); break;
                         case "DONE": Row(0, "SEQUENCE DONE!"); break;
@@ -484,8 +517,8 @@ public sealed class VirtualBoard : IBoardConnection
                     Row(1, $"HITS {PulseHits}/3 GAP{gap / 60}:{gap % 60:00}");
                     break;                                // no run timer: it stays on the bomb in VR here
                 case "SAFE" when SafeDigits > 0:
-                    Row(0, SafeDone ? "SAFE   OPEN!" : $"SAFE   DIGIT {SafeEntered.Length + 1}/{SafeDigits}");
-                    Text(0, 1, $"[{(SafeDigit < 0 ? " " : SafeDigit.ToString())}]  " + SafeEntered.PadRight(SafeDigits, '_'));
+                    Row(0, SafeDone ? "SAFE   OPEN!" : $"SAFE   SLOT {SafeSlot + 1}/{SafeDigits}");
+                    Text(0, 1, $"[{(SafeDigit < 0 ? " " : SafeDigit.ToString())}]  " + SafeEntered);
                     Time();
                     break;
                 default:
@@ -533,7 +566,7 @@ public sealed class VirtualBoard : IBoardConnection
         var sb = new StringBuilder();
         sb.AppendLine($"  ┌────────────────┐  backlight {Backlight.R},{Backlight.G},{Backlight.B}");
         sb.AppendLine($"  │{rows[0]}│  strip {Strip}");
-        sb.AppendLine($"  │{rows[1]}│  knob {Knob}");
+        sb.AppendLine($"  │{rows[1]}│  knobs A0 {Knob}, A1 {SlotKnob}, pot A2 {Pot}");
         sb.Append("  └────────────────┘");
         return sb.ToString();
     }

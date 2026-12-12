@@ -75,7 +75,7 @@
 < LCD,0,TRIALS OF MAAT
 < LCD,1,GET READY  10:00
 
-== the safe (exhibit 1): the knob's digit, the digits entered, the timer
+== the safe (exhibit 1): knob A0's digit, knob A1's slot, the slots opened, the timer
 > #50,MODE,SAFE
 < ACK,50
 > #51,TMR,600000
@@ -83,15 +83,16 @@
 > #52,SAFE,START,4,37
 < ACK,52
 < DIAL,?
+< SLOT,?
 > LCD?
-< LCD,0,SAFE   DIGIT 3/4
+< LCD,0,SAFE   SLOT ?/4
 < LCD,1,[?]  37__  10:00
 > #53,SAFE,OK,0
 < ACK,53
 > #54,SAFE,BAD,2
 < ACK,54
 > LCD?
-< LCD,0,SAFE   DIGIT 3/4
+< LCD,0,SAFE   SLOT ?/4
 < LCD,1,[?]  37__  10:00
 > #55,SAFE,OK,2
 < ACK,55
@@ -205,6 +206,7 @@
 < LCD,1,GET READY  10:00
 > #96,QUIZ,ROW,3
 < ACK,96
+< QUIZ,PICK,?
 > LCD?
 < LCD,0,> *
 < LCD,1,OPT?/2 R4  10:00
@@ -223,7 +225,7 @@
 > #100,TMR,600000
 < ACK,100
 
-== the cable defusal (exhibit 5): segment entry, a clue with its emblem, a wrong segment, all out, plugged
+== the cable defusal (exhibit 5): no code entry; a grabbed cable's hint with its emblem, the kept hints, plugged
 > #110,CODE,START,3,4
 < ACK,110
 > #111,MODE,CODE
@@ -235,18 +237,18 @@
 > #114,CODE,START,3,4
 < ACK,114
 > LCD?
-< LCD,0,SEGMENT 1 OF 4
-< LCD,1,[?]  ___   10:00
+< LCD,0,CABLE DEFUSAL
+< LCD,1,GRAB CABLE 10:00
 > #115,CODE,BAD
 < ACK,115
 > LCD?
-< LCD,0,WRONG SEGMENT!
-< LCD,1,           10:00
+< LCD,0,CABLE DEFUSAL
+< LCD,1,GRAB CABLE 10:00
 > #116,CODE,OK,2,PAW,3
 < ACK,116
 > LCD?
 < LCD,0,# PAW -> III
-< LCD,1,CABLE2 OUT 10:00
+< LCD,1,CABLE 2    10:00
 > #117,CODE,CLUE,1,FRAME,4
 < ACK,117
 > #118,CODE,CLUE,3,FOSSIL,1
@@ -256,7 +258,7 @@
 > #120,CODE,IN,2
 < ACK,120
 > LCD?
-< LCD,0,PLUG IN CABLES
+< LCD,0,CABLE DEFUSAL
 < LCD,1,IN 1/4     10:00
 > #121,MODE,QUIZ
 < ACK,121

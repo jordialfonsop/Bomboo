@@ -12,6 +12,7 @@ namespace Bomboo.Bridge.Relay;
 /// == name of the next check
 /// &gt; line sent to the board
 /// &lt; line the board must send back (a trailing * matches anything after it)
+/// &lt;? line the board may send here, or not (e.g. what only some hardware sends)
 /// </code>
 /// Expected lines must arrive in order, each within 500 ms. Button edges (<c>BTN,…</c>) are skipped, since
 /// someone may touch the console; any other line nobody expected fails the check.
@@ -43,9 +44,11 @@ public static class Conformance
             say?.Invoke($"  FAIL {name}: {why}");
         }
 
-        bool Next(out string line)
+        string? pushedBack = null;
+        bool Next(out string line, TimeSpan? wait = null)
         {
-            var until = DateTime.UtcNow + Wait;
+            if (pushedBack != null) { line = pushedBack; pushedBack = null; return true; }
+            var until = DateTime.UtcNow + (wait ?? Wait);
             while (DateTime.UtcNow < until)
             {
                 if (!board.TryReadLine(until - DateTime.UtcNow, out line)) break;
@@ -58,6 +61,7 @@ public static class Conformance
 
         void Drain()
         {
+            if (pushedBack != null) { Fail($"unexpected '{pushedBack}'"); pushedBack = null; }
             while (board.TryReadLine(TimeSpan.FromMilliseconds(60), out var extra))
                 if (!extra.StartsWith("BTN,", StringComparison.Ordinal)) Fail($"unexpected '{extra}'");
         }
@@ -76,6 +80,12 @@ public static class Conformance
                 continue;
             }
             if (l.StartsWith("> ")) { board.WriteLine(Shift(l[2..], "#", seqOffset)); continue; }
+            if (l.StartsWith("<? "))
+            {
+                var maybe = Shift(l[3..], "ACK,", seqOffset);
+                if (Next(out var got, TimeSpan.FromMilliseconds(150)) && !Matches(maybe, got)) pushedBack = got;
+                continue;
+            }
             if (l.StartsWith("< "))
             {
                 var want = Shift(l[2..], "ACK,", seqOffset);

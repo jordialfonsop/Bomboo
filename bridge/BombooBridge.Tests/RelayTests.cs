@@ -179,7 +179,7 @@ public class VirtualBoardTests
     }
 
     [Fact]
-    public void Safe_mode_sends_the_dial_digit_and_tries_like_the_firmware()
+    public void Safe_mode_reads_the_digit_knob_and_the_slot_knob_like_the_firmware()
     {
         long now = 0;
         var b = new VirtualBoard { Clock = () => now };
@@ -193,32 +193,37 @@ public class VirtualBoardTests
 
         b.WriteLine("#2,MODE,SAFE");
         b.WriteLine("#3,TMR,899000");
-        b.Turn(1023 - b.Knob);                         // knob to 9
+        b.SetControl(0, 1023);                         // knob A0 to 9
+        b.SetControl(1, 0);                            // knob A1 to slot 1
         b.WriteLine("#4,SAFE,START,4");
         Drain();
-        Assert.Equal(["DIAL,9"], got);
-        Assert.Equal(["SAFE   DIGIT 1/4", "[9]  ____  14:59"], b.LcdRows());
+        Assert.Equal(["DIAL,9", "SLOT,0"], got);
+        Assert.Equal(["SAFE   SLOT 1/4 ", "[9]  ____  14:59"], b.LcdRows());
 
         got.Clear();
-        b.Turn(-300);                                  // 723 → digit 7
+        b.Turn(-300, 0);                               // 723 → digit 7
+        b.SetControl(1, 800);                          // slot 4
         b.Press('R');
         b.Press('R');                                  // within 400 ms: ignored
         Drain();
-        Assert.Equal(["DIAL,7", "SAFE,TRY,0,7"], got);
+        Assert.Equal(["DIAL,7", "SLOT,3", "SAFE,TRY,3,7"], got);
 
-        b.WriteLine("#5,SAFE,OK,0");
-        Assert.Equal("[7]  7___  14:59", b.LcdRows()[1]);
+        b.WriteLine("#5,SAFE,OK,3");
+        Assert.Equal("[7]  ___7  14:59", b.LcdRows()[1]);
         got.Clear();
         now += 400;
+        b.Press('R');                                  // slot 4 is open already: ignored
+        b.SetControl(1, 0);                            // back to slot 1
         b.Press('R');
-        b.WriteLine("#6,SAFE,BAD,1");                  // wrong: the digit stays blank
+        b.WriteLine("#6,SAFE,BAD,0");                  // wrong: the slot stays blank
         Drain();
-        Assert.Equal(["SAFE,TRY,1,7"], got);
-        Assert.Equal(["SAFE   DIGIT 2/4", "[7]  7___  14:59"], b.LcdRows());
+        Assert.Equal(["SLOT,0", "SAFE,TRY,0,7"], got);
+        Assert.Equal(["SAFE   SLOT 1/4 ", "[7]  ___7  14:59"], b.LcdRows());
 
-        b.WriteLine("#7,SAFE,START,4,7351");           // after a reconnect: digits already entered
+        b.WriteLine("#7,SAFE,START,4,73_1");           // after a reconnect: the slots already open
+        Assert.Equal("[7]  73_1  14:59", b.LcdRows()[1]);
+        b.WriteLine("#8,SAFE,START,4,7351");
         Assert.Equal("SAFE   OPEN!    ", b.LcdRows()[0]);
-        Assert.Equal("[7]  7351  14:59", b.LcdRows()[1]);
     }
 
     [Fact]
@@ -305,7 +310,7 @@ public class VirtualBoardTests
     }
 
     [Fact]
-    public void Quiz_mode_browses_the_options_and_picks_one()
+    public void Quiz_mode_browses_the_options_with_the_potentiometer_and_needs_no_button()
     {
         long now = 0;
         var b = new VirtualBoard { Clock = () => now };
@@ -319,20 +324,19 @@ public class VirtualBoardTests
         b.WriteLine("#4,QOPT,0,3,R,NILE");
         b.WriteLine("#5,QOPT,1,3,L,AMAZON");
         b.WriteLine("#6,QOPT,2,3,R,DANUBE");
-        b.Press('R');                                    // no live row yet
+        b.SetControl(2, 0);                              // the potentiometer at 0: option 1
         b.WriteLine("#7,QUIZ,ROW,3");
-        b.Turn(-b.Knob);                                 // knob at 0: option 1
         Assert.Equal(["> NILE         R", "OPT1/3 R4  14:59"], b.LcdRows());
-        b.Turn(500);                                     // 500: option 2
+        b.Turn(500);                                     // in QUIZ the default control is the potentiometer: option 2
         Assert.Equal("> AMAZON       L", b.LcdRows()[0]);
-        b.Press('L');                                    // only ▶ picks
-        b.Press('R');
-        Assert.Equal("GO LEFT!        ", b.LcdRows()[0]);
-        b.Press('R');                                    // within 400 ms: ignored
-        b.Turn(400);                                     // 900: option 3, browsing again
+        b.Press('R');                                    // buttons do nothing here
+        Assert.Equal("> AMAZON       L", b.LcdRows()[0]);
+        b.Turn(400, 0);                                  // knob A0 isn't read here
+        Assert.Equal("> AMAZON       L", b.LcdRows()[0]);
+        b.Turn(400, 2);                                  // 900: option 3
         Assert.Equal("> DANUBE       R", b.LcdRows()[0]);
         Drain();
-        Assert.Equal(["QUIZ,PICK,1"], got);
+        Assert.Equal(["QUIZ,PICK,0", "QUIZ,PICK,1", "QUIZ,PICK,2"], got);
 
         b.WriteLine("#8,QUIZ,OK,3");
         Assert.Equal("ROW 4 CROSSED!  ", b.LcdRows()[0]);
@@ -341,44 +345,36 @@ public class VirtualBoardTests
     }
 
     [Fact]
-    public void Code_mode_enters_segments_and_recalls_clues()
+    public void Code_mode_shows_a_grabbed_cables_hint_and_recalls_them()
     {
         long now = 0;
         var b = new VirtualBoard { Clock = () => now };
         var got = new List<string>();
         void Drain() { while (b.TryReadLine(TimeSpan.Zero, out var l)) if (l.StartsWith("CODE")) got.Add(l); }
-        void Digit(int d) { b.Turn(-b.Knob + d * 102 + 50); b.Press('R'); }
 
         b.WriteLine("#1,CODE,START,3,4");              // not in CODE mode: ignored
         b.WriteLine("#2,MODE,CODE");
         b.WriteLine("#3,TMR,899000");
         Assert.Equal(["CABLE DEFUSAL   ", "GET READY  14:59"], b.LcdRows());
         b.WriteLine("#4,CODE,START,3,4");
-        Digit(4); Digit(7);
-        Assert.Equal(["SEGMENT 1 OF 4  ", "[7]  47_   14:59"], b.LcdRows());
-        b.Press('L');                                    // delete the 7
-        Assert.Equal("[7]  4__   14:59", b.LcdRows()[1]);
-        Digit(7); Digit(2);
+        Assert.Equal(["CABLE DEFUSAL   ", "GRAB CABLE 14:59"], b.LcdRows());
+        b.Turn(300); b.Press('R');                       // no code entry: nothing is sent
         Drain();
-        Assert.Equal(["CODE,TRY,472"], got);
-        Digit(1);                                        // waiting for the Quest: ignored
-        b.WriteLine("#5,CODE,OK,2,PAW,3");
-        Assert.Equal(["# PAW -> III    ", "CABLE2 OUT 14:59"], b.LcdRows());
+        Assert.Empty(got);
+        b.WriteLine("#5,CODE,OK,2,PAW,3");             // the Explorer grabbed cable 2
+        Assert.Equal(["# PAW -> III    ", "CABLE 2    14:59"], b.LcdRows());
         now += 6000;
-        Assert.Equal("SEGMENT 2 OF 4  ", b.LcdRows()[0]);
-        b.Press('L');                                    // nothing entered: the clue again
-        Assert.Equal(["# PAW -> III    ", "CLUE 2/4   14:53"], b.LcdRows());
-        b.WriteLine("#6,CODE,BAD");
-        Assert.Equal("WRONG SEGMENT!  ", b.LcdRows()[0]);
+        Assert.Equal(["CABLE DEFUSAL   ", "IN 0/4     14:53"], b.LcdRows());
+        b.Press('L');                                    // any button: the hint again
+        Assert.Equal(["# PAW -> III    ", "HINT 2/4   14:53"], b.LcdRows());
+        b.WriteLine("#6,CODE,BAD");                    // accepted, ignored
+        Assert.Equal("# PAW -> III    ", b.LcdRows()[0]);
         b.WriteLine("#7,CODE,CLUE,1,FRAME,4");
         b.WriteLine("#8,CODE,CLUE,3,FOSSIL,1");
-        b.WriteLine("#9,CODE,CLUE,4,PYRAMID,2");
-        now += 2000;
-        Assert.Equal(["PLUG IN CABLES  ", "IN 0/4     14:51"], b.LcdRows());
-        b.Press('R');                                    // all out: any button shows the clues
-        Assert.Equal("# FRAME -> IV   ", b.LcdRows()[0]);
+        b.Press('R');                                    // the next kept hint
+        Assert.Equal("# FOSSIL -> I   ", b.LcdRows()[0]);
         b.WriteLine("#10,CODE,IN,3");
-        Assert.Equal(["PLUG IN CABLES  ", "IN 1/4     14:51"], b.LcdRows());
+        Assert.Equal(["CABLE DEFUSAL   ", "IN 1/4     14:53"], b.LcdRows());
     }
 
     [Fact]

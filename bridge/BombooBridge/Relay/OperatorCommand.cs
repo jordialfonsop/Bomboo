@@ -27,7 +27,7 @@ public sealed record OperatorCommand(OperatorKind Kind, string? QuestLine = null
           quit             Stop the bridge
         Virtual board only (--virtual)
           arrow keys, or press U|L|R|D    Buttons
-          [ and ], or knob -64|+64        Turn the knob
+          [ and ], or knob -64|+64        Turn the knob (knob a0|a1|a2 +64: A0 digit, A1 slot, A2 potentiometer)
           unplug / plug                   Simulate the USB cable
         """;
 
@@ -76,8 +76,13 @@ public sealed record OperatorCommand(OperatorKind Kind, string? QuestLine = null
                     return new(OperatorKind.Error, Error: "Usage: press U|L|R|D");
                 return new(OperatorKind.Press, Arg: arg.ToUpperInvariant());
             case "knob":
-                if (arg is null || !int.TryParse(arg, out _)) return new(OperatorKind.Error, Error: "Usage: knob +64 (or knob -64)");
-                return new(OperatorKind.Knob, Arg: arg);
+            {
+                // knob +64 turns the control the current exhibit uses most; knob a0|a1|a2 +64 names one.
+                string? which = null, amount = arg;
+                if (arg is "a0" or "a1" or "a2" or "A0" or "A1" or "A2") { which = arg[1..]; amount = parts.Length > 2 ? parts[2] : null; }
+                if (amount is null || !int.TryParse(amount, out _)) return new(OperatorKind.Error, Error: "Usage: knob +64, or knob a0|a1|a2 +64 (A0 digit, A1 slot, A2 potentiometer)");
+                return new(OperatorKind.Knob, Arg: which is null ? amount : $"{which},{amount}");
+            }
             default: return new(OperatorKind.Error, Error: $"Unknown command '{parts[0]}'. Type help.");
         }
     }

@@ -215,7 +215,7 @@ namespace Bomboo.EditorTools
             var finale = Object.FindAnyObjectByType<FinaleExhibit>();
             var d = new DefusalLogic(1234);
             for (int i = 0; i < 4; i++)
-                if (finale.plaques[i]) finale.plaques[i].text = $"{Exhibits.Icon(Exhibits.Order[i]).ToString().ToUpperInvariant()}\n{string.Join(" ", d.Segments[i].ToCharArray())}";
+                if (finale.plaques[i]) finale.plaques[i].text = Exhibits.Icon(Exhibits.Order[i]).ToString().ToUpperInvariant();
             foreach (var c in finale.cables) c.gameObject.SetActive(false);   // in the game Awake hides them
             foreach (var c in finale.cases) if (c && c.GetComponent<DisplayCase>() is DisplayCase dc) dc.Show(true);   // all 4 solved
             var c2 = finale.cases[1];

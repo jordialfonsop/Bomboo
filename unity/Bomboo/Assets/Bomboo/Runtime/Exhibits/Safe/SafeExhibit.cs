@@ -6,10 +6,11 @@ using UnityEngine;
 namespace Bomboo.Museum
 {
     /// <summary>
-    /// Exhibit 1, the Safe (GAMEPLAY_PLAN §4.1), greybox. A painting on the Renaissance wing's wall swings open
-    /// when the Explorer touches its handle, showing a safe. The safe's dial follows the Defuser's knob (DIAL); a
-    /// small lamp on the lock glows green while the dial is on the right digit (only the Explorer sees it). ▶ on
-    /// the console (SAFE,TRY) locks the digit in: right → a code light, wrong → −15 s. All 4 → the door opens.
+    /// Exhibit 1, the Safe (GAMEPLAY_PLAN §4.1). A painting on the Renaissance wing's wall swings open when the
+    /// Explorer touches its handle, showing a safe. The safe's dial follows the Defuser's knob A0 (DIAL); knob A1
+    /// picks the slot (SLOT), shown by an amber code light. A small lamp on the lock glows green while the dial is
+    /// on the right digit for that slot (only the Explorer sees it). ▶ on the console (SAFE,TRY) locks the digit
+    /// into the slot: right → its code light turns green, wrong → −15 s. All 4 → the door opens.
     /// </summary>
     public sealed class SafeExhibit : ExhibitBase
     {
@@ -26,7 +27,8 @@ namespace Bomboo.Museum
         public override ExhibitId Id => ExhibitId.Safe;
         public SafeLogic Logic { get; private set; }
 
-        static readonly Color Off = new Color(0.08f, 0.08f, 0.08f), Green = new Color(0.2f, 1f, 0.3f), Red = new Color(1f, 0.1f, 0.05f);
+        static readonly Color Off = new Color(0.08f, 0.08f, 0.08f), Green = new Color(0.2f, 1f, 0.3f), Red = new Color(1f, 0.1f, 0.05f),
+            Amber = new Color(1f, 0.55f, 0.08f);
         bool _paintingOpen;
         float _paintingAngle, _doorAngle, _dialAngle, _redUntil, _completeAt = -1;
 
@@ -69,13 +71,18 @@ namespace Bomboo.Museum
                 Logic.SetDial(digit);
                 return;
             }
+            if (Protocol.TryParseSlot(m, out var slot))
+            {
+                Logic.SetSlot(slot);
+                return;
+            }
             if (!Protocol.TryParseSafeTry(m, out var index, out var tried)) return;
             switch (Logic.Try(index, tried))
             {
                 case SafeLogic.TryResult.Correct:
                     Bomb?.SafeResult(index, true);
                     Correct(transform.position);
-                    Debug.Log($"[Bomboo] Safe: digit {index + 1} correct ({tried})");
+                    Debug.Log($"[Bomboo] Safe: slot {index + 1} correct ({tried})");
                     if (Logic.Solved)
                     {
                         _completeAt = Time.time + 1.5f;   // let the door swing first
@@ -84,7 +91,7 @@ namespace Bomboo.Museum
                     break;
                 case SafeLogic.TryResult.Wrong:
                     Bomb?.SafeResult(index, false);
-                    Debug.Log($"[Bomboo] Safe: digit {index + 1} wrong ({tried})");
+                    Debug.Log($"[Bomboo] Safe: slot {index + 1} wrong ({tried})");
                     _redUntil = Time.time + 0.6f;
                     Penalty("safe: wrong digit");
                     break;
@@ -98,7 +105,7 @@ namespace Bomboo.Museum
             {
                 _paintingOpen = true;
                 Debug.Log("[Bomboo] Safe: painting swung open");
-                ShowLabel("Renaissance Art\nThe Defuser turns the dial");
+                ShowLabel("Renaissance Art\nThe Defuser turns the dial and picks the slot");
             }
             if (_completeAt > 0 && Time.time >= _completeAt)
             {
@@ -117,7 +124,11 @@ namespace Bomboo.Museum
             var lampColor = Time.time < _redUntil ? Red : Logic != null && Logic.LampGreen ? Green : Off;
             Tint(lamp, lampColor);
             for (int i = 0; i < codeLights.Length; i++)
-                Tint(codeLights[i], Logic != null && i < Logic.Entered || State == ExhibitState.Done ? Green : Off);
+            {
+                bool open = Logic != null && i < Logic.Open.Length && Logic.Open[i] || State == ExhibitState.Done;
+                bool selected = Logic != null && !open && i == Logic.Slot && State == ExhibitState.Engaged;
+                Tint(codeLights[i], open ? Green : selected ? Amber * (0.6f + 0.4f * Mathf.Sin(Time.time * 6f)) : Off);
+            }
         }
 
         void Pose()

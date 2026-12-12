@@ -1,6 +1,7 @@
 // Exhibit 4, the Trials of Maat (GAMEPLAY_PLAN §4.4). The Quest sends a row's options (QOPT,<i>,<n>,<L|R>,<text>)
-// then QUIZ,ROW,<r>. The knob browses the options (one band each); each shows the tile it points to. ▶ submits
-// (QUIZ,PICK,<i>, 400 ms lockout) and the LCD says which way to go until the knob moves to another option.
+// then QUIZ,ROW,<r>. The potentiometer (A2) browses the options (one band each); each shows the tile it stands on.
+// No button: the Explorer walks onto the tile of the answer the players agree on. Each time the potentiometer
+// moves to another option the board sends QUIZ,PICK,<i>, so the VR marker shows the tile the LCD points to.
 //   > NILE RIVER   L
 //   OPT2/3 R4  14:59
 // QUIZ,OK,<r>: "ROW 4 CROSSED!"; QUIZ,FALL,<r>: "FELL! NEW Q SOON" (the row's new options follow).
@@ -12,17 +13,13 @@
 
 namespace Quiz {
 
-enum Phase : uint8_t { WAIT, BROWSE, PICKED, CROSSED, FELL };
+enum Phase : uint8_t { WAIT, BROWSE, CROSSED, FELL };
 const uint8_t MAX_OPTS = 4, OPT_LEN = 12;
-const uint16_t LOCKOUT_MS = 400;
 
 Phase phase = WAIT;
 char opts[MAX_OPTS][OPT_LEN + 1];
 bool left[MAX_OPTS];
 uint8_t count = 0, row = 0;
-int8_t picked = -1;
-unsigned long lastPick = 0;
-bool everPicked = false;
 
 void reset() { phase = WAIT; count = 0; }
 
@@ -35,41 +32,31 @@ void option(int i, int n, const char *side, const char *text) {
   left[i] = side[0] == 'L';
 }
 
+uint8_t browsed() { return Pot.band < 0 ? 0 : Pot.band >= count ? count - 1 : Pot.band; }
+void sendPick() { Serial.print(F("QUIZ,PICK,")); Serial.println(browsed()); }
+
 /// QUIZ,ROW,<r>
 void live(int r) {
   row = r;
   phase = BROWSE;
-  Dial::setBands(count ? count : 1);
-  Dial::sync();
+  Pot.setBands(count ? count : 1);
+  Pot.sync();
+  sendPick();
 }
 
 void crossed(int r) { row = r; phase = CROSSED; }
 void fell(int r) { row = r; phase = FELL; }
 
-void onDialChanged() { if (phase == PICKED) phase = BROWSE; }
-
-void onButton(Button b, bool pressed) {
-  if (!pressed || b != BTN_R || (phase != BROWSE && phase != PICKED) || Dial::band < 0 || Dial::band >= count) return;
-  unsigned long now = millis();
-  if (everPicked && now - lastPick < LOCKOUT_MS) return;
-  everPicked = true;
-  lastPick = now;
-  picked = Dial::band;
-  phase = PICKED;
-  Serial.print(F("QUIZ,PICK,")); Serial.println(picked);
-}
+void onPot() { if (phase == BROWSE && count > 0) sendPick(); }
 
 /// Rows for the LCD (the timer goes in at 11-15 afterwards).
 void draw() {
   char line[17];
   switch (phase) {
-    case BROWSE: case PICKED: {
-      uint8_t i = Dial::band < 0 ? 0 : Dial::band >= count ? count - 1 : Dial::band;
-      if (phase == PICKED) Lcd::text(0, 0, left[picked] ? "GO LEFT!" : "GO RIGHT!");
-      else {
-        snprintf(line, sizeof line, "> %-12s %c", opts[i], left[i] ? 'L' : 'R');
-        Lcd::text(0, 0, line);
-      }
+    case BROWSE: {
+      uint8_t i = browsed();
+      snprintf(line, sizeof line, "> %-12s %c", opts[i], left[i] ? 'L' : 'R');
+      Lcd::text(0, 0, line);
       snprintf(line, sizeof line, "OPT%d/%d R%d", i + 1, count, row + 1);
       Lcd::text(0, 1, line);
       break;

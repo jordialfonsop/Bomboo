@@ -10,7 +10,7 @@ How to set up and run Bomboo: the Quest 3 runs the game **standalone**, and the 
 |---|---|
 | Meta Quest 3 + 2 controllers | Charged, Developer Mode on, `Bomboo-<version>.apk` installed |
 | Laptop (Windows 10 or 11) | Runs **Bomboo Control**, from the release zip `Bomboo-<version>.zip`. Plugged into power |
-| The **bomb console** | Arduino Uno + Grove shield: LCD, potentiometer, 2 buttons, LED Bar, buzzer |
+| The **bomb console** | Arduino Uno + Grove shield: LCD, 2 knobs, a tilt sensor, 2 buttons, LED Bar, buzzer |
 | USB cable for the Arduino (1–2 m) | Into the laptop |
 | Wi-Fi | **Laptop hotspot** or a small travel router. Shared Wi-Fi often blocks devices from talking to each other |
 | Room | At least **3 × 3 m of free floor** (4 × 4 m is better), scanned once with the Quest's **Space Setup** (walls and furniture). Plus a table and chair for the Defuser |
@@ -88,7 +88,7 @@ A board that shows `BOMBOO v2` when plugged in already has it: skip this.
 
 > **Explorer**, you're inside a museum at night. A bomb is ticking in the Main Hall. The museum's exhibits are in this room: walk to them for real. You can grab and throw, but you can't see the bomb console.
 >
-> **Defuser**, you have the bomb console: a screen, a knob, four buttons and a light strip. You can't see the museum.
+> **Defuser**, you have the bomb console: a screen, two knobs, a tilt sensor, two buttons and a light bar. You can't see the museum.
 >
 > The screen shows a symbol for the wing to visit next. Describe it; the Explorer finds the matching wing. Solve its exhibit together, and a glass case in the Main Hall opens. Open all four, enter the codes, plug the cables into the bomb, and it's defused.
 >

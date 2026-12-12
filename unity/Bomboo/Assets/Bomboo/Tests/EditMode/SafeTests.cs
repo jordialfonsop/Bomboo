@@ -37,11 +37,13 @@ namespace Bomboo.Tests
                 var s = new SafeLogic(seed);
                 int wrong = (s.Combination[0] + 1) % 10;
                 Assert.AreEqual(SafeLogic.TryResult.Wrong, s.Try(0, wrong));
-                for (int i = 0; i < 4; i++)
+                foreach (var i in new[] { 2, 0, 3, 1 })   // any order
                 {
+                    s.SetSlot(i);
                     s.SetDial(s.Combination[i]);
                     Assert.IsTrue(s.LampGreen);
                     Assert.AreEqual(SafeLogic.TryResult.Correct, s.Try(i, s.Combination[i]));
+                    Assert.IsFalse(s.LampGreen, "an open slot doesn't light the lamp");
                 }
                 Assert.IsTrue(s.Solved);
                 Assert.AreEqual(1, s.Errors);
@@ -55,9 +57,10 @@ namespace Bomboo.Tests
             var s = new SafeLogic(42);
             Assert.AreEqual(SafeLogic.TryResult.Correct, s.Try(0, s.Combination[0]));
             Assert.AreEqual(SafeLogic.TryResult.Ignored, s.Try(0, s.Combination[0]), "a resend of the same try");
-            Assert.AreEqual(SafeLogic.TryResult.Ignored, s.Try(3, 0), "out of order");
-            Assert.AreEqual(1, s.Entered);
-            Assert.AreEqual(s.Combination[0].ToString(), s.EnteredDigits());
+            Assert.AreEqual(SafeLogic.TryResult.Ignored, s.Try(4, 0), "no such slot");
+            Assert.AreEqual(SafeLogic.TryResult.Correct, s.Try(3, s.Combination[3]), "slots open in any order");
+            Assert.AreEqual(2, s.Entered);
+            Assert.AreEqual($"{s.Combination[0]}__{s.Combination[3]}", s.EnteredDigits());
         }
     }
 
@@ -78,9 +81,15 @@ namespace Bomboo.Tests
         {
             var c = new SafeConsole();
             var lines = new List<string>();
-            c.Start(4, "37", 1023, lines);
-            CollectionAssert.AreEqual(new[] { "DIAL,9" }, lines);
-            CollectionAssert.AreEqual(new[] { "SAFE   DIGIT 3/4", "[9]  37__  14:59" }, c.Rows("14:59"));
+            c.Start(4, "3_7_", 1023, 600, lines);
+            CollectionAssert.AreEqual(new[] { "DIAL,9", "SLOT,2" }, lines);
+            CollectionAssert.AreEqual(new[] { "SAFE   SLOT 3/4 ", "[9]  3_7_  14:59" }, c.Rows("14:59"));
+            lines.Clear();
+            c.PressRight(0, lines);
+            Assert.IsEmpty(lines, "slot 3 is open already");
+            c.Knob(1023, 900, lines);
+            c.PressRight(0, lines);
+            CollectionAssert.AreEqual(new[] { "SLOT,3", "SAFE,TRY,3,9" }, lines);
         }
     }
 
@@ -120,6 +129,7 @@ namespace Bomboo.Tests
                 foreach (var m in _rx.ToList())
                 {
                     if (Protocol.TryParseDial(m, out var d)) safe.SetDial(d);
+                    else if (Protocol.TryParseSlot(m, out var sl)) safe.SetSlot(sl);
                     else if (Protocol.TryParseSafeTry(m, out var i, out var digit))
                     {
                         var r = safe.Try(i, digit);
@@ -141,11 +151,13 @@ namespace Bomboo.Tests
             Handle();
             Assert.AreEqual(1, penalties);
 
-            for (int i = 0; i < 4; i++)
+            foreach (var i in new[] { 3, 1, 0, 2 })
             {
-                _fake.SetKnob(safe.Combination[i] * 102 + 50);
+                _fake.SetControl(1, i * 256 + 128);           // knob A1: the slot
+                _fake.SetControl(0, safe.Combination[i] * 102 + 50);   // knob A0: the digit
                 Handle();
-                Assert.IsTrue(safe.LampGreen, $"digit {i}: the lamp shows the right digit");
+                Assert.AreEqual(i, safe.Slot);
+                Assert.IsTrue(safe.LampGreen, $"slot {i}: the lamp shows the right digit");
                 System.Threading.Thread.Sleep(SafeConsole.TryCooldownMs + 20);
                 _fake.Press(BombButton.Right);
                 Handle();

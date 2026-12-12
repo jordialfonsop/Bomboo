@@ -7,11 +7,10 @@ using UnityEngine;
 namespace Bomboo.Museum
 {
     /// <summary>
-    /// Exhibit 5, the Four-Key Cable Defusal (GAMEPLAY_PLAN §4.5), greybox, in the Main Hall. Each wing's display
-    /// case shows its segment on a plaque once its exhibit is solved (with the wing's emblem). The Defuser enters
-    /// segments on the console; a valid one ejects that case's cable (it floats in front of the case) and gives
-    /// the Defuser its port clue. The Explorer carries each cable to the bomb and pushes it into a socket (I–IV):
-    /// the right one takes it, a wrong one sparks, throws it out and costs −15 s. All 4 in: defused.
+    /// Exhibit 5, the Four-Key Cable Defusal (GAMEPLAY_PLAN §4.5), in the Main Hall. Each wing's display case opens
+    /// once its exhibit is solved and its cable (with the wing's emblem) comes out. When the Explorer grabs a cable,
+    /// the console shows its hint (emblem → socket). The Explorer carries each cable to the bomb and pushes it into
+    /// a socket (I–IV): the right one takes it, a wrong one sparks, throws it out and costs −15 s. All 4 in: defused.
     /// </summary>
     public sealed class FinaleExhibit : ExhibitBase
     {
@@ -40,7 +39,13 @@ namespace Bomboo.Museum
 
         void Awake()
         {
-            foreach (var c in cables) if (c) c.gameObject.SetActive(false);
+            for (int i = 0; i < cables.Length; i++)
+            {
+                if (!cables[i]) continue;
+                cables[i].gameObject.SetActive(false);
+                int cable = i;
+                cables[i].WhenPointerEventRaised += e => { if (e.Type == PointerEventType.Select) Grabbed(cable); };
+            }
         }
 
         protected override void OnWake()
@@ -48,13 +53,13 @@ namespace Bomboo.Museum
             Logic = new DefusalLogic(Run.Seed);
             _completeAt = -1;
             for (int i = 0; i < 4; i++) { Pool(i); _spark[i] = 0; }
-            Debug.Log($"[Bomboo] Finale: segments {string.Join(" ", Logic.Segments)}; sockets {string.Join(" ", System.Array.ConvertAll(Logic.Sockets, DefusalLogic.Roman))}");
+            Debug.Log($"[Bomboo] Finale: sockets {string.Join(" ", System.Array.ConvertAll(Logic.Sockets, DefusalLogic.Roman))}");
         }
 
         protected override void OnEnterWing()
         {
             Bomb?.SetMode(BombMode.Code);
-            Bomb?.StartCode(DefusalLogic.SegmentLength, DefusalLogic.Cables);
+            Bomb?.StartCode(0, DefusalLogic.Cables);
             for (int i = 0; i < DefusalLogic.Cables; i++)
             {
                 if (Logic.Released[i]) Bomb?.CodeClue(i, Emblem(i), Logic.Sockets[i]);
@@ -78,26 +83,24 @@ namespace Bomboo.Museum
 
         static NavIcon Emblem(int cable) => Exhibits.Icon(Exhibits.Order[cable]);
 
-        public override void OnBombMessage(Message m)
+        /// <summary>Each case that's open lets its cable out (in front of the case).</summary>
+        void WatchCases()
         {
-            if (Logic == null || State != ExhibitState.Engaged || !Protocol.TryParseCodeTry(m, out var digits)) return;
-            switch (Logic.Try(digits, out int cable))
+            for (int i = 0; i < DefusalLogic.Cables; i++)
             {
-                case DefusalLogic.CodeResult.Ok:
-                    Debug.Log($"[Bomboo] Finale: segment {digits} opens case {cable + 1}; its cable goes to socket {DefusalLogic.Roman(Logic.Sockets[cable])}");
-                    Bomb?.CodeOk(cable, Emblem(cable), Logic.Sockets[cable]);
-                    Eject(cable);
-                    Correct(EjectPoint(cable));
-                    break;
-                case DefusalLogic.CodeResult.Again:
-                    Bomb?.CodeOk(cable, Emblem(cable), Logic.Sockets[cable]);
-                    break;
-                case DefusalLogic.CodeResult.Bad:
-                    Debug.Log($"[Bomboo] Finale: wrong segment {digits}");
-                    Penalty("finale: wrong segment");
-                    Bomb?.CodeBad();
-                    break;
+                if (Logic.Released[i] || wings.Length <= i || !wings[i] || wings[i].State != ExhibitState.Done || !CaseOpen(i)) continue;
+                Logic.Release(i);
+                Debug.Log($"[Bomboo] Finale: case {i + 1} open, its cable is out (goes to socket {DefusalLogic.Roman(Logic.Sockets[i])})");
+                Eject(i);
             }
+        }
+
+        /// <summary>The Explorer picked up a cable: the console shows its hint.</summary>
+        void Grabbed(int cable)
+        {
+            if (Logic == null || State != ExhibitState.Engaged || !Logic.Released[cable] || Logic.Plugged[cable]) return;
+            Debug.Log($"[Bomboo] Finale: cable {cable + 1} grabbed; hint {Emblem(cable)} -> {DefusalLogic.Roman(Logic.Sockets[cable])}");
+            Bomb?.CodeOk(cable, Emblem(cable), Logic.Sockets[cable]);
         }
 
         // ---------- Cables ----------
@@ -187,10 +190,18 @@ namespace Bomboo.Museum
             SetGrabbable(cable, true);
         }
 
-        /// <summary>Operator testing: "P23" pushes cable 2 into socket III (the cable must be out).</summary>
+        /// <summary>Operator testing: "G2" grabs cable 2 (its hint shows); "P23" pushes cable 2 into socket III (the cable must be out).</summary>
         public override bool DebugPoke(string target)
         {
-            if (Logic == null || State != ExhibitState.Engaged || target.Length != 3 || char.ToUpperInvariant(target[0]) != 'P') return false;
+            if (Logic == null || State != ExhibitState.Engaged) return false;
+            if (target.Length == 2 && char.ToUpperInvariant(target[0]) == 'G')
+            {
+                int g = target[1] - '1';
+                if (g < 0 || g > 3 || !Logic.Released[g] || Logic.Plugged[g]) return false;
+                Grabbed(g);
+                return true;
+            }
+            if (target.Length != 3 || char.ToUpperInvariant(target[0]) != 'P') return false;
             int cable = target[1] - '1', socket = target[2] - '1';
             if (cable < 0 || cable > 3 || socket < 0 || socket > 3 || !Logic.Released[cable] || Logic.Plugged[cable]) return false;
             TryPlug(cable, socket);
@@ -202,7 +213,7 @@ namespace Bomboo.Museum
         protected override void Update()
         {
             base.Update();
-            if (Logic != null && State == ExhibitState.Engaged && !Run.IsPaused && _completeAt < 0) WatchSockets();
+            if (Logic != null && State == ExhibitState.Engaged && !Run.IsPaused && _completeAt < 0) { WatchCases(); WatchSockets(); }
             if (_completeAt > 0 && Time.time >= _completeAt)
             {
                 _completeAt = -1;
@@ -213,7 +224,7 @@ namespace Bomboo.Museum
 
         void Animate()
         {
-            // The plaques: a case shows its segment once its exhibit is solved.
+            // The plaques: a case shows its emblem once its exhibit is solved.
             var game = GameManager.Instance;
             int seed = game != null && game.Logic != null ? game.Logic.Seed : 0;
             if (seed != _plaqueSeed) { _plaqueSeed = seed; _plaqueLogic = seed != 0 ? new DefusalLogic(seed) : null; }
@@ -222,7 +233,7 @@ namespace Bomboo.Museum
             {
                 if (!plaques[i]) continue;
                 bool open = source != null && wings.Length > i && wings[i] && wings[i].State == ExhibitState.Done && CaseOpen(i);
-                string text = open ? $"{Emblem(i).ToString().ToUpperInvariant()}\n{string.Join(" ", source.Segments[i].ToCharArray())}" : "";
+                string text = open ? Emblem(i).ToString().ToUpperInvariant() : "";
                 if (open && Logic != null && Logic.Released[i]) text += Logic.Plugged[i] ? "\ncable in" : "\ncable out";
                 if (plaques[i].text != text) plaques[i].text = text;
             }
@@ -240,7 +251,7 @@ namespace Bomboo.Museum
             if (State == ExhibitState.Done) label.text = "DEFUSED";
             else if (Logic == null || State != ExhibitState.Engaged) label.text = State == ExhibitState.Awake ? "Main Hall\nThe bomb: come here" : "";
             else if (Logic.Defused) label.text = "All cables in!";
-            else label.text = $"Read each case's segment to the Defuser.\nPlug each cable into the socket they name.\ncables out {Logic.ReleasedCount}/4, in {Logic.PluggedCount}/4";
+            else label.text = $"Grab a cable: the Defuser sees where it goes.\nPlug each cable into the socket they name.\ncables out {Logic.ReleasedCount}/4, in {Logic.PluggedCount}/4";
         }
 
         static void Tint(Renderer r, Color c) => Shade.Tint(r, c);

@@ -93,8 +93,12 @@ namespace Bomboo.EditorTools
                 if (GUILayout.Button("▶", GUILayout.Width(40))) fake.Press(BombButton.Right);
                 GUILayout.FlexibleSpace();
             }
-            var knob = EditorGUILayout.IntSlider("Knob", fake.Knob, 0, 1023);
-            if (knob != fake.Knob) fake.SetKnob(knob);
+            var knob = EditorGUILayout.IntSlider("Knob A0 (digit)", fake.Knob, 0, 1023);
+            if (knob != fake.Knob) fake.SetControl(0, knob);
+            var slot = EditorGUILayout.IntSlider("Knob A1 (slot)", fake.SlotKnob, 0, 1023);
+            if (slot != fake.SlotKnob) fake.SetControl(1, slot);
+            var pot = EditorGUILayout.IntSlider("Potentiometer A2 (answer)", fake.Pot, 0, 1023);
+            if (pot != fake.Pot) fake.SetControl(2, pot);
 
             // Cables and profile
             EditorGUILayout.Space();

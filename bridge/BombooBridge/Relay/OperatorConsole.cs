@@ -42,7 +42,10 @@ public sealed class OperatorConsole(BridgeHost host)
                 log.Print("That's for the virtual board (--virtual).");
                 break;
             case OperatorKind.Press: board!.Press(cmd.Arg![0]); break;
-            case OperatorKind.Knob: board!.Turn(int.Parse(cmd.Arg!)); break;
+            case OperatorKind.Knob:
+                var k = cmd.Arg!.Split(',');
+                if (k.Length == 2) board!.Turn(int.Parse(k[1]), int.Parse(k[0])); else board!.Turn(int.Parse(k[0]));
+                break;
             case OperatorKind.Unplug: board!.Unplug(); log.Event("Virtual board unplugged."); break;
             case OperatorKind.Plug: board!.Plug(); log.Event("Virtual board plugged in (it boots fresh)."); break;
         }

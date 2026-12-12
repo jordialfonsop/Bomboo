@@ -23,10 +23,12 @@ Probed on **10 Dec 2026** with `firmware/probe/BombooProbe`: an I2C scan, a repo
 | D6 | D6 | **Button 1** = ◀ | Idle LOW, HIGH while pressed (live recording, and again 12 Dec) | `INPUT` (the module has its own pull-down), **active HIGH** |
 | D7 | D7 | **Button 2** = ▶ | Same | `INPUT`, **active HIGH** |
 | D8 | D8 + D9 | **Grove LED Bar v2.0** (10 single-colour segments, green to red, MY9221 driver) | Confirmed by the owner 12 Dec 2026; seen working with the firmware's demo | Data on D8 (yellow), clock on D9 (white). `Strip.h` drives it directly, no library. It can't be detected (it only receives), and at power-up it shows random segments until the first frame |
-| A0 | A0 | **Rotary angle sensor** (knob 2) | Moved 686 → 1023 when turned (12 Dec, `PINS?`) | Fitted but not used by the game yet |
-| A1 | A1 | **Rotary angle sensor** (knob 1) | Swept 0 → 1020 (12 Dec); 17 → 1019 on 10 Dec | Fitted but not used by the game since 12 Dec |
-| A2 | A2 | **Potentiometer** (the game's dial) | Read 1014 → 1023 when moved slightly (12 Dec, `PINS?`) | `analogRead`, smoothed. `PIN_POT A2` |
+| A0 | **A1** | **Right knob** (rotary angle sensor) | 12 Dec: with only it turning, pin A1 swept 0 → 1023 and pin A0 stayed undriven (noise). Its module puts the signal on the port's 2nd line | The Safe's digit, the Sequence's direction. `PIN_KNOB_DIGIT A1` |
+| A3 | A3 | **Left knob** (rotary angle sensor) | 12 Dec: swept 0 → 1023 on pin A3 | The Safe's slot. `PIN_KNOB_SLOT A3` |
+| I2C | A4/A5 | **Grove 3-Axis Digital Accelerometer** (MMA7660FC, address **0x4C**) | 12 Dec: answers at 0x4C; flat it reads X 0, Y 0, Z 21 (1 g) | The Trials of Maat's tilt control (`Tilt` in `Input.h`). Only tilt counts: the more-tilted of X and Y, ±45°, maps across the answers |
 | I2C | A4/A5 | **Grove LCD RGB Backlight** (16×2) | Moved from port D2 to an I2C port by the user; re-scan found **0x3E** (text controller) and **0x62** (RGB backlight chip, v4). 0x70 and 0x03 are extra addresses of the same backlight chip | Plain `Wire` (see `firmware/tests/test_lcd`), or Seeed's `rgb_lcd` library. Text, 8 custom glyphs, backlight colour. Backlight registers: red 0x04, green 0x03, blue 0x02 |
+
+> **Why the knobs and the tilt sensor sit where they do (12 Dec 2026).** The left knob was first in port A1, next to the right knob in port A0. Ports A0 and A1 share pin A1, and the right knob's signal is on that shared line, so both knobs fed one pin and every turn moved both readings; the left knob moved to port A3. The 3-axis sensor was first in port A2, where an I2C module only shows its two idle lines at full voltage; it moved to an I2C port.
 
 > The LCD was first plugged into **D2**, where it can't work: it's an I2C module, so it must go on an **I2C** port. That's why the first probe found no display.
 >
@@ -52,7 +54,7 @@ Probed on **10 Dec 2026** with `firmware/probe/BombooProbe`: an I2C scan, a repo
 | GDD needs (§3 of the GDD) | You have | What the game does |
 |---|---|---|
 | 16×2 LCD | ✅ Grove LCD RGB Backlight | — The RGB backlight is a bonus (GAMEPLAY_PLAN §6) |
-| 1 potentiometer | ✅ Potentiometer on A2 (plus two knobs on A0 and A1) | Reads A2 |
+| 1 potentiometer | ✅ Two knobs (ports A0 and A3) and a 3-axis tilt sensor (I2C) | The Safe uses both knobs (digit + slot), the Sequence the right knob, the Trials of Maat the tilt |
 | **4 push buttons** | ⚠️ **2** (D6, D7) | The 2-button fallback: ◀ ▶ plus the knob (STRUCTURE_PLAN §3.4). Two more Grove Buttons on D2 and A3 would make the D-pad (`BTN_COUNT 4`); nothing needs them |
 | **Addressable LED strip** | ✅ in part: a **Grove LED Bar** (10 segments, one colour each) on D8 | The Glass Wall's timing bar runs on it as well as the LCD, and in play it shows the time left. It can't show colours, so "whose turn" and the state colours stay on the LCD backlight |
 | — (not in the GDD) | Grove buzzer on D4 | Muted (`BUZ_ENABLED 0`) |
@@ -126,8 +128,10 @@ Quest 3 app ⇄ Wi-Fi (TCP 7777, UDP 7778) ⇄ laptop: BombooBridge ⇄ USB seri
 #define PIN_BTN_LEFT  6    // ◀  active HIGH
 #define PIN_BTN_RIGHT 7    // ▶  active HIGH
 #define PIN_BTN_UP    2    // ▲  only with BTN_COUNT 4
-#define PIN_BTN_DOWN  A3   // ▼  only with BTN_COUNT 4
-#define PIN_POT       A2   // the potentiometer (knobs on A0 and A1 are fitted but unused)
+#define PIN_BTN_DOWN  A0   // ▼  only with BTN_COUNT 4
+#define PIN_KNOB_DIGIT A1  // right knob (in port A0; its signal is on the port's 2nd line)
+#define PIN_KNOB_SLOT A3   // left knob (port A3)
+// The tilt sensor is on I2C (0x4C), read by Tilt in Input.h
 #define PIN_STRIP     8    // Grove LED Bar data (D8-D13 only)
 #define PIN_STRIP_CLK 9    // its clock
 #define BTN_COUNT     2
@@ -167,8 +171,8 @@ Each step has its own small sketch in `firmware/tests/`.
 | D4 | Buzzer |
 | D6, D7 | ◀ ▶ buttons |
 | D8 (+ D9) | LED Bar |
-| A0, A1 | Knobs (unused by the game) |
-| A2 | Potentiometer (the dial) |
-| **A3** | **Free** (a ▼ button) |
-| I2C ×4 | 1 used (LCD), 3 free |
+| A0 port | Right knob (signal on pin A1) |
+| A1, A2 ports | **Free**, but they share pins A1 (the right knob) and A3 (the left knob): only modules that use the port's first line only |
+| A3 port | Left knob |
+| I2C ×4 | 2 used (LCD, tilt sensor), 2 free |
 | UART | Reserved (USB serial) |

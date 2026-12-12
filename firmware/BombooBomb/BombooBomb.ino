@@ -4,7 +4,7 @@
 //
 // Link (from the bridge, 115200 baud):
 //   #<seq>,<message>  -> ACK,<seq> at once; a repeated seq is ACKed again but not applied twice
-//   PING -> PONG · PINS? -> PINS,A0:<0-1023>,A1:..,A2:..,A3:.. · HELLO? -> HELLO · LCD? -> LCD,0,<row> + LCD,1,<row> · anything else -> ERR,UNKNOWN,<line>
+//   PING -> PONG · PINS? -> PINS,A0:<0-1023>,A1:..,A2:..,A3:.. · CAL? -> CAL,DIGIT:<lo>-<hi>,SLOT:..,POT:.. (the digit knob, slot knob and potentiometer's learned ends) · CAL,RESET · HELLO? -> HELLO · LCD? -> LCD,0,<row> + LCD,1,<row> · anything else -> ERR,UNKNOWN,<line>
 // Quest messages: MODE, NAV, TMR, PEN, END, BL, STRIP, SND, and the exhibits' (SAFE, PULSE/HITS, SEQ, QOPT/QUIZ, CODE).
 // To the Quest also: DIAL,<d> and SAFE,TRY,<idx>,<d> in SAFE mode; PULSE,HIT / PULSE,MISS in PULSE mode;
 // DIR,<U|L|R|D> in SEQ mode; QUIZ,PICK,<i> in QUIZ mode; CODE,TRY,<digits> in CODE mode.
@@ -171,9 +171,49 @@ void handleLine(char *s) {
     Serial.print(F("PINS,A0:")); Serial.print(analogRead(A0));
     Serial.print(F(",A1:")); Serial.print(analogRead(A1));
     Serial.print(F(",A2:")); Serial.print(analogRead(A2));
-    Serial.print(F(",A3:")); Serial.println(analogRead(A3));
+    Serial.print(F(",A3:")); Serial.print(analogRead(A3));
+    Serial.print(F(",TILT:")); Serial.println(Tilt::read());
     return;
   }
+  if (!strcmp(s, "I2C?")) {   // every address on the bus that answers
+    Serial.print(F("I2C"));
+    for (uint8_t a = 1; a < 127; a++) { Wire.beginTransmission(a); if (Wire.endTransmission() == 0) { Serial.print(','); Serial.print(a, HEX); } }
+    Serial.println();
+    return;
+  }
+  if (!strncmp(s, "I2CW,", 5)) {   // diagnostics: I2CW,<addr hex>,<reg hex>,<val hex> -> I2CW,<err>
+    char *e; uint8_t addr = strtoul(s + 5, &e, 16); uint8_t reg = strtoul(e + 1, &e, 16); uint8_t v = strtoul(e + 1, &e, 16);
+    Wire.beginTransmission(addr); Wire.write(reg); Wire.write(v);
+    Serial.print(F("I2CW,")); Serial.println(Wire.endTransmission());
+    return;
+  }
+  if (!strncmp(s, "I2CR,", 5)) {   // diagnostics: I2CR,<addr hex>,<reg hex>,<n> -> I2CR,<bytes hex>
+    char *e; uint8_t addr = strtoul(s + 5, &e, 16); uint8_t reg = strtoul(e + 1, &e, 16); uint8_t n = strtoul(e + 1, &e, 10);
+    if (n > 16) n = 16;
+    Wire.beginTransmission(addr); Wire.write(reg); uint8_t err = Wire.endTransmission(false);
+    Serial.print(F("I2CR,")); Serial.print(err);
+    Wire.requestFrom(addr, n);
+    while (Wire.available()) { Serial.print(','); Serial.print(Wire.read(), HEX); }
+    Serial.println();
+    return;
+  }
+  if (!strcmp(s, "SLOW?")) {   // diagnostics: each knob read after a long settle (for a high-resistance connection)
+    Serial.print(F("SLOW"));
+    const uint8_t pins[3] = {A0, A1, A2};
+    for (uint8_t i = 0; i < 3; i++) {
+      analogRead(pins[i]); delay(8); analogRead(pins[i]); delay(8);
+      Serial.print(F(",A")); Serial.print(i); Serial.print(':'); Serial.print(analogRead(pins[i]));
+    }
+    Serial.println();
+    return;
+  }
+  if (!strcmp(s, "CAL?")) {   // the knobs' learned ends (-1 = not yet)
+    Serial.print(F("CAL,DIGIT:")); Serial.print(DigitKnob.lo); Serial.print('-'); Serial.print(DigitKnob.hi);
+    Serial.print(F(",SLOT:")); Serial.print(SlotKnob.lo); Serial.print('-'); Serial.print(SlotKnob.hi);
+    Serial.print(F(",POT:")); Serial.print(Pot.lo); Serial.print('-'); Serial.println(Pot.hi);
+    return;
+  }
+  if (!strcmp(s, "CAL,RESET")) { DigitKnob.forget(); SlotKnob.forget(); Pot.forget(); Serial.println(F("CAL,RESET")); return; }
   if (!strcmp(s, "HELLO?")) { sendHello(); return; }
   if (!strcmp(s, "LCD?")) { sendLcd(); return; }
   unknown(s);
@@ -211,7 +251,8 @@ void setup() {
   Strip::begin();
 #endif
   Buttons::begin();
-  Dial::begin();
+  Tilt::begin();
+  DigitKnob.begin(); SlotKnob.begin(); Pot.begin();
   Screen::render();
   sendHello();
 }
@@ -219,7 +260,9 @@ void setup() {
 void loop() {
   readSerial();
   Buttons::update(onButton);
-  if (Dial::update()) Screen::onDialChanged();
+  if (DigitKnob.update()) Screen::onKnob(&DigitKnob);
+  if (SlotKnob.update()) Screen::onKnob(&SlotKnob);
+  if (Pot.update()) Screen::onKnob(&Pot);
   Timer::update();
 
   // Watchdog: the bridge pings at 4 Hz. Silence means the laptop or its bridge is gone: freeze the timer.

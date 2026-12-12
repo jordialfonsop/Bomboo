@@ -84,13 +84,12 @@ void onButton(Button b, bool pressed) {
   if (mode == M_SAFE) Safe::onButton(b, pressed);
   if (mode == M_PULSE) Pulse::onButton(b, pressed);
   if (mode == M_SEQ) Seq::onButton(b, pressed);
-  if (mode == M_QUIZ) Quiz::onButton(b, pressed);
   if (mode == M_CODE) Code::onButton(b, pressed);
 }
 
-void onDialChanged() {
-  if (mode == M_SAFE) Safe::onDialChanged();
-  if (mode == M_QUIZ) Quiz::onDialChanged();
+void onKnob(Knob *k) {
+  if (mode == M_SAFE) Safe::onKnob(k);
+  if (mode == M_QUIZ && k == &Pot) Quiz::onPot();
 }
 
 // ---------- Drawing ----------

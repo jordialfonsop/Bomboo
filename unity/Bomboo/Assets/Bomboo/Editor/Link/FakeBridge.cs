@@ -40,7 +40,12 @@ namespace Bomboo.EditorTools
         public string Strip { get; private set; } = "OFF";
         public string LastPenalty { get; private set; }
         public string LastSound { get; private set; }
+        /// <summary>Knob A0: the Safe's digit, the Sequence's direction.</summary>
         public int Knob { get; private set; } = 512;
+        /// <summary>Knob A1: the Safe's slot.</summary>
+        public int SlotKnob { get; private set; } = 512;
+        /// <summary>The potentiometer on A2: the Trials of Maat's answer. It rests at its top end.</summary>
+        public int Pot { get; private set; } = 1023;
         /// <summary>The console's SAFE mode (Exhibit 1), as the firmware runs it.</summary>
         public SafeConsole Safe { get; } = new SafeConsole();
         /// <summary>The console's PULSE mode (Exhibit 2), as the firmware runs it.</summary>
@@ -125,7 +130,7 @@ namespace Bomboo.EditorTools
                     case "CODE" when m[1] == "BAD": Code.Bad(Clock()); return true;
                     case "CODE" when m[1] == "IN" && m.TryInt(2, out var ci): Code.Plugged(ci); return true;
                     case "QOPT" when m.TryInt(1, out var qi) && m.TryInt(2, out var qn): Quiz.Option(qi, qn, m[3] == "L", m[4]); return true;
-                    case "QUIZ" when m[1] == "ROW" && m.TryInt(2, out var qr): Quiz.Live(qr); return true;
+                    case "QUIZ" when m[1] == "ROW" && m.TryInt(2, out var qr): Quiz.Live(qr, Pot, _out); return true;
                     case "QUIZ" when m[1] == "OK" && m.TryInt(2, out var qo): Quiz.Crossed(qo); return true;
                     case "QUIZ" when m[1] == "FALL" && m.TryInt(2, out var qf): Quiz.Fell(qf); return true;
                     case "SEQ" when m[1] == "SHOW": Seq.Show(m[2]); return true;
@@ -140,7 +145,7 @@ namespace Bomboo.EditorTools
                     case "HITS" when m.TryInt(1, out var hits) && m.TryInt(2, out var gap): Pulse.SetHits(hits, gap, Clock()); return true;
                     case "SAFE" when Mode != "SAFE": return false;
                     case "SAFE" when m[1] == "START" && m.TryInt(2, out var n):
-                        Safe.Start(n, m[3], Knob, _out); return true;
+                        Safe.Start(n, m[3], Knob, SlotKnob, _out); return true;
                     case "SAFE": return Safe.Result(m);
                     case "NAV": Nav = m[1]; return true;
                     case "TMR": TimerMs = m[1] == "STOP" ? (int?)null : m.TryInt(1, out var ms) ? ms : TimerMs; return true;
@@ -166,18 +171,25 @@ namespace Bomboo.EditorTools
                 if (Mode == "SAFE" && button == BombButton.Right) Safe.PressRight(Clock(), _out);
                 if (Mode == "PULSE") Pulse.Press(Clock(), _out);
                 if (Mode == "SEQ") Seq.Press(button, Knob, Clock(), _out);
-                if (Mode == "QUIZ") Quiz.Press(button, Knob, Clock(), _out);
-                if (Mode == "CODE") Code.Press(button, Knob, Clock(), _out);
+                if (Mode == "CODE") Code.Press(button, Clock(), _out);
             }
             Flush();
             _events.Enqueue(LinkEvent.Line($"BTN,{c},0"));
             Changed?.Invoke();
         }
 
-        public void SetKnob(int value)
+        public void SetKnob(int value) => SetControl(0, value);
+
+        /// <summary>Turns one control: 0 = knob A0 (digit), 1 = knob A1 (slot), 2 = the potentiometer A2 (answer).</summary>
+        public void SetControl(int control, int value)
         {
-            Knob = Math.Max(0, Math.Min(1023, value));
-            lock (_gate) if (Mode == "SAFE" && LaptopConnected && ConsolePlugged) Safe.Knob(Knob, _out);
+            value = Math.Max(0, Math.Min(1023, value));
+            if (control == 1) SlotKnob = value; else if (control == 2) Pot = value; else Knob = value;
+            lock (_gate)
+            {
+                if (LaptopConnected && ConsolePlugged && Mode == "SAFE") Safe.Knob(Knob, SlotKnob, _out);
+                if (LaptopConnected && ConsolePlugged && Mode == "QUIZ" && control == 2) Quiz.Pot(Pot, _out);
+            }
             Flush();
             Changed?.Invoke();
         }
@@ -228,8 +240,8 @@ namespace Bomboo.EditorTools
                 if (Mode == "SAFE" && Safe.Digits > 0) return Safe.Rows(time);
                 if (Mode == "PULSE" && Pulse.Configured) return Pulse.Rows(Clock());
                 if (Mode == "SEQ") return Seq.Rows(Knob, time);
-                if (Mode == "QUIZ") return Quiz.Rows(Knob, time);
-                if (Mode == "CODE") return Code.Rows(Knob, Clock(), time);
+                if (Mode == "QUIZ") return Quiz.Rows(Pot, time);
+                if (Mode == "CODE") return Code.Rows(Clock(), time);
                 var top = Nav.Length > 0 ? $"{Mode} {Nav}" : Mode;
                 var bottom = LastPenalty == null ? $"{time}  K{Knob,4}" : $"{time} -{LastPenalty}s";
                 return new[] { Fit(top), Fit(bottom) };

@@ -261,9 +261,14 @@ public partial class MainWindow : Window
         CablePanel.IsEnabled = s?.ExhibitState == "Engaged";
         if (UseVirtual.IsChecked != _bridge.UsingVirtual) { _settingVirtual = true; UseVirtual.IsChecked = _bridge.UsingVirtual; _settingVirtual = false; }
         VirtualPanel.Visibility = _bridge.UsingVirtual ? Visibility.Visible : Visibility.Collapsed;
-        if (_bridge.Virtual is VirtualBoard vb && !Knob.IsMouseCaptureWithin && Math.Abs(Knob.Value - vb.Knob) > 1)
+        if (_bridge.Virtual is VirtualBoard vb)
         {
-            _settingKnob = true; Knob.Value = vb.Knob; _settingKnob = false;
+            void Sync(System.Windows.Controls.Slider sl, int v)
+            {
+                if (sl.IsMouseCaptureWithin || Math.Abs(sl.Value - v) <= 1) return;
+                _settingKnob = true; sl.Value = v; _settingKnob = false;
+            }
+            Sync(Knob, vb.Knob); Sync(SlotKnob, vb.SlotKnob); Sync(PotSlider, vb.Pot);
         }
     }
 
@@ -281,7 +286,7 @@ public partial class MainWindow : Window
         switch (id)
         {
             case "Safe":
-                PokeHelp.Text = "Nothing to do for the Explorer: the safe's dial follows the console's knob, and ▶ locks each digit in.";
+                PokeHelp.Text = "Nothing to do for the Explorer: on the console, knob A0 sets the digit, knob A1 the slot, and ▶ locks it in.";
                 break;
             case "GlassWall":
                 PokeHelp.Text = "The Defuser times a press first (a sphere appears); then this throws it at the button. Three hits open the glass.";
@@ -292,11 +297,12 @@ public partial class MainWindow : Window
                 Poke("The eye", "eye"); Poke("Red gem", "R"); Poke("Blue gem", "B"); Poke("Green gem", "G"); Poke("Yellow gem", "Y");
                 break;
             case "MaatBridge":
-                PokeHelp.Text = "Step onto the live row's tile (left or right, as the Explorer faces along the bridge), or walk off the far end once all rows are crossed.";
+                PokeHelp.Text = "The console's potentiometer (A2) shows each answer and its tile. Step onto the live row's tile (left or right, as the Explorer faces along the bridge), or walk off the far end once all rows are crossed.";
                 Poke("Step on the left tile", "L"); Poke("Step on the right tile", "R"); Poke("Reach the far platform", "end");
                 break;
             case "Finale":
-                PokeHelp.Text = "Once the Defuser enters a case's code, its cable comes out: plug it into a socket (the console shows which).";
+                PokeHelp.Text = "Each cable comes out when its case opens. Grab one to show its hint on the console, then plug it into a socket.";
+                Poke("Grab cable 1", "G1"); Poke("Grab cable 2", "G2"); Poke("Grab cable 3", "G3"); Poke("Grab cable 4", "G4");
                 CablePanel.Visibility = Visibility.Visible;
                 break;
             default:
@@ -528,8 +534,8 @@ public partial class MainWindow : Window
     private void Knob_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (_settingKnob || _bridge.Virtual is not VirtualBoard vb) return;
-        int delta = (int)Math.Round(e.NewValue) - vb.Knob;
-        if (delta != 0) vb.Turn(delta);
+        int control = int.Parse((string)((FrameworkElement)sender).Tag);
+        vb.SetControl(control, (int)Math.Round(e.NewValue));
     }
 
     private void Unplug_Click(object sender, RoutedEventArgs e) => _bridge.Virtual?.Unplug();

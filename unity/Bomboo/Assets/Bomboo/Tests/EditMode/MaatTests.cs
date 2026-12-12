@@ -37,12 +37,14 @@ namespace Bomboo.Tests
             for (int seed = 0; seed < 10000; seed++)
             {
                 var maat = new MaatLogic(seed, Bank);
-                var seen = new HashSet<MaatQuestion>();
+                var seen = new HashSet<string>();
                 for (int r = 0; r < MaatLogic.Rows; r++)
                 {
                     var row = maat.Live;
-                    Assert.IsTrue(seen.Add(row.Question), $"seed {seed}: a question repeated");
-                    Assert.AreEqual(row.Question.options.Length, row.Left.Length);
+                    Assert.IsTrue(seen.Add(row.Question.text), $"seed {seed}: a question repeated");
+                    Assert.AreEqual(2, row.Question.options.Length, "two options, one per tile");
+                    CollectionAssert.AreEqual(new[] { true, false }, row.Left, "option 0 is the left tile's");
+                    Assert.IsNull(row.Question.Problem());
                     Assert.IsTrue(row.Left.Contains(true) && row.Left.Contains(false), $"seed {seed}: one side only");
                     Assert.AreEqual(row.Left[row.Question.correct], row.SolidLeft);
                     // Fall once on every other row, then cross.
@@ -50,9 +52,9 @@ namespace Bomboo.Tests
                     {
                         Assert.AreEqual(MaatLogic.StepResult.Fell, maat.Step(r, !row.SolidLeft));
                         Assert.AreEqual(r, maat.Current);
-                        Assert.AreNotSame(row.Question, maat.Live.Question, "a fall brings a new question");
+                        Assert.AreNotEqual(row.Question.text, maat.Live.Question.text, "a fall brings a new question");
                         row = maat.Live;
-                        Assert.IsTrue(seen.Add(row.Question), $"seed {seed}: a question repeated after a fall");
+                        Assert.IsTrue(seen.Add(row.Question.text), $"seed {seed}: a question repeated after a fall");
                     }
                     Assert.AreEqual(MaatLogic.StepResult.Crossed, maat.Step(r, row.SolidLeft));
                 }
@@ -90,7 +92,8 @@ namespace Bomboo.Tests
         {
             var a = new MaatLogic(42, Bank);
             var b = new MaatLogic(42, Bank);
-            Assert.AreSame(a.Live.Question, b.Live.Question);
+            Assert.AreEqual(a.Live.Question.text, b.Live.Question.text);
+            CollectionAssert.AreEqual(a.Live.Question.options, b.Live.Question.options);
             CollectionAssert.AreEqual(a.Live.Left, b.Live.Left);
         }
 
@@ -108,7 +111,7 @@ namespace Bomboo.Tests
     public class QuizConsoleTests
     {
         [Test]
-        public void Browse_pick_and_the_knob_moving_on()
+        public void The_potentiometer_browses_and_every_new_option_is_sent()
         {
             var c = new QuizConsole();
             var outLines = new List<string>();
@@ -116,16 +119,16 @@ namespace Bomboo.Tests
             c.Option(0, 3, false, "NILE");
             c.Option(1, 3, true, "AMAZON");
             c.Option(2, 3, false, "DANUBE");
-            c.Press(BombButton.Right, 0, 0, outLines);           // not live yet
-            c.Live(3);
+            c.Pot(500, outLines);                                // not live yet
+            Assert.IsEmpty(outLines);
+            c.Live(3, 0, outLines);
             CollectionAssert.AreEqual(new[] { "> NILE         R", "OPT1/3 R4  14:59" }, c.Rows(0, "14:59"));
+            c.Pot(500, outLines);
             Assert.AreEqual("> AMAZON       L", c.Rows(500, "14:59")[0]);
-            c.Press(BombButton.Left, 500, 1000, outLines);       // only ▶
-            c.Press(BombButton.Right, 500, 1000, outLines);
-            c.Press(BombButton.Right, 500, 1200, outLines);      // lockout
-            Assert.AreEqual("GO LEFT!        ", c.Rows(500, "14:59")[0]);
+            c.Pot(520, outLines);                                // the same option: nothing new
+            c.Pot(900, outLines);
             Assert.AreEqual("> DANUBE       R", c.Rows(900, "14:59")[0]);
-            CollectionAssert.AreEqual(new[] { "QUIZ,PICK,1" }, outLines);
+            CollectionAssert.AreEqual(new[] { "QUIZ,PICK,0", "QUIZ,PICK,1", "QUIZ,PICK,2" }, outLines);
             c.Crossed(3);
             Assert.AreEqual("ROW 4 CROSSED!  ", c.Rows(0, "14:59")[0]);
             c.Fell(4);
@@ -167,17 +170,15 @@ namespace Bomboo.Tests
             {
                 var row = maat.Live;
                 int n = row.Question.options.Length;
-                int knob = (row.Question.correct * 1024 + 512) / n;
-                _fake.SetKnob(knob);
+                int pot = (row.Question.correct * 1024 + 512) / n;
+                _fake.SetControl(2, pot);                          // the potentiometer on A2; no button
                 StringAssert.StartsWith("> " + row.Question.options[row.Question.correct], _fake.LcdRows()[0]);
-                _now += QuizConsole.LockoutMs;
-                _fake.Press(BombButton.Right);
+                StringAssert.EndsWith(row.SolidLeft ? "L" : "R", _fake.LcdRows()[0], "the LCD shows the answer's tile");
                 _link.Poll();
                 int picked = -1;
                 foreach (var m in _rx) if (Protocol.TryParseQuizPick(m, out var p)) picked = p;
                 _rx.Clear();
-                Assert.IsTrue(maat.Pick(picked));
-                Assert.AreEqual(row.SolidLeft ? "GO LEFT!        " : "GO RIGHT!       ", _fake.LcdRows()[0]);
+                if (picked >= 0) Assert.IsTrue(maat.Pick(picked));
 
                 int r = maat.Current;
                 if (!fellOnce && r == 2)

@@ -119,10 +119,13 @@ namespace Bomboo.Net
         public static string SafeOk(int index) => Line("SAFE", "OK", index);
         public static string SafeBad(int index) => Line("SAFE", "BAD", index);
 
-        /// <summary>"DIAL,7": the digit under the knob changed.</summary>
+        /// <summary>"DIAL,7": the digit under knob A0 changed.</summary>
         public static bool TryParseDial(Message m, out int digit) => m.Is("DIAL") & m.TryInt(1, out digit) && digit >= 0 && digit <= 9;
 
-        /// <summary>"SAFE,TRY,1,7": ▶ locked in 7 as digit 1.</summary>
+        /// <summary>"SLOT,2": knob A1 moved to slot 2 (0-based).</summary>
+        public static bool TryParseSlot(Message m, out int slot) => m.Is("SLOT") & m.TryInt(1, out slot) && slot >= 0 && slot <= 7;
+
+        /// <summary>"SAFE,TRY,1,7": ▶ locked in 7 in slot 1.</summary>
         public static bool TryParseSafeTry(Message m, out int index, out int digit)
         {
             digit = 0;
@@ -185,13 +188,6 @@ namespace Bomboo.Net
         public static string CodeBad() => Line("CODE", "BAD");
         /// <summary>"CODE,IN,2": cable 2 is plugged into the right socket.</summary>
         public static string CodeIn(int cable) => Line("CODE", "IN", cable + 1);
-
-        /// <summary>"CODE,TRY,472": a segment submitted after its last digit.</summary>
-        public static bool TryParseCodeTry(Message m, out string digits)
-        {
-            digits = m.Is("CODE", "TRY") ? m[2] : null;
-            return !string.IsNullOrEmpty(digits);
-        }
 
         public static char ButtonChar(BombButton b) => "ULRD"[(int)b];
 
