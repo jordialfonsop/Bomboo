@@ -205,7 +205,7 @@ Check with OVR Metrics Tool on the device at every milestone; the style frame (Â
 
 - **Frame rate and time:** inside budget everywhere, with room to spare: at most 5.9 ms of the 11.1 ms, and the headset kept its GPU at clock level 2 (of 4 or more) at up to 78 % busy.
 - **Draw calls:** over the 150 guideline in the Main Hall (237) and on the bridge (203), without costing frame time. The count is before the SRP Batcher, which merges most of them. Worth trimming if later art adds more: combine the hall's and the bridge's static trim into one mesh each.
-- **Lighting:** 6 real-time lights (the wing lamps, the case lights, the hall spotlight, the tablet light and the tile glow), not the 2 of the budget. The museum is placed at runtime in each room, so it can't be baked. The timings above include them.
+- **Lighting:** 6 real-time lights (the wing lamps, the case lights, the hall spotlight, the tablet light and the tile glow), not the 2 of the budget. The timings above include them. Since 12 Dec 2026 the bounce light, contact shadows and the galleries' lamps are **baked** too, each wing, the hall and each gallery as its own unit, so the lightmap moves with it when the museum is fitted to a room (`LightBake`, one 1024 px lightmap). The bake adds one lightmap sample per pixel and is not yet re-measured on the device.
 - **Glass:** the glass wall is the costliest view (its big transparent panes), as expected.
 
 ---

@@ -46,7 +46,7 @@ Together they solve four exhibits, each of which opens a glass case holding a ca
 
 ### The look
 
-The museum is a night-time natural-history museum: marble, brass, dark walnut and glass cases, warm lamps in a moonlit blue gloom. The real room is dimmed and desaturated so the museum's lamps stand out, and during a game **the lights go off**: the real room goes dark apart from a soft pool of light on the exhibit in play (and a dim glow around the Explorer's feet, to walk safely), so the lit exhibit is also where to go. Every model, texture and painting is made in code and is an original design. The lettering is **EB Garamond** (SIL Open Font License, its licence is `unity/Bomboo/Assets/Bomboo/Art/Fonts/EBGaramond-OFL.txt`).
+The museum is a night-time natural-history museum: marble, brass, dark walnut and glass cases, warm lamps in a moonlit blue gloom. The real room is dimmed and desaturated so the museum's lamps stand out, and during a game **the lights go off**: the real room goes dark apart from a soft pool of light on the exhibit in play (and a dim glow around the Explorer's feet, to walk safely), so the lit exhibit is also where to go. The museum's light is **baked**: each exhibit, the Main Hall and each portal gallery gets its soft bounce light, contact shadows and the glow of its light strips, and the galleries their lamps' full light and shadows. The lamps' direct light stays live, as they switch with the game. Each exhibit stands in a damask-lined niche over a walnut dado, with a museum runner rug in front (and a larger rug under the bomb). Every model, texture and painting is made in code and is an original design. The lettering is **EB Garamond** (SIL Open Font License, its licence is `unity/Bomboo/Assets/Bomboo/Art/Fonts/EBGaramond-OFL.txt`).
 
 The sound is made in code too: a quiet theme on celesta, pad and plucked bass that changes with the game (lobby, exploring, the last minute, defused, exploded), and a soft room sound at each wing that only carries a few metres. Its volume is set from the laptop.
 
@@ -529,8 +529,10 @@ then set `BOMBOO_KEYSTORE` (the file's path), `BOMBOO_KEYSTORE_PASS` and `BOMBOO
 **Batch mode** (no editor window), for example rebuilding the scene:
 
 ```powershell
-& "C:\Program Files\Unity\Hub\Editor\6000.3.29f1\Editor\Unity.exe" -batchmode -nographics -projectPath unity/Bomboo -buildTarget Android -executeMethod Bomboo.EditorTools.MuseumSceneBuilder.CreateMuseumScene -quit -logFile -
+& "C:\Program Files\Unity\Hub\Editor\6000.3.29f1\Editor\Unity.exe" -batchmode -projectPath unity/Bomboo -buildTarget Android -executeMethod Bomboo.EditorTools.MuseumSceneBuilder.CreateMuseumScene -quit -logFile -
 ```
+
+Rebuilding the scene also **bakes its light** (about a minute on the GPU), so leave out `-nographics`, which turns the GPU off. Add `-noBake` to skip the bake, or rebake an open scene with **Bomboo → Setup → Bake Museum Lighting**.
 
 **Rebuilding the plan PDF** after editing the docs: `python tools/docs-pdf/build_pdf.py`.
 

@@ -27,6 +27,9 @@ namespace Bomboo.EditorTools.Art
             mesh.name = name;
             mesh.RecalculateBounds();
             mesh.RecalculateTangents();
+            // Lightmap UVs (the museum's light is baked, see LightBake).
+            try { Unwrapping.GenerateSecondaryUVSet(mesh, new UnwrapParam { angleError = 0.08f, areaError = 0.15f, hardAngle = 70f, packMargin = 0.02f }); }
+            catch (System.Exception e) { Debug.LogWarning($"[Bomboo] No lightmap UVs for {name}: {e.Message}"); }
             var old = AssetDatabase.LoadAssetAtPath<Mesh>(path);
             if (old)
             {

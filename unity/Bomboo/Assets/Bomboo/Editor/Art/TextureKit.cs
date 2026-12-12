@@ -188,6 +188,65 @@ namespace Bomboo.EditorTools.Art
             return (c, ring * 0.3f - poreMask * 0.4f);
         });
 
+        /// <summary>
+        /// Silk damask for the wings' niches (an original pattern): a tone-on-tone ogee trellis with a six-petal flower
+        /// in each cell and a small lozenge between, woven into a fine twill. 4 × 4 cells per tile.
+        /// </summary>
+        public static Set Damask(string name, Color ground, Color motif, int seed = 37) => Make(name, 512, 512, 0.9f, (u, v) =>
+        {
+            float x = u * 4, y = v * 4;
+            float fx = x - Mathf.Floor(x) - 0.5f, fy = y - Mathf.Floor(y) - 0.5f;
+            float r = Mathf.Sqrt(fx * fx + fy * fy * 1.3f);
+            float petals = 0.5f + 0.5f * Mathf.Cos(6 * Mathf.Atan2(fy, fx));
+            float flower = 1 - Mathf.SmoothStep(0.13f, 0.17f, r * (0.8f + 0.45f * petals));
+            float heart = 1 - Mathf.SmoothStep(0.03f, 0.045f, r);
+            float gx = x + 0.5f - Mathf.Floor(x + 0.5f) - 0.5f, gy = y + 0.5f - Mathf.Floor(y + 0.5f) - 0.5f;
+            float lozenge = 1 - Mathf.SmoothStep(0.06f, 0.08f, Mathf.Abs(gx) + Mathf.Abs(gy) * 0.7f);
+            // The trellis: an S-curved line between the cells.
+            float bend = Mathf.Sin(fy * Mathf.PI * 2) * 0.06f;
+            float trellis = 1 - Mathf.SmoothStep(0.012f, 0.025f, Mathf.Abs(Mathf.Abs(fx + bend) + Mathf.Abs(fy) * 0.55f - 0.42f));
+            float pattern = Mathf.Clamp01(Mathf.Max(Mathf.Max(flower - heart * 0.6f, lozenge), trellis * 0.85f));
+            float twill = Mathf.Repeat((u + v) * 256, 1f) < 0.5f ? 1f : 0f;
+            float slub = Fbm2(u, v, 4, 96, 2, seed);
+            var c = Color.Lerp(ground, motif, pattern) * (0.9f + 0.06f * twill + 0.08f * slub);
+            return (c, pattern * 0.5f + twill * 0.08f);
+        });
+
+        /// <summary>
+        /// A museum carpet (an original design, one tile per rug): a deep red field with a lattice of small gold
+        /// lozenges, a navy border with a running chain, and thin gold lines either side; a fine wool pile.
+        /// </summary>
+        public static Set Carpet(string name, int seed = 41) => Make(name, 512, 512, 0.8f, (u, v) =>
+        {
+            float edge = Mathf.Min(Mathf.Min(u, 1 - u), Mathf.Min(v, 1 - v));
+            float pile = Fbm2(u, v, 128, 128, 2, seed);
+            Color field = Hex("#6a1a1c"), navy = Hex("#16223d"), gold = Hex("#b8893a"), cream = Hex("#d9c79e");
+            Color c; float h;
+            if (edge < 0.025f) { c = navy * 0.8f; h = 0.2f; }
+            else if (edge < 0.035f || (edge > 0.115f && edge < 0.125f)) { c = gold; h = 0.4f; }
+            else if (edge < 0.115f)
+            {
+                // The border's running chain, along whichever edge is nearest.
+                float along = (Mathf.Min(u, 1 - u) < Mathf.Min(v, 1 - v) ? v : u) * 18;
+                float across = (edge - 0.075f) / 0.04f;
+                float link = Mathf.Abs(Mathf.Sin(along * Mathf.PI)) * 0.8f;
+                float chain = 1 - Mathf.SmoothStep(0.12f, 0.2f, Mathf.Abs(Mathf.Abs(across) - link * 0.6f));
+                c = Color.Lerp(navy, cream, chain * 0.8f); h = chain * 0.5f;
+            }
+            else
+            {
+                float x = (u - 0.5f) * 10, y = (v - 0.5f) * 10;
+                float fx = x - Mathf.Round(x), fy = y - Mathf.Round(y);
+                float lozenge = 1 - Mathf.SmoothStep(0.1f, 0.14f, Mathf.Abs(fx) + Mathf.Abs(fy));
+                float dot = 1 - Mathf.SmoothStep(0.03f, 0.05f, Mathf.Abs(Mathf.Abs(fx) - 0.5f) + Mathf.Abs(Mathf.Abs(fy) - 0.5f));
+                float lines = 1 - Mathf.SmoothStep(0.01f, 0.025f, Mathf.Min(Mathf.Abs(fx + fy), Mathf.Abs(fx - fy)));
+                c = Color.Lerp(field, gold, Mathf.Max(lozenge, dot * 0.8f));
+                c = Color.Lerp(c, field * 0.7f, lines * 0.6f);
+                h = lozenge * 0.4f;
+            }
+            return (c * (0.85f + 0.2f * pile), h + pile * 0.3f);
+        }, clamp: true);
+
         /// <summary>Brushed brass with a little tarnish in the low spots.</summary>
         public static Set Brass(string name, int seed = 7) => Make(name, 256, 256, 0.4f, (u, v) =>
         {

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Bomboo.Core;
 using Bomboo.EditorTools.Art;
 using Bomboo.Museum;
@@ -75,6 +76,8 @@ namespace Bomboo.EditorTools
             };
 
             Directory.CreateDirectory(Path.GetDirectoryName(ScenePath)!);
+            EditorSceneManager.SaveScene(scene, ScenePath);
+            if (!System.Environment.GetCommandLineArgs().Contains("-noBake")) LightBake.Bake(layout);   // soft shadows and bounce light
             EditorSceneManager.SaveScene(scene, ScenePath);
             AssetDatabase.SaveAssets();
             EditorBuildSettings.scenes = new[]
@@ -163,6 +166,7 @@ namespace Bomboo.EditorTools
             WallDressing(wing, id, accents, out var label);
             var caseBox = Vitrine(wing, new Vector3(SideX, 1.0f, Wall - 0.11f), (int)id, true);
 
+            Rug("Runner", wing, new Vector3(0, 0, Wall - 0.72f), 0.9f, 1.25f);
             var lamp = Spot("Wing Lamp", wing, new Vector3(0, 2.35f, 0.05f), Quaternion.Euler(62f, 0, 0), 60f, new Color(1f, 0.82f, 0.6f));
 
             ExhibitBase exhibit;
@@ -218,6 +222,13 @@ namespace Bomboo.EditorTools
 
             // Sill: a short marble ledge.
             Look.Box("Sill", arch, Look.Marble, new Vector3(0, -0.015f, -0.035f), new Vector3(ArchWidth + 0.2f, 0.03f, 0.07f), 0.008f);
+
+            // The niche: silk damask filling the arch, so the set-piece stands in a museum alcove (and has a surface
+            // to cast its baked shadow on); below the sill a walnut dado down to the floor, capped by a brass rail.
+            Look.Part("Niche", arch, Look.Mesh("ArchNiche", MeshKit.Fill(outline, -0.004f)), Look.Damask, Vector3.zero);
+            Look.Box("Dado", arch, Look.Walnut, new Vector3(0, -(ArchBase + 0.03f) / 2, -0.012f), new Vector3(ArchWidth + 0.14f, ArchBase - 0.03f, 0.024f), 0.004f);
+            Look.Box("Dado Rail", arch, Look.Brass, new Vector3(0, -0.04f, -0.026f), new Vector3(ArchWidth + 0.16f, 0.012f, 0.01f), 0.003f);
+            Look.Box("Skirting", arch, Look.Black, new Vector3(0, -ArchBase + 0.04f, -0.026f), new Vector3(ArchWidth + 0.16f, 0.08f, 0.008f), 0.002f);
 
             // Emblem medallion at the keystone (the same icon the bomb console shows for this wing).
             var emblem = EmblemOf(id);
@@ -304,6 +315,17 @@ namespace Bomboo.EditorTools
             Look.Box("Cushion", box, Look.Velvet, new Vector3(0, -h / 2 + 0.018f, 0), new Vector3(0.16f, 0.03f, 0.12f), 0.012f);
             Look.Part("Coin", box, Look.Disc("CaseCoin", 0.042f, 0.008f), Look.Medallion(EmblemOf(Exhibits.Order[index])), new Vector3(0, -h / 2 + 0.075f, 0.01f), Quaternion.Euler(-15, 0, 0));
             return box;
+        }
+
+        /// <summary>A museum carpet on the floor: the pattern on top (one tile per rug), a thin dark edge under it.</summary>
+        static void Rug(string name, Transform parent, Vector3 at, float width, float length)
+        {
+            var rug = new GameObject(name).transform;
+            rug.SetParent(parent, false);
+            rug.localPosition = at;
+            Look.Box("Edge", rug, Look.Black, new Vector3(0, 0.003f, 0), new Vector3(width, 0.006f, length), 0.002f);
+            Look.Part("Pile", rug, Look.Mesh($"Rug_{width:0.00}x{length:0.00}", MeshKit.Quad(width - 0.004f, length - 0.004f)), Look.Carpet,
+                new Vector3(0, 0.0065f, 0), Quaternion.Euler(90, 0, 0));
         }
 
         static Light Spot(string name, Transform parent, Vector3 pos, Quaternion rot, float angle, Color colour, float range = 4f)
@@ -757,6 +779,7 @@ namespace Bomboo.EditorTools
             display.board.rectTransform.sizeDelta = new Vector2(0.58f, 0.26f);
             display.board.overflowMode = TextOverflowModes.Truncate;
 
+            Rug("Hall Rug", hall, Vector3.zero, 1.7f, 1.7f);
             var hallLight = Spot("Hall Spotlight", hall, new Vector3(0, 2.4f, -0.35f), Quaternion.Euler(78f, 0, 0), 46f, new Color(1f, 0.82f, 0.6f));
             hallLight.intensity = 2.5f;
             hallLight.enabled = true;

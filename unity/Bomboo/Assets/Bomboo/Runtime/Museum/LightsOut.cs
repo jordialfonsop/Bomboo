@@ -10,7 +10,8 @@ namespace Bomboo.Museum
     /// pieces (ambient light and moonlight turned down); only the exhibit in play keeps a pool of light, so it's
     /// also where to go. A dim glow stays around the Explorer's feet so they can walk safely. The pool moves to the
     /// next exhibit as each one is solved (in the finale: the bomb and the four display cases). The lights come
-    /// back on at the end of the run.
+    /// back on at the end of the run. The baked light (LightBake) of every exhibit out of the light is switched off
+    /// with the breaker, so the dark exhibits only keep the dimmed ambient light.
     /// </summary>
     public sealed class LightsOut : MonoBehaviour
     {
@@ -48,10 +49,13 @@ namespace Bomboo.Museum
         AudioSource _audio;
         AudioClip _offClip, _onClip;
         Transform _head;
+        readonly List<(Renderer renderer, int lightmap)> _baked = new List<(Renderer, int)>();
 
         void Start()
         {
             _layout = GetComponent<MuseumLayout>();
+            foreach (var r in GetComponentsInChildren<MeshRenderer>(true))
+                if (r.lightmapIndex >= 0 && r.lightmapIndex < 0xFFFE) _baked.Add((r, r.lightmapIndex));
             _ambient = RenderSettings.ambientProbe;
             _reflections = RenderSettings.reflectionIntensity;
             foreach (var l in FindObjectsByType<Light>(FindObjectsSortMode.None))
@@ -81,6 +85,8 @@ namespace Bomboo.Museum
                 _off = off;
                 _audio.PlayOneShot(off ? _offClip : _onClip, soundLevel);
                 Debug.Log($"[Bomboo] Museum: lights {(off ? "off" : "on")}");
+                if (!off) _target = (ExhibitId)(-1);
+                Lightmaps();
             }
             float step = Time.deltaTime / Mathf.Max(0.05f, fadeSeconds);
             _level = Mathf.MoveTowards(_level, off ? 1f : 0f, step);
@@ -114,6 +120,18 @@ namespace Bomboo.Museum
                 if (i >= 0 && i < _layout.wings.Length) Add(_layout.wings[i]);
             }
             Debug.Log($"[Bomboo] Museum: the light is on the {id}");
+            Lightmaps();
+        }
+
+        /// <summary>Baked light on everything with the lights on; with them off, only on the exhibits in the light.</summary>
+        void Lightmaps()
+        {
+            foreach (var (r, index) in _baked)
+            {
+                if (!r) continue;
+                bool keep = !_off || _pools.Exists(p => p.Wanted && p.Target && r.transform.IsChildOf(p.Target));
+                r.lightmapIndex = keep ? index : -1;
+            }
         }
 
         void Add(Transform target)

@@ -34,6 +34,8 @@ namespace Bomboo.EditorTools
             foreach (var l in Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
                 if (l.type == LightType.Spot) { l.enabled = true; if (l.name == "Wing Lamp") l.intensity = 2.2f; }   // as WingController lights an awake wing
             foreach (var rig in Object.FindObjectsByType<OVRCameraRig>(FindObjectsSortMode.None)) rig.gameObject.SetActive(false);   // its hand models sit at the origin
+            var mainMenu = Object.FindAnyObjectByType<Bomboo.UI.MainMenu>();
+            if (mainMenu) mainMenu.gameObject.SetActive(false);   // during a game the menu is gone
 
             var cam = new GameObject("Showcase Camera").AddComponent<Camera>();
             cam.clearFlags = CameraClearFlags.SolidColor;

@@ -88,7 +88,7 @@ namespace Bomboo.EditorTools.Art
             var m = Lit(name, colour, 0f, smoothness);
             m.SetColor("_EmissionColor", colour * glow);
             m.EnableKeyword("_EMISSION");
-            m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+            m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.BakedEmissive;   // glows onto its surroundings in the light bake
             EditorUtility.SetDirty(m);
             return m;
         }
@@ -153,6 +153,8 @@ namespace Bomboo.EditorTools.Art
         public static Material Papyrus => Lit("Papyrus", Color.white, 0f, 0.1f, TextureKit.Papyrus("Papyrus"), 0.5f, 1f);
         public static Material Velvet => Lit("Velvet", new Color(0.42f, 0.04f, 0.07f), 0f, 0.25f);
         public static Material Black => Lit("Ebony", new Color(0.03f, 0.03f, 0.035f), 0f, 0.6f);
+        public static Material Damask => Lit("Damask", Color.white, 0f, 0.35f, TextureKit.Damask("Damask", new Color(0.24f, 0.05f, 0.07f), new Color(0.42f, 0.12f, 0.12f)), 0.7f);
+        public static Material Carpet => Lit("Carpet", Color.white, 0f, 0.05f, TextureKit.Carpet("Carpet"), 0.8f);
         public static Material MatteBlack => Lit("MatteEbony", new Color(0.025f, 0.022f, 0.02f), 0f, 0.08f);   // the main menu's backing: no glare
         public static Material Painting => Lit("Painting", Color.white, 0f, 0.45f, TextureKit.Painting("Painting"), 0.4f);
         public static Material Dial => Lit("Dial", Color.white, 0.9f, 0.7f, TextureKit.Dial("DialFace"), 0.6f);
