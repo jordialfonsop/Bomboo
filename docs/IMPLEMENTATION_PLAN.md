@@ -75,7 +75,7 @@ P0 Setup ─► P1 Spikes ─► P2 Structure ─► P3 Core logic + firmware v2
 
 The details are in STRUCTURE_PLAN §10.
 
-- [ ] **S1** Standalone MR APK at 90 Hz: passthrough, boundary suppressed, room layout via MR Utility Kit, locomotion off.
+- [x] **S1** Standalone MR APK at 90 Hz: passthrough, boundary suppressed, room layout via MR Utility Kit, locomotion off. *(12 Dec 2026: the museum APK asks for 90 Hz and the headset reports 90; passthrough and scene are required and the boundary suppressible in the project (`ProjectSetup.cs`); the room comes from MR Utility Kit; there is no locomotion, only real walking. PerfTour: 90 fps in every view.)*
 - [x] **S2** Quest ⇄ bridge over **your** Wi-Fi: discovery, latency, reconnect. *If client isolation blocks it, switch to the laptop hotspot or a travel router now.*
 - [x] **S3** Bridge ⇄ Arduino: DTR-off connect, ACK/resend, 10,000 lines, no reset or chirp.
 - [ ] **S4** Throwing feel through a 25 cm gap.
@@ -101,15 +101,15 @@ The details are in STRUCTURE_PLAN §10.
 - [x] Pause and resume for all causes (operator, laptop lost, bomb console lost, headset off); checkpoint saved at every change, "Resume run?" via the RESUME pedestal.
 
 **Player** (STRUCTURE_PLAN §5)
-- [ ] Rig: passthrough, boundary suppressed, all locomotion off; MRUK room loading with the "run Space Setup" and minimum-size checks; room colliders and occlusion; fall-and-walk-back.
-- [ ] Interaction SDK set up for grab/throw, poke, snap sockets, ray UI.
+- [~] Rig: passthrough, boundary suppressed, all locomotion off; MRUK room loading with the "run Space Setup" and minimum-size checks; room colliders and occlusion; fall-and-walk-back. *(Audit 12 Dec 2026: done except **room colliders and occlusion** in the museum scene. "No room found. Run Space Setup" and "room below 3 × 3 m" are reported (`MuseumLayout`, `RoomFloor`); the Maat bridge's fall fades out and sends the Explorer back to walk from the start. Only the spike scene has an `EffectMesh` for the room's colliders, so in the museum a thrown ball isn't stopped by a real wall or table, and real furniture doesn't hide virtual pieces behind it. The layout keeps pieces clear of furniture, so neither has shown up yet; worth checking in the first playtest.)*
+- [x] Interaction SDK set up for grab/throw, poke, snap sockets, ray UI. *(Audit 12 Dec 2026: grab and throw with controllers and hands (`GrabInteractable`, `HandGrabInteractable`: the Glass Wall's balls, the finale's cables), poke (the START/RESUME buttons, the Prehistory stones and eye, through `PokeInteractor`), the finale's four sockets take a pushed-in cable. The wrist menu is poked, not ray-pointed, so there's no ray UI; none is needed.)*
 
 **Museum greybox** (STRUCTURE_PLAN §7, VISUALS_PLAN §1)
-- [~] `MuseumLayout`: the 4 wings on real walls (one per wall first, away from doors and furniture), the Main Hall on free floor. Works in the test room (7.1 × 3.3 m, 14 furniture, 2 doors); the Egypt bridge is placed on free floor first since P4 (4.4); a second room still to do.
+- [x] `MuseumLayout`: the 4 wings on real walls (one per wall first, away from doors and furniture), the Main Hall on free floor. Works in the test room (7.1 × 3.3 m, 14 furniture, 2 doors); the Egypt bridge is placed on free floor first since P4 (4.4). *Second room, 12 Dec 2026: 5.7 × 5.2 m, 5 walls, 4 furniture, 1 door: 3/3 wall wings placed, the bridge on free floor, both portal windows, reported to Bomboo Control.*
 - [x] `WingController` with dormant / awake / engaged / done states (placeholder panel colours and spotlights).
 
 **Tools**
-- [~] Bridge console commands, the run log CSV (`files/logs/runs.csv` on the Quest), and the **wrist menu** (left ☰ or the left hand's menu pinch): timer, connection panel, room, difficulty, the Explorer's pause, "Resume run"; the hidden debug page (both thumbsticks 2 s, or 5 pokes on the panel's top-right corner) has skip, ±60 s and solve. Still to do: the manual laptop-IP field, and trying the menu in the headset.
+- [~] Bridge console commands, the run log CSV (`files/logs/runs.csv` on the Quest), and the **wrist menu** (left ☰ or the left hand's menu pinch): timer, connection panel, room, difficulty, the Explorer's pause, "Resume run"; the hidden debug page (both thumbsticks 2 s, or 5 pokes on the panel's top-right corner) has skip, ±60 s and solve. Still to do: the manual laptop-IP field (`BombLinkHost.SetManualHost` stores and uses an address, but nothing in the headset lets you type one yet; the automatic search has found the laptop on every network so far), and trying the menu in the headset.
 
 **P2 notes (11 Dec 2026)**
 - **Bridge relay done** (`bridge/BombooBridge/Relay/`): 50 unit tests pass, including the whole bridge over TCP with the virtual board (lost lines, lost ACKs, give-up after 3 tries, unplug/replug, silent board, too-long lines).
@@ -181,9 +181,26 @@ For each exhibit: logic class + `ISolver` + EditMode tests → Unity greybox set
 - [ ] At least 5 pairs who haven't seen the game. Use the run logs.
 - [ ] Tune the defaults in GAMEPLAY_PLAN §8: timer, penalties, sweep speed, sequence length, question difficulty, gap size.
 - [ ] Fix navigation problems: can every wing be found from the icon description alone?
-- [ ] **Style brief gate:** you provide the visual style; then VISUALS_PLAN §1 continues.
+- [x] **Style brief gate:** you provide the visual style; then VISUALS_PLAN §1 continues. *(Given: a natural-history museum at night, the "night at the museum" feel, original designs, layered over passthrough. The first art pass follows it.)*
 
 ✅ **Done when:** most pairs finish Normal with 1–4 minutes left, and nobody gets lost or motion-sick.
+
+**Session checklist (what's left that needs people).** Everything else in the plan is built and tested without a player; these need someone in the headset. One afternoon with two or three pairs covers them. Before each pair: Bomboo Control open and all three lights green, **Headset sound** back up from 0 (it was left muted after testing), difficulty **Normal**.
+
+| # | Try | Look for | Plan item |
+|---|---|---|---|
+| 1 | Play a whole game, start to finish | Finishes with 1–4 min left on Normal? Where did they stall? (The run log on the Quest has the time per exhibit: `adb pull /sdcard/Android/data/com.bomboo.game/files/logs/runs.csv`) | P5 |
+| 2 | The Defuser describes each wing's symbol; the Explorer finds the wing | Any wing they couldn't find from the description alone | P5 |
+| 3 | Glass Wall: throw from behind the line through the gap | Does the throw feel fair? Too easy or too hard to land 3 hits in 2 min? | S4 |
+| 4 | Maat bridge: step on a wrong tile on purpose, fall, walk back | Comfortable? Did the walk back feel fair? | S5 |
+| 5 | Throw a ball at a real wall or table; walk behind real furniture | Does a ball pass through real things? Do virtual pieces show through furniture? | P2 rig (colliders, occlusion) |
+| 6 | Take the headset off mid-game for 10 s, put it back on | Paused at once, the timer stood still, carried on | P7 robustness |
+| 7 | Turn the laptop's Wi-Fi off for 10 s mid-game | Paused (`LaptopLost`), reconnected by itself, carried on | P7 robustness |
+| 8 | Open the wrist menu (left ☰); pause from it; change difficulty in the lobby | Readable, easy to reach, every button responds | P2 tools |
+| 9 | Listen with the sound at about 50 % | Music and room sounds pleasant, not too loud, nothing grating | P7 audio |
+| 10 | The Defuser reads the console's screen through a whole game | Every screen readable; the backlight colours make sense | P3/P6 |
+
+Note anything that went wrong and roughly when; the run log and the bridge log (`%LOCALAPPDATA%\Bomboo\logs`) have the timings.
 
 ## P6 — Visual production (≈ 12–20 days, depends on the style)
 
@@ -192,7 +209,7 @@ For each exhibit: logic class + `ISolver` + EditMode tests → Unity greybox set
 - [ ] Art bible.
 - [ ] Main Hall → wings 1–4 → finale pieces → state lighting → VFX → UI → player hands.
 - [ ] LCD icons, backlight and strip patterns restyled if the brief needs it.
-- [ ] Lighting bake, occlusion, LODs.
+- [~] Lighting bake, occlusion, LODs. *(Audit 12 Dec 2026: **no bake**, by design: the museum is fitted to each room at run time, so its 6 lights are real-time, and PerfTour measures them within budget. **LODs** aren't needed at the measured cost (at most 5.9 ms of GPU time out of 11.1). **Occlusion** by real furniture is the open part of P2's rig item.)*
 
 ✅ **Done when:** the whole museum is final-art and holds 90 Hz on the device.
 
