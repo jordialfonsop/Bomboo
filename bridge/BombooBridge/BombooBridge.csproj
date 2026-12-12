@@ -8,6 +8,8 @@
     <AssemblyName>BombooBridge</AssemblyName>
     <RootNamespace>Bomboo.Bridge</RootNamespace>
     <Version>0.1.0</Version>
+    <!-- Bomboo Control (a framework-dependent app) references this project. -->
+    <SelfContained>false</SelfContained>
   </PropertyGroup>
 
   <ItemGroup>

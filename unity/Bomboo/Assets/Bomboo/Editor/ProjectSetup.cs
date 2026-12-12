@@ -42,6 +42,9 @@ namespace Bomboo.EditorTools
             var android = NamedBuildTarget.Android;
             PlayerSettings.companyName = "Bomboo";
             PlayerSettings.productName = "Bomboo";
+            PlayerSettings.enableFrameTimingStats = true;   // CPU/GPU frame times for the budget check (PerfTour)
+            // Plain log lines without a stack trace: keeps the headset's log readable (warnings and errors keep theirs).
+            PlayerSettings.SetStackTraceLogType(LogType.Log, StackTraceLogType.None);
             PlayerSettings.SetApplicationIdentifier(android, ApplicationId);
             PlayerSettings.SetScriptingBackend(android, ScriptingImplementation.IL2CPP);
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;

@@ -40,12 +40,16 @@ namespace Bomboo.EditorTools
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             var rig = SpikeSceneBuilder.BuildMrRig();
             rig.gameObject.AddComponent<NightMood>();
+            rig.gameObject.AddComponent<DisplayRate>();
+            rig.gameObject.AddComponent<PerfTour>();
             Lighting();
 
             SpikeSceneBuilder.AddRoom(Look.Black);
             BuildWristMenu(rig);
             new GameObject("Bomb Link").AddComponent<BombLinkHost>();
-            new GameObject("Game").AddComponent<GameManager>();
+            var gameObj = new GameObject("Game");
+            gameObj.AddComponent<GameManager>();
+            gameObj.AddComponent<Bomboo.UI.BridgeStatus>();   // where the game is, for Bomboo Control on the laptop
 
             // ---------- The museum ----------
             var layout = new GameObject("Museum Layout").AddComponent<MuseumLayout>();

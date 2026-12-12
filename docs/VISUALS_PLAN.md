@@ -30,7 +30,8 @@ The wing themes below already match this direction. The environment shells in §
 - **Portal windows:** up to two gilded arched windows on free stretches of real wall (`MuseumLayout.PlacePortals`: away from the wings, doors and the Main Hall, with a clear view), each looking into a deep gallery behind the wall: **the Hall of Giants** (a panelled hall with pendant lamps and a mounted long-necked skeleton, an original design) and **the Hall of the Two Lands** (an Egyptian hall of papyrus columns under a starry ceiling, a gilded coffin on a dais and braziers). The window's mask (`Bomboo/Portal Mask`) marks its pixels in the stencil buffer; the galleries are on the "Portal Interior" layer, which a Render Objects feature on every URP renderer draws only there, so they never cover the real room. Set up by `PortalSetup`.
 - **Lamps on the Quest:** the Android quality level ("Performant") had additional lights switched off, so the wing lamps, case lights and hall spotlight did nothing on the device. Every URP level now has per-pixel additional lights (3 per object), and the editor pictures render at the Quest's level.
 - **Lettering:** EB Garamond (SIL Open Font License 1.1, from the Google Fonts repository; the licence is in `Art/Fonts/EBGaramond-OFL.txt`) for signs, plaques, cards, the papyrus questions and the socket numerals, as a static TextMeshPro atlas of Latin-1 plus the game's punctuation, with slightly thickened strokes for the headset. The bomb's timer and the wrist menu keep the plain sans (LiberationSans), which is also the fallback for any other character.
-- **Still to come:** a budget check on the device while someone looks around the museum (VISUALS_PLAN §8).
+- **90 Hz and the budget check (§8):** the app now asks the Quest for 90 Hz (`DisplayRate`); it had been running at the default 72. Measured on the device with `PerfTour` (results in §8): every view holds 90 fps with the GPU well inside its 11.1 ms.
+- **Still to come:** the same check with someone wearing the headset and moving around (the tour's views are fixed), and fewer draw calls in the Main Hall and on the bridge if later art adds more.
 
 ---
 
@@ -188,6 +189,24 @@ Particle budget: ≤ 2,000 live particles total, unlit or simple-lit, no soft pa
 | LODs | On every prop over 2 k triangles |
 
 Check with OVR Metrics Tool on the device at every milestone; the style frame (§1) must meet these numbers before production continues.
+
+**Measured (12 Dec 2026, Quest 3, first art pass).** `PerfTour` (launch the app with `--ez bomboo.perf true`; it runs in the lobby) moves the view to where the Explorer stands at each exhibit, the Main Hall, each portal window and four directions from the room's centre, 5.5 s each, in the 7.1 × 3.3 m test room. Results go to the log and to `files/perf.txt` on the headset. GPU time is the headset's own `App=` (VrApi log); Unity's GPU timer reads 0 on the Quest. "Draws" counts each visible renderer's materials, before batching.
+
+| View | FPS | GPU (ms) | Main thread (ms) | Draws | Triangles |
+|---|---|---|---|---|---|
+| Wing 1, Renaissance Art | 90 | 3.3 | 2.7 | 69 | 14 k |
+| Wing 2, Natural History (the glass wall) | 90 | **5.9** | 2.5 | 108 | 40 k |
+| Wing 3, Prehistory | 90 | 2.9 | 2.5 | 70 | 16 k |
+| Wing 4, Ancient Egypt (the bridge) | 90 | 4.3 | 2.8 | **203** | 47 k |
+| Main Hall | 90 | 4.7 | 2.7 | **237** | 54 k |
+| Portal: Hall of Giants | 90 | 3.5 | 2.5 | 56 | 27 k |
+| Room centre, 4 directions | 90 | 2.5–4.7 | 2.6–2.7 | 105–155 | 25–50 k |
+| Passthrough only | 90 | 1.1 | 2.2 | 4 | 1 k |
+
+- **Frame rate and time:** inside budget everywhere, with room to spare: at most 5.9 ms of the 11.1 ms, and the headset kept its GPU at clock level 2 (of 4 or more) at up to 78 % busy.
+- **Draw calls:** over the 150 guideline in the Main Hall (237) and on the bridge (203), without costing frame time. The count is before the SRP Batcher, which merges most of them. Worth trimming if later art adds more: combine the hall's and the bridge's static trim into one mesh each.
+- **Lighting:** 6 real-time lights (the wing lamps, the case lights, the hall spotlight, the tablet light and the tile glow), not the 2 of the budget. The museum is placed at runtime in each room, so it can't be baked. The timings above include them.
+- **Glass:** the glass wall is the costliest view (its big transparent panes), as expected.
 
 ---
 

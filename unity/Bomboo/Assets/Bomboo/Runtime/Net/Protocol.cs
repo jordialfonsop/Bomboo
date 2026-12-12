@@ -13,18 +13,25 @@ namespace Bomboo.Net
     /// <summary>The bomb console's buttons, as a D-pad (GAMEPLAY_PLAN §3).</summary>
     public enum BombButton { Up, Left, Right, Down }
 
-    public enum OperatorKind { Skip, Time, Pause, Resume, Restart, Enter, Poke }
+    public enum OperatorKind { Skip, Time, Pause, Resume, Restart, Enter, Poke, Goto, Difficulty, Solve }
 
     /// <summary>A command typed in the bridge console (OP,…). The Quest decides what to do with it.</summary>
     public readonly struct OperatorCommand
     {
         public readonly OperatorKind Kind;
-        /// <summary>For <see cref="OperatorKind.Time"/>: seconds to add (negative removes).</summary>
+        /// <summary>For <see cref="OperatorKind.Time"/>: seconds to add (negative removes). For <see cref="OperatorKind.Goto"/>: the exhibit, 1–5.</summary>
         public readonly int Seconds;
-        /// <summary>For <see cref="OperatorKind.Poke"/>: what the Explorer pokes ("eye", "R", …), for testing from the laptop.</summary>
+        /// <summary>For <see cref="OperatorKind.Poke"/>: what the Explorer pokes ("eye", "R", …), for testing from the laptop. For <see cref="OperatorKind.Difficulty"/>: EASY, NORMAL or HARD.</summary>
         public readonly string Target;
         public OperatorCommand(OperatorKind kind, int seconds = 0, string target = null) { Kind = kind; Seconds = seconds; Target = target; }
-        public override string ToString() => Kind == OperatorKind.Time ? $"Time {Seconds:+0;-0}" : Kind == OperatorKind.Poke ? $"Poke {Target}" : Kind.ToString();
+        public override string ToString() => Kind switch
+        {
+            OperatorKind.Time => $"Time {Seconds:+0;-0}",
+            OperatorKind.Poke => $"Poke {Target}",
+            OperatorKind.Goto => $"Goto {Seconds}",
+            OperatorKind.Difficulty => $"Difficulty {Target}",
+            _ => Kind.ToString(),
+        };
     }
 
     /// <summary>One protocol line split into its comma-separated fields.</summary>
@@ -63,6 +70,16 @@ namespace Bomboo.Net
     {
         /// <summary>Longest Quest line: the bridge adds "#999," and the board takes 63 characters.</summary>
         public const int MaxQuestLine = 58;
+
+        /// <summary>
+        /// Longest STATE,… or INFO,… report for the laptop's operator app. The bridge keeps these (they never reach
+        /// the board), so they may be longer than a board line.
+        /// </summary>
+        public const int MaxReportLine = 255;
+
+        /// <summary>The longest line <paramref name="line"/> may be: reports for the bridge, or lines for the board.</summary>
+        public static int MaxLength(string line) =>
+            line.StartsWith("STATE,", StringComparison.Ordinal) || line.StartsWith("INFO,", StringComparison.Ordinal) ? MaxReportLine : MaxQuestLine;
 
         public const string BridgeUp = "BRIDGE,ARDUINO,UP";
         public const string BridgeDown = "BRIDGE,ARDUINO,DOWN";
@@ -194,7 +211,7 @@ namespace Bomboo.Net
             return m[2] == "1" || m[2] == "0";
         }
 
-        /// <summary>"OP,SKIP", "OP,TIME,+60", …</summary>
+        /// <summary>"OP,SKIP", "OP,TIME,+60", "OP,GOTO,3", "OP,DIFF,EASY", "OP,SOLVE", …</summary>
         public static bool TryParseOperator(Message m, out OperatorCommand command)
         {
             command = default;
@@ -208,6 +225,9 @@ namespace Bomboo.Net
                 case "ENTER": command = new OperatorCommand(OperatorKind.Enter); return true;
                 case "POKE" when m[2].Length > 0: command = new OperatorCommand(OperatorKind.Poke, 0, m[2]); return true;
                 case "TIME" when m.TryInt(2, out var s) && s != 0: command = new OperatorCommand(OperatorKind.Time, s); return true;
+                case "GOTO" when m.TryInt(2, out var n) && n >= 1 && n <= 5: command = new OperatorCommand(OperatorKind.Goto, n); return true;
+                case "DIFF" when m[2] == "EASY" || m[2] == "NORMAL" || m[2] == "HARD": command = new OperatorCommand(OperatorKind.Difficulty, 0, m[2]); return true;
+                case "SOLVE": command = new OperatorCommand(OperatorKind.Solve); return true;
                 default: return false;
             }
         }

@@ -92,6 +92,8 @@ namespace Bomboo.EditorTools
         public bool Send(string line)
         {
             if (!_started || !LaptopConnected) return false;
+            // STATE,… and INFO,… are for the laptop's operator app; the real bridge keeps them too.
+            if (line.StartsWith("STATE,", System.StringComparison.Ordinal) || line.StartsWith("INFO,", System.StringComparison.Ordinal)) return true;
             Sent.Enqueue(line);
             while (Sent.Count > 200) Sent.TryDequeue(out _);
             if (!ConsolePlugged) return true; // the bridge drops it

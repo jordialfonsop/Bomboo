@@ -99,9 +99,16 @@ namespace Bomboo.EditorTools.Art
             var m = Lit(name, tint, 0f, smoothness);
             m.SetFloat("_Surface", 1);
             m.SetFloat("_Blend", 0);
-            m.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            // URP's "Alpha" blend with "Preserve Specular Lighting" (on by default): the shader premultiplies the
+            // colour by alpha, so the blend's source factor is One. SrcAlpha here would apply alpha twice
+            // (fainter glass) until URP re-validated the material.
+            m.SetFloat("_BlendModePreserveSpecular", 1);
+            m.SetFloat("_SrcBlend", (float)BlendMode.One);
             m.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+            m.SetFloat("_SrcBlendAlpha", (float)BlendMode.One);
+            m.SetFloat("_DstBlendAlpha", (float)BlendMode.OneMinusSrcAlpha);
             m.SetFloat("_ZWrite", 0);
+            m.EnableKeyword("_ALPHAPREMULTIPLY_ON");
             m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
             m.SetOverrideTag("RenderType", "Transparent");
             m.renderQueue = (int)RenderQueue.Transparent;

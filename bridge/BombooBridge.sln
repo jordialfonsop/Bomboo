@@ -7,6 +7,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BombooBridge", "BombooBridg
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BombooBridge.Tests", "BombooBridge.Tests\BombooBridge.Tests.csproj", "{DA12FBBB-33F4-4F7E-8CEE-865B31EA545F}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BombooControl", "BombooControl\BombooControl.csproj", "{F96C8C82-08A4-4B90-8493-E5B1E07C2C33}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -24,5 +26,9 @@ Global
 		{DA12FBBB-33F4-4F7E-8CEE-865B31EA545F}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{DA12FBBB-33F4-4F7E-8CEE-865B31EA545F}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{DA12FBBB-33F4-4F7E-8CEE-865B31EA545F}.Release|Any CPU.Build.0 = Release|Any CPU
+		{F96C8C82-08A4-4B90-8493-E5B1E07C2C33}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F96C8C82-08A4-4B90-8493-E5B1E07C2C33}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{F96C8C82-08A4-4B90-8493-E5B1E07C2C33}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{F96C8C82-08A4-4B90-8493-E5B1E07C2C33}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal

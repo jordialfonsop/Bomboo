@@ -82,9 +82,10 @@ namespace Bomboo.Core
         /// <summary>The Explorer's pause button (wrist menu). Only while the run is running.</summary>
         public void ExplorerPause(bool on) { if (IsRunning || !on) SetReason(PauseReason.Explorer, on); }
 
+        /// <summary>Takes effect for the next run (or a jump): never in the middle of one.</summary>
         public void SetDifficulty(Difficulty d)
         {
-            if (Phase == RunPhase.Lobby || Phase == RunPhase.Connecting) Difficulty = d;
+            if (!IsRunning) Difficulty = d;
         }
 
         /// <summary>The Defuser pressed a button in the lobby.</summary>
@@ -199,7 +200,7 @@ namespace Bomboo.Core
             if (!keepSeed) Seed = 0;
             DefuserReady = ExplorerReady = false;
             ExhibitIndex = -1;
-            Pause &= ~(PauseReason.Operator | PauseReason.Explorer);
+            SetReasons(PauseReason.Operator | PauseReason.Explorer, PauseReason.None);
             GoTo(_linkReady ? RunPhase.Lobby : RunPhase.Connecting);
         }
 
@@ -221,6 +222,26 @@ namespace Bomboo.Core
                 case OperatorKind.Resume: SetReason(PauseReason.Operator, false); break;
                 case OperatorKind.Restart: ResetToLobby(keepSeed: false); break;
             }
+        }
+
+        /// <summary>
+        /// The operator's "goto": starts a fresh run (full time, current difficulty) straight at exhibit
+        /// <paramref name="index"/> (0–4), with the earlier ones counted as skipped and their cases open. For debugging
+        /// one puzzle without playing the ones before it. Any state; the caller resets the exhibits first.
+        /// </summary>
+        public void JumpTo(int index)
+        {
+            if (index < 0 || index >= Exhibits.Order.Length) throw new ArgumentOutOfRangeException(nameof(index));
+            Seed = NewSeed();
+            RemainingMs = RunRules.RunSeconds(Difficulty) * 1000.0;
+            DefuserReady = ExplorerReady = true;
+            SetReasons(PauseReason.Operator | PauseReason.Explorer, PauseReason.None);
+            Stats.Clear();
+            for (int i = 0; i < index; i++) Stats.Add(new ExhibitStats { id = Exhibits.Order[i], skipped = true });
+            Stats.Add(new ExhibitStats { id = Exhibits.Order[index] });
+            ExhibitIndex = index;
+            GoTo(RunPhase.Exhibit);
+            ExhibitStarted?.Invoke(CurrentExhibit);
         }
 
         // ---------- Pause ----------

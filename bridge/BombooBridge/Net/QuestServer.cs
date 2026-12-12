@@ -58,7 +58,7 @@ public sealed class QuestServer : IDisposable
 
     private async Task ReadLoopAsync(TcpClient client, int id)
     {
-        var framer = new LineFramer();
+        var framer = new LineFramer(LineFramer.MaxQuestLineLength);   // lines for the board are checked against its own limit by the relay
         var buffer = new byte[1024];
         string reason = "closed by the Quest";
         try

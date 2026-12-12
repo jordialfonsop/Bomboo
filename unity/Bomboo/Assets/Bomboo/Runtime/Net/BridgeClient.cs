@@ -62,7 +62,7 @@ namespace Bomboo.Net
         public bool Send(string line)
         {
             var outbox = _outbox;
-            if (outbox == null || line.Length > Protocol.MaxQuestLine) return false;
+            if (outbox == null || line.Length > Protocol.MaxLength(line)) return false;
             try { outbox.Add(line); return true; }
             catch (InvalidOperationException) { return false; } // the connection just closed
         }

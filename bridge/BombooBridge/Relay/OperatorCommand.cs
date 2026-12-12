@@ -4,7 +4,8 @@ public enum OperatorKind { ToQuest, Status, Lcd, Help, Quit, Quiet, Verbose, Pre
 
 /// <summary>
 /// A command typed in the bridge console (STRUCTURE_PLAN §9). Game commands go to the Quest as
-/// <c>OP,…</c> lines and the Quest stays the authority: OP,SKIP · OP,TIME,±s · OP,PAUSE · OP,RESUME · OP,RESTART.
+/// <c>OP,…</c> lines and the Quest stays the authority: OP,SKIP · OP,TIME,±s · OP,PAUSE · OP,RESUME · OP,RESTART ·
+/// OP,GOTO,n · OP,DIFF,level · OP,SOLVE.
 /// </summary>
 public sealed record OperatorCommand(OperatorKind Kind, string? QuestLine = null, string? Arg = null, string? Error = null)
 {
@@ -13,8 +14,11 @@ public sealed record OperatorCommand(OperatorKind Kind, string? QuestLine = null
           status           Connections and link statistics
           lcd              What the bomb's LCD shows
           skip             Skip the current exhibit (in the lobby: start a run)
+          solve            Solve the current exhibit, as if the players had
+          goto 3           Start a fresh run straight at exhibit 1-5 (debugging one puzzle)
+          diff easy        Difficulty for the next run: easy, normal or hard
           enter            Count the Explorer as in the current wing
-          poke eye         Poke a part of the current exhibit (testing: eye, R, B, G, Y, …)
+          poke eye         Poke a part of the current exhibit (testing: eye, R, B, G, Y, hit, L, end, P23, …)
           time +60         Add (or with -, remove) seconds from the timer
           pause / resume   Pause or resume the run
           restart          Back to the lobby
@@ -36,6 +40,14 @@ public sealed record OperatorCommand(OperatorKind Kind, string? QuestLine = null
         switch (word)
         {
             case "skip": return new(OperatorKind.ToQuest, "OP,SKIP");
+            case "solve": return new(OperatorKind.ToQuest, "OP,SOLVE");
+            case "goto":
+                if (arg is null || !int.TryParse(arg, out var n) || n < 1 || n > 5) return new(OperatorKind.Error, Error: "Usage: goto 1..5 (1 Safe, 2 Glass Wall, 3 Sequence, 4 Maat, 5 Finale)");
+                return new(OperatorKind.ToQuest, $"OP,GOTO,{n}");
+            case "diff" or "difficulty":
+                var level = arg?.ToUpperInvariant();
+                if (level is not ("EASY" or "NORMAL" or "HARD")) return new(OperatorKind.Error, Error: "Usage: diff easy|normal|hard");
+                return new(OperatorKind.ToQuest, $"OP,DIFF,{level}");
             case "enter": return new(OperatorKind.ToQuest, "OP,ENTER");
             case "poke":
                 if (arg is null || arg.Length > 12 || !arg.All(char.IsLetterOrDigit)) return new(OperatorKind.Error, Error: "Usage: poke eye (or R, B, G, Y, …: a part of the current exhibit)");

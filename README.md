@@ -24,7 +24,7 @@ Together they solve four exhibits, each of which opens a glass case holding a ca
 3. [Setup (once)](#3-setup-once)
 4. [Starting a game](#4-starting-a-game)
 5. [How to play, start to finish](#5-how-to-play-start-to-finish)
-6. [The operator console](#6-the-operator-console)
+6. [Bomboo Control, the operator's app](#6-bomboo-control-the-operators-app)
 7. [Troubleshooting](#7-troubleshooting)
 8. [Developing](#8-developing)
 
@@ -34,14 +34,14 @@ Together they solve four exhibits, each of which opens a glass case holding a ca
 
 ```
  ┌──────────────── Quest 3 (the Explorer) ────────────────┐            ┌──── Laptop ────┐   USB   ┌── Bomb console ──┐
- │ Bomboo app: passthrough + the room layout (MRUK)       │   Wi-Fi    │  BombooBridge  │ ◄─────► │ Arduino Uno      │
- │ the museum, the exhibits, the timer, all the game rules│ ◄────────► │  (relay + log) │  serial │ LCD, knob,       │
+ │ Bomboo app: passthrough + the room layout (MRUK)       │   Wi-Fi    │ Bomboo Control │ ◄─────► │ Arduino Uno      │
+ │ the museum, the exhibits, the timer, all the game rules│ ◄────────► │ (bridge + log) │  serial │ LCD, knob,       │
  └────────────────────────────────────────────────────────┘  TCP 7777  └────────────────┘         │ buttons, LEDs    │
                                                               UDP 7778                           └──────────────────┘
 ```
 
 - **The Quest runs the whole game** as a standalone app. It reads the room you scanned in the headset's **Space Setup** (walls, doors, furniture) and fits the museum to it: each wing goes on a free stretch of real wall, the bridge on a strip of free floor, the bomb in the open, and the portal windows wherever there's wall left. Nothing is placed in front of furniture or doors.
-- **The laptop runs BombooBridge**, a small .NET console program. It finds the Arduino on its own, answers the headset's search on the network, and relays messages both ways. It also has an operator console (§6) and writes a log of every session.
+- **The laptop runs Bomboo Control**, a Windows app with the bridge inside it. The bridge finds the Arduino on its own, answers the headset's search on the network, relays messages both ways and writes a log of every session. The app shows whether the bomb console, the headset and the game are working, says what to do when they aren't, and has the operator's tools (§6). The bridge also runs on its own as **BombooBridge**, a console program.
 - **The Arduino runs the bomb console's firmware.** It draws each puzzle on the LCD, reads the knob and buttons, and judges anything timing-critical on the board itself, so Wi-Fi delay never matters.
 
 ### The look
@@ -52,7 +52,7 @@ The museum is a night-time natural-history museum: marble, brass, dark walnut an
 
 ```
 unity/Bomboo/      Unity 6.3 project: the Quest 3 app (Android, OpenXR, Meta XR SDK, MRUK, URP)
-bridge/            BombooBridge: the .NET 8 laptop program (Quest ⇄ Arduino relay) and its tests
+bridge/            BombooControl (the operator's Windows app), BombooBridge (the Quest ⇄ Arduino relay) and its tests
 firmware/          Arduino sketches: BombooBomb/ (the game firmware), conformance.txt, probe/, tests/, spikes/
 docs/              design plans, hardware notes, setup guide, screenshots, the Game Design Document
 tools/             docs-pdf (builds the plan PDF), lcd-icons (LCD pixel art), lcd-preview (LCD screen pictures)
@@ -65,7 +65,7 @@ tools/             docs-pdf (builds the plan PDF), lcd-icons (LCD pixel art), lc
 | Item | Notes |
 |---|---|
 | **Meta Quest 3** and its 2 controllers | With **Developer Mode** on (needs a Meta developer account) |
-| **Windows laptop** | Runs the bridge; plugged into power |
+| **Windows laptop** | Runs Bomboo Control; plugged into power |
 | **Bomb console** | Arduino Uno + Seeed Grove Base Shield with a Grove LCD RGB Backlight (16×2, on an I2C port), a rotary angle sensor (A1), 2 buttons (D6, D7), 2 LEDs (D3, D5) and a buzzer (D4, muted by default). Wiring below. An LED strip and two more buttons are planned; the game adapts to what the board reports |
 | USB cable | Arduino to laptop |
 | **Wi-Fi the laptop and Quest share** | A laptop hotspot or a small travel router is best: shared or public Wi-Fi often blocks devices from talking to each other |
@@ -90,11 +90,11 @@ tools/             docs-pdf (builds the plan PDF), lcd-icons (LCD pixel art), lc
 - **Never use the UART port (D0/D1)**: it's the USB link to the laptop.
 - The board can show up on any COM port: the bridge finds it by its hello message, not by the port's number.
 
-**No console yet?** The bridge has a **virtual bomb console** (`--virtual`) that you play from the laptop's keyboard. Everything below works with it too.
+**No console yet?** Bomboo Control has an **on-screen bomb console** (Puzzles tab) with the buttons, the knob and the screen. Everything below works with it too.
 
 **Software (only to build from source):**
 - **Unity 6000.3.29f1** with **Android Build Support** (including OpenJDK and the Android SDK & NDK), installed through Unity Hub.
-- **.NET 8 SDK**, for the bridge.
+- **.NET 8 SDK**, to rebuild Bomboo Control or the bridge (just playing needs only the .NET 8 Desktop Runtime).
 - **Arduino IDE 2.x**, for the firmware.
 - **Git with Git LFS**: images, textures, fonts and audio are stored with LFS.
 - Optional: **Meta Quest Developer Hub**, to install the app by drag and drop.
@@ -129,28 +129,30 @@ The app is then in the headset's **Library → Unknown Sources** as **Bomboo**. 
 
 > Don't apply the Meta Project Setup Tool's fix *"Disable hand pinch detection through OVRInput"*: it crashes Unity 6.3 on startup. **Bomboo → Setup → Apply Known Workarounds** undoes it.
 
-### 3.3 Build the bridge
+### 3.3 Bomboo Control
 
-From the repository folder:
+**`Bomboo Control.exe`**, in the repository's top folder, is the only thing to open on the laptop. Pin it to the taskbar or make a desktop shortcut to it, but leave the exe itself where it is: it finds the firmware next to it for checking and uploading. It needs the **.NET 8 Desktop Runtime** (installed with the .NET 8 SDK; otherwise Windows offers the download the first time).
+
+The first time you open it, **Windows Firewall** asks about network access: allow it on **Private networks** (or allow TCP 7777 and UDP 7778 inbound by hand).
+
+After changing its code (`bridge/BombooControl`, or the bridge in `bridge/BombooBridge`), make the exe again from the repository folder:
 
 ```powershell
-dotnet build bridge/BombooBridge
+dotnet publish bridge/BombooControl -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:DebugType=none -o bridge/publish
 ```
 
-The first time you run it, **Windows Firewall** asks about network access: allow it on **Private networks** (or allow TCP 7777 and UDP 7778 inbound by hand).
+```powershell
+Copy-Item bridge/publish/BombooControl.exe "Bomboo Control.exe"
+```
 
 ### 3.4 Flash the bomb console
 
-Skip this if you play with the virtual console.
+Skip this if you play with the on-screen console. Arduino IDE 2 must be installed (Bomboo Control uses its `arduino-cli`).
 
-1. Check `firmware/BombooBomb/Config.h` matches your board: `BTN_COUNT` (2 or 4), `HAS_STRIP` (0 or 1). `BUZ_ENABLED 0` keeps the console silent.
+1. Check `firmware/BombooBomb/Config.h` matches your board: `BTN_COUNT` (2 or 4), `HAS_STRIP` (0 or 1). `BUZ_ENABLED 0` keeps the console silent. Bomboo Control's **Bomb console** tab shows these values.
 2. Unplug the buzzer's Grove cable while uploading: it can sound while the board resets.
-3. In Arduino IDE 2, open `firmware/BombooBomb/BombooBomb.ino`, choose **Arduino Uno** and its COM port, and **Upload**. (The Adafruit NeoPixel library is needed only with an LED strip.)
-4. **Close the Arduino IDE** (its Serial Monitor locks the port), then check the board. It must end with `PASSED`:
-
-```powershell
-dotnet run --project bridge/BombooBridge -- --conformance firmware/conformance.txt
-```
+3. Plug the board in, open Bomboo Control, go to the **Bomb console** tab, pick its port and press **Upload firmware…**. (Or upload `firmware/BombooBomb/BombooBomb.ino` from Arduino IDE 2 as an **Arduino Uno**, then close the IDE: its Serial Monitor locks the port. The Adafruit NeoPixel library is needed only with an LED strip.)
+4. Press **Check the bomb console**. It talks to the board directly, goes through every screen and answer, and must end with `PASSED: all 18 checks`.
 
 The LCD then shows `BOMBOO v2` / `WAITING FOR VR`.
 
@@ -190,30 +192,19 @@ About five minutes.
 |---|---|---|---|
 | 1 | Operator | Laptop on and plugged in, hotspot on, Quest on the same Wi-Fi | |
 | 2 | Operator | Plug the bomb console into the laptop | LCD: `BOMBOO v2` / `WAITING FOR VR` |
-| 3 | Operator | Start the bridge (below) | `This laptop: 192.168.x.x` and `Arduino UP on COMx` |
-| 4 | Explorer | Put on the headset, stand in the middle of the room and start **Bomboo** | The room dims to night and the museum appears around it. The bridge prints `Quest connected` |
-| 5 | Explorer | Press the **menu button** on the left controller: the wrist menu shows **Laptop: OK** and **Bomb console: OK** | LCD: `BOMBOO READY?` / `PRESS > TO START` |
+| 3 | Operator | Open **Bomboo Control.exe** (the repository's top folder) | The **Bomb console** light turns green |
+| 4 | Explorer | Put on the headset, stand in the middle of the room and start **Bomboo** | The room dims to night and the museum appears around it. The **Quest headset** and **Game** lights turn green |
+| 5 | Operator | Read the banner across Bomboo Control | **Ready to play!** and the LCD shows `BOMBOO READY?` / `PRESS > TO START` |
+
+When a light isn't green, its card and the banner say what to do (plug the console in, start the app on the same Wi-Fi, run Space Setup, …).
 
 **Checklist before you start:**
 - [ ] Headset and controllers charged; Space Setup done for this room
 - [ ] Laptop plugged in, set not to sleep, hotspot on
 - [ ] Bomb console plugged in; its check passed after any firmware change (§3.4)
-- [ ] Arduino IDE closed; the bridge running and showing `Arduino UP on COMx`
-- [ ] The wrist menu shows **Laptop: OK** and **Bomb console: OK**
+- [ ] Arduino IDE closed; Bomboo Control open with all three lights green and **Ready to play!**
 
-Start the bridge with the real console:
-
-```powershell
-dotnet run --project bridge/BombooBridge
-```
-
-or with the virtual one (the arrow keys are the buttons, `[` and `]` turn the knob, and the console window shows the LCD):
-
-```powershell
-dotnet run --project bridge/BombooBridge -- --virtual
-```
-
-**First time?** Pick **EASY** in the wrist menu, and read the rules card below aloud to both players.
+**First time?** Pick **Easy** in Bomboo Control (or the wrist menu), and read the rules card below aloud to both players.
 
 > **Explorer**, you're inside a museum at night. A bomb is ticking in the Main Hall. The museum's exhibits are in this room: walk to them for real. You can grab, throw and press things, but you can't see the bomb console.
 >
@@ -387,14 +378,31 @@ After about 8 seconds the **results** show: the result, the time left and the nu
 ### Packing up
 
 1. Close the app (or leave it in the lobby).
-2. Stop the bridge with `quit` or Ctrl+C. The session's log stays in its `logs` folder.
+2. Close Bomboo Control. The session's log stays in `%LOCALAPPDATA%\Bomboo\logs`.
 3. Unplug the bomb console, and charge the headset and controllers.
 
 ---
 
-## 6. The operator console
+## 6. Bomboo Control, the operator's app
 
-The bridge's window takes commands while the game runs. Type `help` for the list.
+![Bomboo Control](docs/screenshots/bomboo_control.png)
+
+Keep it open while you play: closing it stops the bridge, and the game pauses until it's back. Across the top are three lights, for the **bomb console**, the **Quest headset** and the **game**, and under them a banner with the one thing to do next. A green light means that part works; an amber or red one says what's wrong under it.
+
+- **Play:** the five puzzles with the current one lit, the time left, the mistakes and the difficulty for the next game. **Pause**/**Resume**, **+1 minute**, **−1 minute** and **Back to the lobby**. On the right, a copy of what the bomb console's screen shows.
+- **Puzzles** (for testing): **Jump to a puzzle** starts a fresh game straight at one of the five, with full time and the earlier display cases open; by default the Explorer is also put straight into that wing. **Solve it** and **Skip it** finish the current puzzle. **Act for the Explorer** has that puzzle's actions: throw a sphere at the button, poke the eye or a colour gem, step on a bridge tile, plug a cable into a socket. **Use an on-screen bomb console** swaps the real board for one in the window, with ◀ ▲ ▼ ▶ and a knob slider.
+- **Bomb console:** the port, firmware, hardware and message statistics, and the firmware's settings from `Config.h`. **Check the bomb console** and **Upload firmware…** (§3.4).
+- **Log:** every message and event, live. **Open the log folder** shows the saved logs (`%LOCALAPPDATA%\Bomboo\logs`, one file a day).
+
+### Without the app
+
+`BombooBridge` is the same bridge as a console program, for when there's no Windows desktop:
+
+```powershell
+dotnet run --project bridge/BombooBridge
+```
+
+Add `-- --virtual` for the virtual console (the arrow keys are the buttons, `[` and `]` turn the knob), or `-- --conformance firmware/conformance.txt` to check the board. It takes commands while the game runs; type `help` for the list.
 
 | Command | Does |
 |---|---|
@@ -402,8 +410,11 @@ The bridge's window takes commands while the game runs. Type `help` for the list
 | `pause` / `resume` | Pauses or resumes the run |
 | `time +60` / `time -60` | Adds or removes time |
 | `skip` | Completes the current exhibit (in the lobby: starts a run) |
+| `solve` | Solves the current exhibit as if the players had |
+| `goto 3` | Starts a fresh run straight at exhibit 1–5 |
+| `diff easy` | Difficulty for the next run: `easy`, `normal` or `hard` |
 | `enter` | Counts the Explorer as arrived at the current wing |
-| `poke eye` | Acts as if the Explorer poked part of the current exhibit: `eye`, `R`, `B`, `G`, `Y`; on the bridge `L` or `R` steps on the live row's tile and `end` reaches the far platform; in the finale `P23` pushes cable 2 into socket III |
+| `poke eye` | Acts as if the Explorer poked part of the current exhibit: `hit` throws a sphere at the glass wall's button; `eye`, `R`, `B`, `G`, `Y` on the carved stone; on the bridge `L` or `R` steps on the live row's tile and `end` reaches the far platform; in the finale `P23` pushes cable 2 into socket III |
 | `restart` | Back to the lobby |
 | `lcd` | Shows what the LCD shows |
 | `quiet` / `verbose` | Hides or shows the message traffic (it always goes to the log) |
@@ -417,16 +428,18 @@ With `--virtual` there are also `press U`/`L`/`R`/`D`, `knob +64`/`knob -64`, an
 
 | Problem | Fix |
 |---|---|
-| Wrist menu: **Laptop: X** | Is the bridge running? Are the Quest and laptop on the same Wi-Fi? Was the firewall allowed on Private networks? On shared Wi-Fi, switch to the laptop hotspot |
-| Bridge: **Arduino not found** or **COMx busy** | Check the USB cable. Close the Arduino IDE or any other serial monitor (it locks the port). Device Manager → Ports should list the Arduino Uno |
+| Wrist menu: **Laptop: X** | Is Bomboo Control open? Are the Quest and laptop on the same Wi-Fi (the app's top right shows the laptop's address)? Was the firewall allowed on Private networks? On shared Wi-Fi, switch to the laptop hotspot |
+| Bomboo Control: **Can't listen on TCP 7777** | Another bridge is running: close the BombooBridge console window (or the second Bomboo Control), then press **Retry** |
+| Bomb console light red: **Not found** | Check the USB cable. Close the Arduino IDE or any other serial monitor (it locks the port). Device Manager → Ports should list the Arduino Uno |
+| Bomb console light amber: **The screen isn't detected** | The firmware didn't find the LCD when it started. Re-seat the LCD's Grove cable in an I2C port, then unplug and replug the USB cable |
 | The museum doesn't appear, or the wrist menu says it's waiting for the room layout | Run **Space Setup** in the headset (§3.5), and make sure the app was allowed to use space data (Settings → Privacy → Permissions) |
 | Pieces sit in the wrong place, or in furniture | Redo Space Setup with the furniture marked, then restart the app |
 | No portal windows, or only one | They need free wall; a crowded room may not have space. That's expected |
-| LCD shows `LINK LOST` | The bridge stopped or the laptop slept. Start the bridge again; the run resumes |
+| LCD shows `LINK LOST` | Bomboo Control was closed or the laptop slept. Open it again; the run resumes |
 | Run paused: "Bomb console disconnected" | The USB cable was bumped. Re-seat it; the run resumes by itself |
 | A button or the knob does nothing | Re-seat its Grove cable. Check `BTN_COUNT` in `Config.h` |
 | The headset went to sleep mid-game | Put it back on; the run is paused while the headset is off |
-| The Explorer feels unwell | **PAUSE** in the wrist menu (or `pause`) and take the headset off for a minute |
+| The Explorer feels unwell | **Pause** in Bomboo Control or the wrist menu, and take the headset off for a minute |
 | Can't find a wing | Describe the symbol's shape, not its name. On a 4-button console, hold ▼ to see it again |
 | The buzzer chirps when the bridge starts | The board was reset (for example after an upload). It goes quiet after about a second; if not, flash the firmware again (§3.4) |
 | LED strip dark | Check its Grove cable on A2, and `HAS_STRIP 1` in `Config.h` |
@@ -442,6 +455,8 @@ With `--virtual` there are also `press U`/`L`/`R`/`D`, `knob +64`/`knob -64`, an
 dotnet test bridge
 ```
 
+The bridge tests cover Bomboo Control's bridge too. To work on the app, open `bridge/BombooBridge.sln` (BombooBridge, its tests and BombooControl) or run `dotnet run --project bridge/BombooControl`; then make `Bomboo Control.exe` again (§3.3).
+
 The Unity project's EditMode tests run from **Window → General → Test Runner**.
 
 **The Bomboo menu in Unity:**
@@ -450,6 +465,14 @@ The Unity project's EditMode tests run from **Window → General → Test Runner
 - **Setup → Portal Windows and Lamps:** the layer, the URP render feature and the light settings the portal windows need (the scene builder runs it too).
 - **Link → Fake Bomb Console:** an in-editor console and bridge, so Play mode works without the laptop bridge or the board.
 - **Capture Showcase Pictures:** renders the pictures in `docs/screenshots`.
+
+**Performance check on the Quest.** Launch the app with the perf flag and leave the headset where it is (no one needs to wear it):
+
+```powershell
+adb shell am start -n com.bomboo.game/com.unity3d.player.UnityPlayerGameActivity --ez bomboo.perf true
+```
+
+In the lobby, once the room is placed, the app moves its view to each exhibit, the Main Hall, each portal window and around the room for about a minute. It logs the frame rate, the CPU time, the draw calls and triangles in view, and writes them to `/sdcard/Android/data/com.bomboo.game/files/perf.txt`. The GPU time per view is in the headset's own log (`adb logcat -s VrApi`, the `App=` value). Measured with the first art pass: 90 fps in every view, at most 5.9 ms of GPU time out of the 11.1 ms a 90 Hz frame allows.
 - **Build → Quest APK (dev).**
 
 **Batch mode** (no editor window), for example rebuilding the scene:

@@ -95,6 +95,8 @@ namespace Bomboo.EditorTools
             if (scenes.Length == 0) scenes = new[] { HelloScenePath };
             Directory.CreateDirectory(Path.GetDirectoryName(ApkPath)!);
 
+            PlayerSettings.enableFrameTimingStats = true;   // PerfTour reads the CPU/GPU frame times
+            PlayerSettings.SetStackTraceLogType(LogType.Log, StackTraceLogType.None);   // a readable headset log
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {
                 scenes = scenes,

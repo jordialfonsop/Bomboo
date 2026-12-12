@@ -150,6 +150,23 @@ namespace Bomboo.Core
                 if (Engaged is ExhibitBase e && !Logic.IsPaused) Debug.Log($"[Bomboo] Run: operator poke {cmd.Target}: {(e.DebugPoke(cmd.Target) ? "done" : "nothing to poke")}");
                 return;
             }
+            if (cmd.Kind == OperatorKind.Goto)
+            {
+                if (Logic.Phase == RunPhase.Connecting) { Debug.Log("[Bomboo] Run: can't jump to a puzzle before the bomb console is connected"); return; }
+                Debug.Log($"[Bomboo] Run: operator jumps to exhibit {cmd.Seconds} ({Exhibits.Order[cmd.Seconds - 1]})");
+                PendingResume = null;
+                foreach (var e in exhibits) if (e != null) e.ResetExhibit();
+                Logic.JumpTo(cmd.Seconds - 1);
+                return;
+            }
+            if (cmd.Kind == OperatorKind.Difficulty)
+            {
+                var d = cmd.Target == "EASY" ? Difficulty.Easy : cmd.Target == "HARD" ? Difficulty.Hard : Difficulty.Normal;
+                Logic.SetDifficulty(d);
+                Debug.Log($"[Bomboo] Run: difficulty {Logic.Difficulty}{(Logic.Difficulty != d ? " (not changed: a run is on)" : "")}");
+                return;
+            }
+            if (cmd.Kind == OperatorKind.Solve) { DebugSolveCurrent(); return; }
             Logic.Operator(cmd);
             // Added or removed time shows on the LCD at once, not at the next 5 s sync.
             if (cmd.Kind == OperatorKind.Time && Logic.IsRunning && !Logic.IsPaused && _link != null)

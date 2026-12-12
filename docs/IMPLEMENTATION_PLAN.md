@@ -188,7 +188,7 @@ For each exhibit: logic class + `ISolver` + EditMode tests → Unity greybox set
 ## P6 — Visual production (≈ 12–20 days, depends on the style)
 
 (VISUALS_PLAN)
-- [ ] Style frame (one wing) on the device, meeting the budgets in VISUALS_PLAN §8. *First art pass done (12 Dec 2026): every wing, the bridge, the Main Hall and the wrist menu are detailed, code-made and compact (VISUALS_PLAN §0 "As built"); portal windows into two virtual galleries and the EB Garamond lettering added; the budget check while wearing the headset is still to do.*
+- [ ] Style frame (one wing) on the device, meeting the budgets in VISUALS_PLAN §8. *First art pass done (12 Dec 2026): every wing, the bridge, the Main Hall and the wrist menu are detailed, code-made and compact (VISUALS_PLAN §0 "As built"); portal windows into two virtual galleries and the EB Garamond lettering added. The app now runs at 90 Hz, and the budget check on the device (`PerfTour`, VISUALS_PLAN §8) holds 90 fps in every view, with the GPU at most 5.9 ms of 11.1. Still to do: the same check with someone wearing the headset.*
 - [ ] Art bible.
 - [ ] Main Hall → wings 1–4 → finale pieces → state lighting → VFX → UI → player hands.
 - [ ] LCD icons, backlight and strip patterns restyled if the brief needs it.
@@ -199,15 +199,18 @@ For each exhibit: logic class + `ISolver` + EditMode tests → Unity greybox set
 ## P7 — Audio, polish, performance (≈ 4–6 days)
 
 - [ ] Music states, ambience, every feedback sound, intro voice line.
-- [ ] Performance pass with OVR Metrics Tool; fix any area under 90 Hz.
+- [ ] Performance pass with OVR Metrics Tool; fix any area under 90 Hz. *(`PerfTour` gives a first pass without a player: VISUALS_PLAN §8.)*
 - [ ] Robustness: 1-hour soak with the strip, Wi-Fi drop, USB unplug, headset off/on, app restart → resume.
 - [ ] Second round of playtests (≥ 5 new pairs) with final visuals.
+- [x] **Bomboo Control**, the operator's Windows app (`bridge/BombooControl`, WPF, .NET 8). It runs the bridge in-process, so opening it is the whole laptop setup. Status lights for the bomb console (port, firmware, missing LCD or knob), the Quest (address, battery, refresh rate, ping, room scan) and the game, with a one-line "what to do next" banner. Play tab: progress through the five puzzles, timer, mistakes, difficulty, pause, ±1 min, back to the lobby, and a mirror of the LCD. Puzzles tab: jump straight to any puzzle, solve or skip it, act for the Explorer, and an on-screen bomb console. Bomb console tab: the HELLO details, `Config.h`, the conformance check and firmware upload through the Arduino IDE's `arduino-cli`. Log tab.
+  - The Quest reports where the game is to the bridge: `STATE,<phase>,<exhibit>,<id>,<state>,<secs>,<difficulty>,<pause>,<errors>,<seed>` each second and `INFO,APP|ROOM|BATTERY|HZ|RTT,<text>` every 5 s (`Runtime/UI/BridgeStatus.cs`). The bridge keeps these (they never reach the board) and they may be up to 255 characters.
+  - New operator commands: `OP,GOTO,<1-5>` (a fresh run straight at that exhibit, the earlier ones counted as skipped), `OP,DIFF,EASY|NORMAL|HARD` (between runs) and `OP,SOLVE`; and `poke hit` for the glass wall. The console bridge has them as `goto`, `diff` and `solve`.
 
 ✅ **Done when:** no blocker bugs, and every pause cause recovers.
 
 ## P8 — Release (≈ 1–2 days)
 
-- [ ] Signed APK + `BombooBridge.exe` + firmware, attached to a GitHub release `v1.0`.
+- [ ] Signed APK + Bomboo Control (published as one folder with the firmware) + `BombooBridge.exe`, attached to a GitHub release `v1.0`.
 - [ ] SETUP_GUIDE updated; PDF rebuilt (`python tools/docs-pdf/build_pdf.py`).
 
 ✅ **Done when:** someone else sets up and plays using only the setup guide.

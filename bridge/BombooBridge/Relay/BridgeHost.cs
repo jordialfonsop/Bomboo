@@ -8,13 +8,17 @@ namespace Bomboo.Bridge.Relay;
 /// <summary>
 /// The whole bridge: the Quest's TCP server and UDP discovery, the board relay and the log
 /// (STRUCTURE_PLAN §3.1). The Quest's heartbeat is answered here: "PING" → "PONG", and "PING,&lt;n&gt;" →
-/// "PONG,&lt;n&gt;" so the Quest can time each one. Every other Quest line goes to the board.
+/// "PONG,&lt;n&gt;" so the Quest can time each one. The Quest's STATE,… and INFO,… lines (where the game is, for the
+/// operator's app) stay here. Every other Quest line goes to the board.
 /// </summary>
 public sealed class BridgeHost : IDisposable
 {
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private long _lastQuestPingMs = -1;
     private volatile string? _questEndpoint;
+    private volatile QuestState? _gameState;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _questInfo = new();
+    private long _lastStateMs = -1;
 
     public QuestServer Quest { get; }
     public DiscoveryResponder Discovery { get; }
@@ -23,6 +27,17 @@ public sealed class BridgeHost : IDisposable
     public VirtualBoard? Virtual { get; }
 
     public bool QuestConnected => _questEndpoint is not null;
+    public string? QuestEndpoint => _questEndpoint;
+    /// <summary>Seconds since the Quest's last PING (its heartbeat), or NaN if it never sent one.</summary>
+    public double SecondsSinceQuestPing => Interlocked.Read(ref _lastQuestPingMs) < 0 ? double.NaN : (_clock.ElapsedMilliseconds - Interlocked.Read(ref _lastQuestPingMs)) / 1000.0;
+    /// <summary>Where the game is (the Quest's latest STATE line), or null before the first one.</summary>
+    public QuestState? GameState => _gameState;
+    /// <summary>Seconds since the latest STATE line, or NaN.</summary>
+    public double SecondsSinceState => Interlocked.Read(ref _lastStateMs) < 0 ? double.NaN : (_clock.ElapsedMilliseconds - Interlocked.Read(ref _lastStateMs)) / 1000.0;
+    /// <summary>The Quest's INFO,&lt;key&gt;,&lt;text&gt; lines: APP, ROOM, BATTERY, HZ, RTT.</summary>
+    public IReadOnlyDictionary<string, string> QuestInfo => _questInfo;
+    /// <summary>A STATE or INFO line arrived (on a network thread).</summary>
+    public event Action? QuestStatusChanged;
 
     public BridgeHost(int tcpPort, int discoveryPort, Func<CancellationToken, IBoardConnection?> connect, BridgeLog log,
         VirtualBoard? virtualBoard = null, RelayTimings? timings = null)
@@ -37,7 +52,10 @@ public sealed class BridgeHost : IDisposable
         {
             if (reason.StartsWith("replaced", StringComparison.Ordinal)) return;
             _questEndpoint = null;
+            _gameState = null;
+            _questInfo.Clear();
             Log.Event($"Quest disconnected ({reason}).");
+            QuestStatusChanged?.Invoke();
         };
         Discovery = new DiscoveryResponder(discoveryPort, Quest.Port);
         Relay.Start();
@@ -61,6 +79,30 @@ public sealed class BridgeHost : IDisposable
         {
             Interlocked.Exchange(ref _lastQuestPingMs, _clock.ElapsedMilliseconds);
             return "PONG" + line[4..];
+        }
+        if (line.StartsWith("STATE,", StringComparison.Ordinal))
+        {
+            if (QuestState.TryParse(line, out var state))
+            {
+                var before = _gameState;
+                _gameState = state;
+                Interlocked.Exchange(ref _lastStateMs, _clock.ElapsedMilliseconds);
+                if (before?.Summary != state.Summary) Log.Line(BridgeLog.FromQuest, line);   // the file and console get changes only
+                QuestStatusChanged?.Invoke();
+            }
+            return null;
+        }
+        if (line.StartsWith("INFO,", StringComparison.Ordinal))
+        {
+            var f = line.Split(',', 3);
+            if (f.Length == 3)
+            {
+                bool changed = !_questInfo.TryGetValue(f[1], out var old) || old != f[2];
+                _questInfo[f[1]] = f[2];
+                if (changed && f[1] is "APP" or "ROOM") Log.Event($"Quest {f[1].ToLowerInvariant()}: {f[2]}");
+                QuestStatusChanged?.Invoke();
+            }
+            return null;
         }
         Log.Line(BridgeLog.FromQuest, line);
         if (Relay.Enqueue(line, out var reason)) return null;

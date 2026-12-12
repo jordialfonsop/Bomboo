@@ -444,6 +444,10 @@ public class OperatorCommandTests
     [InlineData("pause", "OP,PAUSE")]
     [InlineData(" resume ", "OP,RESUME")]
     [InlineData("restart", "OP,RESTART")]
+    [InlineData("solve", "OP,SOLVE")]
+    [InlineData("goto 3", "OP,GOTO,3")]
+    [InlineData("diff easy", "OP,DIFF,EASY")]
+    [InlineData("difficulty Hard", "OP,DIFF,HARD")]
     public void Game_commands_become_OP_lines(string input, string line)
     {
         var c = OperatorCommand.Parse(input);
@@ -458,6 +462,10 @@ public class OperatorCommandTests
     [InlineData("press X")]
     [InlineData("knob")]
     [InlineData("dance")]
+    [InlineData("goto 0")]
+    [InlineData("goto 6")]
+    [InlineData("goto")]
+    [InlineData("diff medium")]
     public void Bad_commands_explain_themselves(string input)
     {
         var c = OperatorCommand.Parse(input);
@@ -510,9 +518,42 @@ public class BridgeHostTests
         writer.WriteLine(new string('x', LinkRelay.MaxMessageLength + 1));
         Assert.Equal("BRIDGE,REJECT,TOO_LONG", reader.ReadLine());
 
+        // The Quest's status lines stay in the bridge: never on the board, which would answer ERR.
+        var changed = 0;
+        host.QuestStatusChanged += () => Interlocked.Increment(ref changed);
+        writer.WriteLine("STATE,Exhibit,3,Monolith,Engaged,1112,Normal,None,2,12345");
+        writer.WriteLine("INFO,LONG," + new string('y', 120));   // reports may be longer than a board line
+        writer.WriteLine("INFO,ROOM,Museum: room 7.1 x 3.3 m; 3/3 wall wings placed");
+        Assert.True(Wait.Until(() => host.GameState is not null && host.QuestInfo.ContainsKey("ROOM")));
+        var state = host.GameState!;
+        Assert.Equal(("Exhibit", 3, "Monolith", "Engaged", 1112, "Normal", false, 2), (state.Phase, state.Exhibit, state.ExhibitId, state.ExhibitState, state.SecondsLeft, state.Difficulty, state.IsPaused, state.Errors));
+        Assert.Equal("Museum: room 7.1 x 3.3 m; 3/3 wall wings placed", host.QuestInfo["ROOM"]);
+        Assert.True(changed >= 2);
+        Assert.True(Wait.Until(() => host.QuestInfo.ContainsKey("LONG")));
+        writer.WriteLine("MODE,LOBBY");   // a line that does reach the board, after the status lines
+        Assert.True(Wait.Until(() => board.Mode == "LOBBY"));
+        Thread.Sleep(200);                 // an ERR for a STATE line would have come back by now
+        writer.WriteLine("PING,5");
+        Assert.Equal("PONG,5", reader.ReadLine());
+
         Assert.True(host.SendOperator("OP,PAUSE"));
         Assert.Equal("OP,PAUSE", reader.ReadLine());
         Assert.Contains("Quest:    connected", host.Status());
+    }
+}
+
+public class QuestStateTests
+{
+    [Fact]
+    public void Parses_a_STATE_line()
+    {
+        Assert.True(QuestState.TryParse("STATE,Lobby,0,-,-,1200,Easy,Operator+HeadsetOff,0,0", out var s));
+        Assert.Equal("Lobby", s.Phase);
+        Assert.True(s.IsPaused);
+        Assert.False(s.IsRunning);
+        Assert.False(QuestState.TryParse("STATE,Lobby,x", out _));
+        Assert.False(QuestState.TryParse("MODE,LOBBY", out _));
+        Assert.Equal(5, QuestState.Exhibits.Length);
     }
 }
 

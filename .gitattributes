@@ -34,3 +34,5 @@
 
 # Documents already in the repo stay as normal git files
 docs/*.pdf -filter -diff -merge binary
+# Programs (Bomboo Control.exe)
+*.exe  filter=lfs diff=lfs merge=lfs -text

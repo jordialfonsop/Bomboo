@@ -1,0 +1,232 @@
+<Window x:Class="Bomboo.Control.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Bomboo Control" Width="1120" Height="780" MinWidth="900" MinHeight="620"
+        Background="{StaticResource Bg}" WindowStartupLocation="CenterScreen">
+  <DockPanel Margin="10">
+
+    <!-- Title -->
+    <DockPanel DockPanel.Dock="Top" Margin="6,0,6,6">
+      <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+        <TextBlock x:Name="LaptopIp" Style="{StaticResource Small}" VerticalAlignment="Center"/>
+      </StackPanel>
+      <TextBlock Text="BOMBOO CONTROL" FontSize="22" FontWeight="Bold" Foreground="{StaticResource Brass}" FontFamily="Georgia"/>
+    </DockPanel>
+
+    <!-- The three things that must be working -->
+    <UniformGrid DockPanel.Dock="Top" Columns="3">
+      <Border Style="{StaticResource CardBorder}">
+        <StackPanel>
+          <StackPanel Orientation="Horizontal">
+            <Ellipse x:Name="BoardDot" Width="14" Height="14" Fill="{StaticResource Bad}" Margin="0,0,8,0"/>
+            <TextBlock Text="Bomb console" FontSize="15" FontWeight="SemiBold"/>
+          </StackPanel>
+          <TextBlock x:Name="BoardLine" Margin="0,6,0,0" FontSize="14"/>
+          <TextBlock x:Name="BoardHint" Style="{StaticResource Small}" Margin="0,4,0,0"/>
+        </StackPanel>
+      </Border>
+      <Border Style="{StaticResource CardBorder}">
+        <StackPanel>
+          <StackPanel Orientation="Horizontal">
+            <Ellipse x:Name="QuestDot" Width="14" Height="14" Fill="{StaticResource Bad}" Margin="0,0,8,0"/>
+            <TextBlock Text="Quest headset" FontSize="15" FontWeight="SemiBold"/>
+          </StackPanel>
+          <TextBlock x:Name="QuestLine" Margin="0,6,0,0" FontSize="14"/>
+          <TextBlock x:Name="QuestHint" Style="{StaticResource Small}" Margin="0,4,0,0"/>
+        </StackPanel>
+      </Border>
+      <Border Style="{StaticResource CardBorder}">
+        <StackPanel>
+          <StackPanel Orientation="Horizontal">
+            <Ellipse x:Name="GameDot" Width="14" Height="14" Fill="{StaticResource Dim}" Margin="0,0,8,0"/>
+            <TextBlock Text="Game" FontSize="15" FontWeight="SemiBold"/>
+          </StackPanel>
+          <TextBlock x:Name="GameLine" Margin="0,6,0,0" FontSize="14"/>
+          <TextBlock x:Name="GameHint" Style="{StaticResource Small}" Margin="0,4,0,0"/>
+        </StackPanel>
+      </Border>
+    </UniformGrid>
+
+    <!-- What to do next, in one sentence -->
+    <Border x:Name="Banner" DockPanel.Dock="Top" CornerRadius="8" Margin="6" Padding="16,12" Background="#3A2A22">
+      <DockPanel>
+        <Button x:Name="RetryButton" DockPanel.Dock="Right" Content="Retry" Click="Retry_Click" Visibility="Collapsed" Margin="8,0,0,0"/>
+        <TextBlock x:Name="BannerText" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"/>
+      </DockPanel>
+    </Border>
+
+    <TabControl x:Name="Tabs" Background="Transparent" BorderThickness="0" Margin="6,4,6,0">
+
+      <!-- ============ PLAY ============ -->
+      <TabItem Header="Play">
+        <Grid Background="{StaticResource Card}">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="3*"/>
+            <ColumnDefinition Width="2*"/>
+          </Grid.ColumnDefinitions>
+          <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="16">
+              <TextBlock Text="Progress" Style="{StaticResource Heading}"/>
+              <ItemsControl x:Name="Steps">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate><UniformGrid Columns="5"/></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+              </ItemsControl>
+
+              <StackPanel Orientation="Horizontal" Margin="0,18,0,0">
+                <StackPanel Margin="0,0,40,0">
+                  <TextBlock Text="Time left" Style="{StaticResource Small}"/>
+                  <TextBlock x:Name="Timer" Text="--:--" FontSize="46" FontFamily="Consolas" FontWeight="Bold" Foreground="#FF9A1A"/>
+                </StackPanel>
+                <StackPanel Margin="0,0,40,0">
+                  <TextBlock Text="Mistakes" Style="{StaticResource Small}"/>
+                  <TextBlock x:Name="Errors" Text="0" FontSize="46" FontFamily="Consolas"/>
+                </StackPanel>
+                <StackPanel>
+                  <TextBlock Text="Difficulty (for the next game)" Style="{StaticResource Small}" Margin="0,0,0,6"/>
+                  <StackPanel Orientation="Horizontal">
+                    <RadioButton x:Name="DiffEasy" Content="Easy (25 min)" GroupName="d" Checked="Difficulty_Click" Tag="easy"/>
+                    <RadioButton x:Name="DiffNormal" Content="Normal (20)" GroupName="d" Checked="Difficulty_Click" Tag="normal"/>
+                    <RadioButton x:Name="DiffHard" Content="Hard (15)" GroupName="d" Checked="Difficulty_Click" Tag="hard"/>
+                  </StackPanel>
+                </StackPanel>
+              </StackPanel>
+
+              <TextBlock Text="During the game" Style="{StaticResource Heading}" Margin="0,18,0,6"/>
+              <WrapPanel>
+                <Button x:Name="PauseButton" Content="Pause" Click="Pause_Click" MinWidth="110"/>
+                <Button Content="+1 minute" Click="Command_Click" Tag="time +60"/>
+                <Button Content="−1 minute" Click="Command_Click" Tag="time -60"/>
+                <Button Content="Back to the lobby" Click="Restart_Click"/>
+              </WrapPanel>
+              <TextBlock x:Name="CommandResult" Style="{StaticResource Small}" Margin="0,2,0,0"/>
+            </StackPanel>
+          </ScrollViewer>
+
+          <StackPanel Grid.Column="1" Margin="16">
+            <TextBlock Text="The bomb console's screen" Style="{StaticResource Heading}"/>
+            <Border x:Name="LcdBox" Background="#1E5E7A" CornerRadius="6" Padding="14,10" HorizontalAlignment="Left">
+              <StackPanel>
+                <TextBlock x:Name="Lcd0" FontFamily="Consolas" FontSize="24" Foreground="#0B1A20" Text="                " TextWrapping="NoWrap"/>
+                <TextBlock x:Name="Lcd1" FontFamily="Consolas" FontSize="24" Foreground="#0B1A20" Text="                " TextWrapping="NoWrap"/>
+              </StackPanel>
+            </Border>
+            <TextBlock x:Name="LcdNote" Style="{StaticResource Small}" Margin="0,6,0,0"/>
+
+            <TextBlock Text="How to play" Style="{StaticResource Heading}" Margin="0,22,0,6"/>
+            <TextBlock Style="{StaticResource Small}" LineHeight="20">
+              1. Plug the bomb console into this laptop.<LineBreak/>
+              2. Start Bomboo on the Quest, on the same Wi-Fi.<LineBreak/>
+              3. When all three lights are green, the Defuser presses ▶<LineBreak/>
+                  and the Explorer pokes START under the bomb.<LineBreak/>
+              Everything else happens by itself. Leave this window open.
+            </TextBlock>
+          </StackPanel>
+        </Grid>
+      </TabItem>
+
+      <!-- ============ PUZZLES (debugging) ============ -->
+      <TabItem Header="Puzzles">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Background="{StaticResource Card}">
+          <StackPanel Margin="16">
+            <TextBlock Text="Jump to a puzzle" Style="{StaticResource Heading}"/>
+            <TextBlock Style="{StaticResource Small}" Margin="0,0,0,8"
+                       Text="Starts a fresh game straight at that puzzle, with full time and the earlier display cases open. For trying one puzzle without playing the others."/>
+            <WrapPanel x:Name="JumpButtons"/>
+            <CheckBox x:Name="JumpEnter" Content="Put the Explorer straight into that wing (no walking needed)" IsChecked="True"/>
+
+            <TextBlock Text="The current puzzle" Style="{StaticResource Heading}" Margin="0,18,0,6"/>
+            <TextBlock x:Name="CurrentPuzzle" Margin="0,0,0,8"/>
+            <WrapPanel>
+              <Button Content="Explorer arrives at the wing" Click="Command_Click" Tag="enter"/>
+              <Button Content="Solve it" Click="Command_Click" Tag="solve"/>
+              <Button Content="Skip it" Click="Command_Click" Tag="skip"/>
+            </WrapPanel>
+
+            <TextBlock Text="Act for the Explorer" Style="{StaticResource Heading}" Margin="0,14,0,6"/>
+            <TextBlock x:Name="PokeHelp" Style="{StaticResource Small}" Margin="0,0,0,8"/>
+            <WrapPanel x:Name="PokePanel"/>
+            <StackPanel x:Name="CablePanel" Orientation="Horizontal" Visibility="Collapsed" Margin="0,4,0,0">
+              <TextBlock Text="Plug cable" VerticalAlignment="Center" Margin="0,0,8,8"/>
+              <ComboBox x:Name="CableBox" Width="60" Margin="0,0,8,8" SelectedIndex="0">
+                <ComboBoxItem>1</ComboBoxItem><ComboBoxItem>2</ComboBoxItem><ComboBoxItem>3</ComboBoxItem><ComboBoxItem>4</ComboBoxItem>
+              </ComboBox>
+              <TextBlock Text="into socket" VerticalAlignment="Center" Margin="0,0,8,8"/>
+              <ComboBox x:Name="SocketBox" Width="60" Margin="0,0,8,8" SelectedIndex="0">
+                <ComboBoxItem>I</ComboBoxItem><ComboBoxItem>II</ComboBoxItem><ComboBoxItem>III</ComboBoxItem><ComboBoxItem>IV</ComboBoxItem>
+              </ComboBox>
+              <Button Content="Plug in" Click="Plug_Click"/>
+            </StackPanel>
+
+            <TextBlock Text="Without the board" Style="{StaticResource Heading}" Margin="0,18,0,6"/>
+            <CheckBox x:Name="UseVirtual" Content="Use an on-screen bomb console instead of the real one" Checked="UseVirtual_Click" Unchecked="UseVirtual_Click"/>
+            <StackPanel x:Name="VirtualPanel" Visibility="Collapsed" Margin="0,8,0,0">
+              <StackPanel Orientation="Horizontal">
+                <Button Content="◀" Width="52" Click="Press_Click" Tag="L"/>
+                <Button Content="▲" Width="52" Click="Press_Click" Tag="U"/>
+                <Button Content="▼" Width="52" Click="Press_Click" Tag="D"/>
+                <Button Content="▶" Width="52" Click="Press_Click" Tag="R"/>
+                <TextBlock Text="Knob" VerticalAlignment="Center" Margin="12,0,8,8"/>
+                <Slider x:Name="Knob" Width="260" Minimum="0" Maximum="1023" Value="512" VerticalAlignment="Center" Margin="0,0,0,8" ValueChanged="Knob_Changed"/>
+                <Button Content="Unplug" Click="Unplug_Click" Margin="12,0,8,8"/>
+                <Button Content="Plug in" Click="Replug_Click"/>
+              </StackPanel>
+              <TextBlock Style="{StaticResource Small}" Text="It behaves like the real board: its screen is shown on the Play tab."/>
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+
+      <!-- ============ BOMB CONSOLE ============ -->
+      <TabItem Header="Bomb console">
+        <Grid Background="{StaticResource Card}">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="*"/>
+          </Grid.ColumnDefinitions>
+          <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="16">
+              <TextBlock Text="Connection" Style="{StaticResource Heading}"/>
+              <TextBlock x:Name="BoardDetails" LineHeight="21" FontFamily="Consolas" FontSize="13"/>
+              <TextBlock Text="Firmware settings (firmware/BombooBomb/Config.h)" Style="{StaticResource Heading}" Margin="0,18,0,6"/>
+              <TextBlock x:Name="ConfigDetails" LineHeight="21" FontFamily="Consolas" FontSize="13"/>
+              <TextBlock Text="Check" Style="{StaticResource Heading}" Margin="0,18,0,6"/>
+              <TextBlock Style="{StaticResource Small}" Margin="0,0,0,8"
+                         Text="Talks to the board directly and checks every screen and answer against firmware/conformance.txt (about 20 s). The headset disconnects meanwhile and reconnects by itself."/>
+              <Button x:Name="CheckButton" Content="Check the bomb console" Style="{StaticResource Primary}" HorizontalAlignment="Left" Click="Check_Click"/>
+              <TextBlock Text="Upload the firmware" Style="{StaticResource Heading}" Margin="0,18,0,6"/>
+              <TextBlock Style="{StaticResource Small}" Margin="0,0,0,8"
+                         Text="Compiles firmware/BombooBomb and uploads it with the Arduino IDE's arduino-cli. Only needed for a new board or after changing the firmware."/>
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="Port" VerticalAlignment="Center" Margin="0,0,8,8"/>
+                <ComboBox x:Name="PortBox" Width="110" Margin="0,0,8,8"/>
+                <Button Content="Refresh" Click="RefreshPorts_Click"/>
+                <Button x:Name="UploadButton" Content="Upload firmware…" Click="Upload_Click"/>
+              </StackPanel>
+              <TextBlock x:Name="CliNote" Style="{StaticResource Small}"/>
+            </StackPanel>
+          </ScrollViewer>
+          <DockPanel Grid.Column="1" Margin="16">
+            <TextBlock DockPanel.Dock="Top" Text="Output" Style="{StaticResource Heading}"/>
+            <TextBox x:Name="ToolOutput" IsReadOnly="True" FontFamily="Consolas" FontSize="12" Background="#14110D" Foreground="#D8D0C0"
+                     BorderBrush="#3A3226" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" TextWrapping="NoWrap"/>
+          </DockPanel>
+        </Grid>
+      </TabItem>
+
+      <!-- ============ LOG ============ -->
+      <TabItem Header="Log">
+        <DockPanel Background="{StaticResource Card}">
+          <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="12,10,12,4">
+            <CheckBox x:Name="ShowTraffic" Content="Show every message" IsChecked="True" Click="ShowTraffic_Click"/>
+            <Button Content="Open the log folder" Click="OpenLogs_Click"/>
+            <Button Content="Clear" Click="ClearLog_Click"/>
+            <TextBlock x:Name="LogPath" Style="{StaticResource Small}" VerticalAlignment="Center"/>
+          </StackPanel>
+          <TextBox x:Name="LogBox" Margin="12,4,12,12" IsReadOnly="True" FontFamily="Consolas" FontSize="12" Background="#14110D" Foreground="#D8D0C0"
+                   BorderBrush="#3A3226" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" TextWrapping="NoWrap"/>
+        </DockPanel>
+      </TabItem>
+    </TabControl>
+  </DockPanel>
+</Window>

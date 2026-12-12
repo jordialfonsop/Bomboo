@@ -135,6 +135,12 @@ namespace Bomboo.Net
 
         // ---------- To the bomb console ----------
 
+        /// <summary>
+        /// A line for the laptop bridge itself (STATE,… / INFO,… for the operator's app), sent whenever the bridge is
+        /// connected, with or without the bomb console. The bridge keeps these and never passes them to the board.
+        /// </summary>
+        public bool SendToBridge(string line) => _bridgeUp && _transport.Send(line);
+
         /// <summary>Sends a raw protocol line. Prefer the typed methods. False if the console isn't ready.</summary>
         public bool Send(string line) => State == LinkState.Ready && _transport.Send(line);
 

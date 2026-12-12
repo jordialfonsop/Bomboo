@@ -175,6 +175,40 @@ namespace Bomboo.Tests
         }
 
         [Test]
+        public void Jumping_to_a_puzzle_starts_a_fresh_run_there()
+        {
+            StartRun();
+            SkipIntro();
+            _run.Operator(new OperatorCommand(OperatorKind.Time, -300));
+            _run.Operator(new OperatorCommand(OperatorKind.Pause));
+            _log.Clear();
+
+            _run.JumpTo(3);
+            Assert.AreEqual((RunPhase.Exhibit, ExhibitId.MaatBridge, 3), (_run.Phase, _run.CurrentExhibit, _run.ExhibitIndex));
+            Assert.AreEqual(RunRules.RunSeconds(_run.Difficulty) * 1000.0, _run.RemainingMs, 0.001, "full time");
+            Assert.IsFalse(_run.IsPaused);
+            Assert.AreEqual(4, _run.Stats.Count);
+            Assert.IsTrue(_run.Stats.Take(3).All(s => s.skipped), "the earlier exhibits count as skipped");
+            Assert.IsFalse(_run.Stats[3].skipped);
+            CollectionAssert.Contains(_log, "exhibit MaatBridge");
+            CollectionAssert.Contains(_log, "resumed");
+
+            _run.Operator(new OperatorCommand(OperatorKind.Skip));
+            Assert.AreEqual(ExhibitId.Finale, _run.CurrentExhibit, "the run goes on from there");
+        }
+
+        [Test]
+        public void Difficulty_changes_only_between_runs()
+        {
+            ToLobby();
+            _run.SetDifficulty(Difficulty.Hard);
+            Assert.AreEqual(Difficulty.Hard, _run.Difficulty);
+            _run.StartRun(1);
+            _run.SetDifficulty(Difficulty.Easy);
+            Assert.AreEqual(Difficulty.Hard, _run.Difficulty);
+        }
+
+        [Test]
         public void Operator_commands()
         {
             StartRun();

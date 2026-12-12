@@ -138,6 +138,20 @@ namespace Bomboo.Museum
             }
         }
 
+        /// <summary>The operator's "poke hit": a waiting sphere is thrown from behind the line and hits the button.</summary>
+        public override bool DebugPoke(string target)
+        {
+            if (Logic == null || State != ExhibitState.Engaged || target.ToUpperInvariant() != "HIT") return false;
+            var ball = _balls.Find(b => b.state == BallState.Waiting || b.state == BallState.Held);
+            if (ball == null) return false;   // like the real game: the Defuser must time a press first
+            if (ball.state == BallState.Waiting) Logic.SphereTaken();
+            ball.slot = -1;   // frees its cup, as a grab does
+            ball.state = BallState.Flying;
+            ball.behindLine = true;
+            OnButtonHit(ball);
+            return true;
+        }
+
         // ---------- Spheres ----------
 
         void OnPointer(Ball ball, PointerEvent e)
