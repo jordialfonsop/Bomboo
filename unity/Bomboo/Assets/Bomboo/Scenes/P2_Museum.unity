@@ -51573,8 +51573,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 5deda66e161de3b4f84e0f3a1da27725, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Bomboo.Museum.LightsOut
-  darkness: 0.82
-  virtualShare: 0.25
+  darkness: 0.93
+  virtualShare: 0.1
   fadeSeconds: 1.2
   offDelay: 1.6
   poolMargin: 0.35

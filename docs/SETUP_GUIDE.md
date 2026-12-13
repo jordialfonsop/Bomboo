@@ -98,7 +98,7 @@ A board that shows `BOMBOO v2` when plugged in already has it: skip this.
 
 ## 6. During play (operator)
 
-**Bomboo Control** shows where the game is and has buttons for everything an operator needs: pause and resume, ±1 minute, back to the lobby, the difficulty and the headset's volume (Play tab); jumping to, solving or skipping a puzzle and acting for the Explorer (Puzzles tab); the board's details, check and firmware upload (Bomb console tab). After a crash its banner offers **Resume the interrupted game**.
+**Bomboo Control** shows where the game is and has buttons for everything an operator needs: pause and resume, ±1 minute, back to the lobby, the difficulty (Play tab); jumping to, solving or skipping a puzzle and acting for the Explorer (Puzzles tab); the board's details, check and firmware upload (Bomb console tab). After a crash its banner offers **Resume the interrupted game**.
 
 Without the app, `BombooBridge.exe` does the same job in a console window and accepts these commands:
 
@@ -114,7 +114,6 @@ Without the app, `BombooBridge.exe` does the same job in a console window and ac
 | `goto 3` | A fresh run straight at puzzle 3 (1–5), for testing |
 | `solve` | Solve the current puzzle as if the players had |
 | `diff easy` | The difficulty for the next run (`easy`, `normal`, `hard`) |
-| `volume 40` | The headset's sound, 0–100 % (0 mutes it) |
 | `lcd` | Shows what the LCD shows |
 | `quiet` / `verbose` | Hide or show the protocol lines (they're always in the log file) |
 | `quit` | Stop the bridge (or Ctrl+C) |

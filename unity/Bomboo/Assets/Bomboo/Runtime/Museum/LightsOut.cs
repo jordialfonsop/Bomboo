@@ -16,9 +16,9 @@ namespace Bomboo.Museum
     public sealed class LightsOut : MonoBehaviour
     {
         [Tooltip("How dark the real room gets with the lights off (0 = not at all, 1 = black).")]
-        [Range(0, 1)] public float darkness = 0.82f;
+        [Range(0, 1)] public float darkness = 0.93f;
         [Tooltip("The virtual pieces' ambient light and moonlight with the lights off, as a share of normal.")]
-        [Range(0, 1)] public float virtualShare = 0.25f;
+        [Range(0, 1)] public float virtualShare = 0.1f;
         [Tooltip("Seconds for the lights to go off or come on, and for a pool to move.")]
         public float fadeSeconds = 1.2f;
         [Tooltip("Seconds after the run starts before the lights go off (the museum appears first).")]

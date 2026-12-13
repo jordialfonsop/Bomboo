@@ -9,7 +9,7 @@ namespace Bomboo.Museum
     /// while exploring, a faster one with a ticking clock in the last minute, and an ending when the bomb is
     /// defused or explodes; it ducks while the run is paused. Each wing and the Main Hall has a quiet room sound
     /// that only carries a few metres. Everything is made by <see cref="AudioSynth"/> on a worker thread at start
-    /// (no audio files). The headset's master volume is <see cref="HeadsetVolume"/>, set from the laptop.
+    /// (no audio files). The game plays at full level: the loudness is the headset's own volume, set on the headset.
     /// </summary>
     public sealed class MuseumAudio : MonoBehaviour
     {
@@ -34,7 +34,10 @@ namespace Bomboo.Museum
 
         void Start()
         {
-            HeadsetVolume.Load();
+            // The loudness is the headset's own volume. Earlier versions set a level from the laptop and saved it
+            // (often 0 while testing): forget it, so nothing is left muted.
+            AudioListener.volume = 1f;
+            if (PlayerPrefs.HasKey("bomboo.volume")) { PlayerPrefs.DeleteKey("bomboo.volume"); PlayerPrefs.Save(); }
             _a = Source("Music A");
             _b = Source("Music B");
             _ending = Source("Music Ending");
@@ -76,7 +79,7 @@ namespace Bomboo.Museum
                 _endings = new[] { Clip("Ending Defused", all[3]), Clip("Ending Exploded", all[4]) };
                 _rooms = new AudioClip[5];
                 for (int i = 0; i < 5; i++) _rooms[i] = Clip($"Room {(Ambience)i}", all[5 + i]);
-                Debug.Log($"[Bomboo] Sound: ready (theme RMS {AudioSynth.Rms(all[1]):0.00}; volume {HeadsetVolume.Percent} %)");
+                Debug.Log($"[Bomboo] Sound: ready (theme RMS {AudioSynth.Rms(all[1]):0.00})");
             }
 
             if (!_roomsPlaced) PlaceRooms();

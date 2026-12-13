@@ -83,14 +83,21 @@ namespace Bomboo.EditorTools
             var menu = Object.FindAnyObjectByType<Bomboo.UI.MainMenu>();
             if (menu) menu.gameObject.SetActive(false);
 
-            // Only the Safe's wing keeps its lamp; the virtual pieces' ambient light goes down, as LightsOut does.
+            // Only the Safe's wing keeps its lamp and its baked light; the virtual pieces' ambient light goes down,
+            // with the game's own LightsOut settings.
+            var settings = Object.FindAnyObjectByType<Bomboo.Museum.LightsOut>(FindObjectsInactive.Include);
+            float darkness = settings ? settings.darkness : 0.93f, share = settings ? settings.virtualShare : 0.1f;
             var lit = layout.wings[0];
             foreach (var l in Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
             {
                 if (l.type == LightType.Spot) { l.enabled = l.transform.IsChildOf(lit); if (l.enabled && l.name == "Wing Lamp") l.intensity = 3f; }
-                if (l.type == LightType.Directional) l.intensity *= 0.25f;
+                if (l.type == LightType.Directional) l.intensity *= share;
             }
-            RenderSettings.ambientLight *= 0.25f;
+            RenderSettings.ambientLight *= share;
+            RenderSettings.ambientProbe *= share;
+            RenderSettings.reflectionIntensity *= share;
+            foreach (var r in Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))
+                if (r.lightmapIndex >= 0 && r.lightmapIndex < 0xFFFE && !r.transform.IsChildOf(lit)) r.lightmapIndex = -1;
 
             // The darkness over the stand-in room, as it's drawn over the room scan in the game.
             // The stand-in walls are solid (the real ones aren't drawn in the game), so pull it in front of them here.
@@ -112,7 +119,7 @@ namespace Bomboo.EditorTools
             var lo = new Vector4[6]; var hi = new Vector4[6];
             lo[0] = new Vector4(box.min.x, box.min.y, box.min.z, 0.8f);
             hi[0] = new Vector4(box.max.x, box.max.y, box.max.z, 1f);
-            Shader.SetGlobalFloat("_BombooDarkness", 0.82f);
+            Shader.SetGlobalFloat("_BombooDarkness", darkness);
             Shader.SetGlobalVectorArray("_BombooPoolMin", lo);
             Shader.SetGlobalVectorArray("_BombooPoolMax", hi);
             Shader.SetGlobalFloat("_BombooPoolCount", 1);
