@@ -20,12 +20,16 @@ namespace Bomboo.Museum
         public float settleSeconds = 1.5f, measureSeconds = 4f;
         public const string IntentFlag = "bomboo.perf";
 
+        /// <summary>True while the tour runs: <see cref="MuseumReveal"/> keeps the museum shown in the lobby for it.</summary>
+        public static bool Active { get; private set; }
+
         struct View { public string Name; public Vector3 Eye; public Vector3 Forward; }
 
         IEnumerator Start()
         {
             if (!Requested()) yield break;
             Debug.Log("[Bomboo] Perf: tour requested");
+            Active = true;
             MuseumLayout layout = null;
             while (!(layout = FindAnyObjectByType<MuseumLayout>()) || !layout.Placed) yield return null;
             yield return new WaitForSeconds(3f);
@@ -34,10 +38,11 @@ namespace Bomboo.Museum
             if (game && game.Logic.Phase != RunPhase.Lobby && game.Logic.Phase != RunPhase.Connecting)
             {
                 Debug.Log($"[Bomboo] Perf: skipped, the run is in {game.Logic.Phase}");
+                Active = false;
                 yield break;
             }
             var rig = FindAnyObjectByType<OVRCameraRig>();
-            if (!rig || !rig.centerEyeAnchor) { Debug.LogWarning("[Bomboo] Perf: no camera rig"); yield break; }
+            if (!rig || !rig.centerEyeAnchor) { Debug.LogWarning("[Bomboo] Perf: no camera rig"); Active = false; yield break; }
 
             var root = rig.transform;
             var head = rig.centerEyeAnchor;
@@ -81,6 +86,7 @@ namespace Bomboo.Museum
             }
             root.SetPositionAndRotation(homePos, homeRot);
             if (worldLock) mruk.EnableWorldLock = true;
+            Active = false;
             string summary = $"done, {results.Count} views at {(OVRManager.display != null ? OVRManager.display.displayFrequency : 0):0} Hz";
             Debug.Log("[Bomboo] Perf: " + summary);
             try

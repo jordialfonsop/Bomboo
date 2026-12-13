@@ -54,7 +54,8 @@ namespace Bomboo.Net
             return true;
         }
 
-        /// <summary>Problems to show the operator in the connection panel. Empty when the board matches the GDD.</summary>
+        /// <summary>Problems to show the operator in the connection panel. Empty when the board is complete. Two buttons
+        /// (◀ ▶) is the console as built, so it isn't a problem.</summary>
         public List<string> Warnings()
         {
             var w = new List<string>();
@@ -62,8 +63,7 @@ namespace Bomboo.Net
             if (!HasLcd) w.Add("No LCD reported: the Defuser can't see anything. Check the LCD cable.");
             if (!HasKnob) w.Add("No knob reported. Check the potentiometer cable.");
             if (Buttons < 2) w.Add($"Only {Buttons} button(s): the exhibits need at least 2 (◀ ▶).");
-            else if (Buttons < GddButtons) w.Add($"{Buttons} buttons instead of {GddButtons}: directions are picked with the knob and ▶ confirms. Fitting 2 more Grove buttons removes this.");
-            if (!HasStrip) w.Add("No LED strip: the timing bar runs on the LCD instead (slower sweep). A Grove WS2813 strip removes this.");
+            if (!HasStrip) w.Add("No LED Bar reported: the timing bar runs on the LCD instead. Check the LED Bar cable (D8).");
             if (IsVirtual) w.Add("Virtual bomb console (bridge --virtual or the Editor's fake bridge), not the real board.");
             return w;
         }

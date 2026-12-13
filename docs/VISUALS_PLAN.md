@@ -205,8 +205,26 @@ Check with OVR Metrics Tool on the device at every milestone; the style frame (�
 
 - **Frame rate and time:** inside budget everywhere, with room to spare: at most 5.9 ms of the 11.1 ms, and the headset kept its GPU at clock level 2 (of 4 or more) at up to 78 % busy.
 - **Draw calls:** over the 150 guideline in the Main Hall (237) and on the bridge (203), without costing frame time. The count is before the SRP Batcher, which merges most of them. Worth trimming if later art adds more: combine the hall's and the bridge's static trim into one mesh each.
-- **Lighting:** 6 real-time lights (the wing lamps, the case lights, the hall spotlight, the tablet light and the tile glow), not the 2 of the budget. The timings above include them. Since 12 Dec 2026 the bounce light, contact shadows and the galleries' lamps are **baked** too, each wing, the hall and each gallery as its own unit, so the lightmap moves with it when the museum is fitted to a room (`LightBake`, one 1024 px lightmap). The bake adds one lightmap sample per pixel and is not yet re-measured on the device.
+- **Lighting:** 6 real-time lights (the wing lamps, the case lights, the hall spotlight, the tablet light and the tile glow), not the 2 of the budget. The timings above include them. Since 12 Dec 2026 the bounce light, contact shadows and the galleries' lamps are **baked** too, each wing, the hall and each gallery as its own unit, so the lightmap moves with it when the museum is fitted to a room (`LightBake`, one 1024 px lightmap). The bake adds one lightmap sample per pixel; re-measured on 13 Dec 2026 (below), it costs nothing visible.
 - **Glass:** the glass wall is the costliest view (its big transparent panes), as expected.
+
+**Re-measured (13 Dec 2026, Quest 3, with the light bake, the niches and rugs, and the main menu).** Same tour, in a 5.7 × 5.2 m room. The tour now shows the museum while it runs (the main menu hides it in the lobby). GPU time is the headset's own `App=`, averaged over each view's 4 s.
+
+| View | FPS | GPU avg / max (ms) | Main thread (ms) | Draws | Triangles |
+|---|---|---|---|---|---|
+| Wing 1, Renaissance Art | 90 | 3.1 / 3.7 | 2.9 | 88 | 16 k |
+| Wing 2, Natural History (the glass wall) | 90 | 4.4 / 4.7 | 3.1 | 137 | 34 k |
+| Wing 3, Prehistory | 90 | 3.0 / 3.6 | 3.0 | 94 | 20 k |
+| Wing 4, Ancient Egypt (the bridge) | 90 | 3.6 / 4.0 | 3.2 | **285** | 71 k |
+| Main Hall | 90 | 4.0 / 4.4 | 3.2 | **204** | 48 k |
+| Portal: Hall of Giants | 90 | 3.9 / 4.7 | 3.1 | 132 | 40 k |
+| Portal: Hall of the Two Lands | 90 | 3.7 / 4.5 | 3.1 | 134 | 34 k |
+| Room centre, 4 directions | 90 | 3.2–3.6 / 4.6 | 3.0–3.3 | 133–213 | 34–57 k |
+| Passthrough only | 90 | 2.0 / 2.6 | 2.6 | 3 | 1 k |
+
+Every view holds 90 fps; the worst GPU frame is 4.7 ms of the 11.1 ms. The bridge view's draws rose with the niches and rugs (285, before batching) without costing frame time.
+
+**Full resolution (13 Dec 2026).** The Quest 3 hands an app a 1680 × 1760 eye buffer unless it asks for more, about 81 % of the panel's 2064 × 2208, and the museum looked pixelated. The URP asset's render scale is now **1.25**, which URP passes to the headset's eye buffers: **2100 × 2200 per eye** (logged at start-up as `Display: eye buffer …`), the panel's own resolution, 1.56× the pixels. MSAA stays at 4×, no foveation. Same tour: every view still holds 90 fps, GPU 6.1–6.9 ms on average and **7.1 ms** at worst (passthrough only: 3.9 ms), so about 4 ms of the 11.1 ms budget is left. If later art needs it back, lower `renderScale` in `Assets/Settings/URP-Performant.asset` (set by `ProjectSetup`).
 
 ---
 

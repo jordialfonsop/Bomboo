@@ -16,7 +16,7 @@ namespace Bomboo.Museum
         void LateUpdate()
         {
             var game = GameManager.Instance;
-            bool show = game && !(game.Logic.Phase == RunPhase.Connecting || game.Logic.Phase == RunPhase.Lobby);
+            bool show = PerfTour.Active || (game && !(game.Logic.Phase == RunPhase.Connecting || game.Logic.Phase == RunPhase.Lobby));
             if (_shown == show) return;
             _shown = show;
             foreach (Transform child in transform) child.gameObject.SetActive(show);

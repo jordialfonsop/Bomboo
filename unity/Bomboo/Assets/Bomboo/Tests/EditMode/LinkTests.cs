@@ -108,15 +108,15 @@ namespace Bomboo.Tests
         }
 
         [Test]
-        public void Todays_board_warns_about_buttons_strip_and_firmware()
+        public void Old_firmware_without_the_LED_Bar_warns_about_both()
         {
             Assert.IsTrue(BoardCapabilities.TryParse("HELLO,BOMBOO,S3,LCD:RGB,POT:1,BTN:2,BUZ", out var c));
             Assert.IsTrue(c.DirectionsFromKnob);
             var w = c.Warnings();
-            Assert.AreEqual(3, w.Count, string.Join("\n", w));
+            Assert.AreEqual(2, w.Count, string.Join("\n", w));
             Assert.That(w.Any(x => x.Contains("Firmware 'S3'")));
-            Assert.That(w.Any(x => x.Contains("2 buttons")));
-            Assert.That(w.Any(x => x.Contains("No LED strip")));
+            Assert.That(w.Any(x => x.Contains("No LED Bar")));
+            Assert.IsFalse(w.Any(x => x.Contains("button")), "two buttons is the console as built");
         }
 
         [Test]
@@ -215,7 +215,8 @@ namespace Bomboo.Tests
             _fake.SetConsolePlugged(true);
             _link.Poll();
             Assert.IsTrue(_link.Capabilities.DirectionsFromKnob);
-            Assert.That(_link.Warnings.Any(w => w.Contains("2 buttons")));
+            Assert.That(_link.Warnings.Any(w => w.Contains("No LED Bar")));
+            Assert.IsFalse(_link.Warnings.Any(w => w.Contains("button")));
         }
     }
 

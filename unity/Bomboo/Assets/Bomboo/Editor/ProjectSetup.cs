@@ -197,7 +197,10 @@ namespace Bomboo.EditorTools
             if (urp == null) { Debug.LogWarning("[Bomboo] URP-Performant.asset not found."); return; }
             urp.msaaSampleCount = 4;
             urp.supportsHDR = false;
-            urp.renderScale = 1f;
+            // The Quest 3's runtime hands the app a 1680 x 1760 eye buffer by default, about 81 % of the panel's
+            // 2064 x 2208, which looks soft. In XR, URP passes this scale to the headset's eye buffers, so 1.25
+            // renders at the panel's own resolution (2100 x 2200 per eye). Measured: still 90 fps (VISUALS_PLAN §8).
+            urp.renderScale = 1.25f;
             EditorUtility.SetDirty(urp);
 
             // Make the Performant quality level the default on Android
