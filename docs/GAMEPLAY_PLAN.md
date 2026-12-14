@@ -10,7 +10,7 @@ How the GDD's sequence becomes code: the run's state machine, the timer, the nav
 
 ```
 BOOT ─► CONNECTING ─► LOBBY ─► INTRO ─► EXHIBIT 1 ─► EXHIBIT 2 ─► EXHIBIT 3 ─► EXHIBIT 4 ─► FINALE ─► DEFUSED
-            ▲   │                          │   (each: NAV icon → find wing → solve → case unlocks)   │
+            ▲   │                          │   (each: NAV icon → key opens wing → solve → key back)   │
             │   ▼                          └──────────────── timer hits 0 at any point ──────────────┴► EXPLODED
           PAUSED ◄── disconnect / headset off / operator (from any state after LOBBY; resumes where it was)
                                                                                     DEFUSED / EXPLODED ─► RESULTS ─► LOBBY
@@ -19,18 +19,20 @@ BOOT ─► CONNECTING ─► LOBBY ─► INTRO ─► EXHIBIT 1 ─► EXHIBIT
 | State | Quest (Explorer) | Arduino (Defuser) | Leaves when |
 |---|---|---|---|
 | CONNECTING | "Looking for the bomb console…" panel | `BOMBOO v2` / `WAITING FOR VR` | Bridge + Arduino `HELLO` received |
-| LOBBY | The **main menu** in front of the Explorer (title, START, QUIT → connecting → getting ready: difficulty, READY, RESUME); **the museum is hidden** until the run starts; menu sounds over the lobby theme | `READY? PRESS ▶` | Defuser presses a button **and** Explorer pokes READY |
-| INTRO | The museum appears, then the lights go off (the real room dark, a pool of light on exhibit 1), the bomb arms in the Main Hall, short voice line (≈ 10 s) | Countdown appears; then the first NAV icon | Intro ends |
-| EXHIBIT n | Free to roam; only wing *n* is awake and lit (the rest of the room is dark) | NAV icon until the Explorer reaches wing *n*, then the exhibit's mode | Exhibit solved |
-| FINALE | All 4 cases open; bomb sockets live | Code entry mode | All 4 cables correctly plugged |
+| LOBBY | The **main menu** in front of the Explorer (title, START, QUIT → connecting → getting ready: difficulty, READY, RESUME); poke-able brass keys; who's ready shown by icons (headset, console, laptop) with a ring or a green tick; **the museum is hidden** until the run starts; menu sounds over the lobby theme. Once both are ready, a glowing **start circle** on the free floor nearest the room's middle, clear of furniture, the bridge and every wing's set-piece (chosen first; the bomb then goes 0.95 m ahead of it) | `READY? PRESS ▶` | Defuser presses a button **and** Explorer pokes READY **and** stands in the start circle for a moment |
+| INTRO | The museum appears; the Safe's wing is open, every other exhibit locked (steel shutters on the wall wings, a steel box over the bridge, a glass cover on the bomb); the lights go off and the bomb arms (≈ 10 s) | Countdown appears | Intro ends |
+| EXHIBIT n | Free to roam. **Exhibit 1 (the Safe) opens by itself** (nothing before it gives a key; the first key is in the safe). For the others: while the key is out, **every keyhole glows**; the right one (wing *n*'s, with the LCD's icon on its shutter) opens it, its light comes on and the exhibit starts. A wrong keyhole: −15 s. When solved, the exhibit gives the key back | NAV icon until wing *n* is opened, then the exhibit's mode | Exhibit solved |
+| FINALE | The last key opens the bomb's glass cover; four cable boxes on the walls open and let down their cables | Cable hints | All 4 cables correctly plugged |
 | DEFUSED / EXPLODED | Win or loss sequence | `*** DEFUSED ***` + strip solid green / `* * B O O M * *` + red | Sequence ends (≈ 8 s) |
 | RESULTS | Time, errors per exhibit, replay / lobby buttons | Time left, `▶ = AGAIN` | Either player picks |
 
 **Navigation loop (GDD §2):**
 1. When exhibit *n* becomes current, the Quest sends `NAV,<icon>`, and the LCD shows that wing's icon (FRAME, PAW, FOSSIL, PYRAMID, BOMB).
 2. The Defuser describes it; the Explorer finds the wing.
-3. When the Explorer **enters wing *n*'s trigger volume**, the Quest sends the exhibit's mode, and the LCD switches from the icon to the exhibit screen. The icon can be recalled by holding ▼ for 1 s.
-4. Entering a **dormant** wing does nothing on the LCD; in VR, its set-piece stays asleep (dim, "glass covered"). That's the "wrong wing" signal.
+3. Every exhibit but the first is **locked away** until it's its turn: each wall wing behind a steel roller shutter that shows the LCD's own icon (drawn from `Icons.h`, pixel for pixel), the Maat bridge under two steel hatches, the bomb under a glass cover. The Explorer carries the **key**; while it's out, every keyhole glows gold.
+4. The key in **wing *n*'s keyhole** turns, the shutter opens with a lights-on sound, the wing's light comes on, and the Quest sends the exhibit's mode: the LCD switches from the icon to the exhibit screen. The key in **another** keyhole pops back out red and costs **−15 s**.
+5. When an exhibit is solved, the key comes back from inside it (the safe, the glass case's tray, the Prehistory case, past the Maat's last row) for the next wing.
+6. **Hands:** the Explorer sees hand models (controller-driven poses, solid against balls and cables). A grabbable within reach blinks with a warm outline, and a small controller beside the hand shows the **grip button** lit.
 
 ---
 
@@ -81,15 +83,17 @@ All LCD mockups are exactly 16 characters. `ⓘ` = custom glyph, `14:59` = the t
 
 ### 4.1 Exhibit 1 — The Safe (Renaissance Art)
 
-**Goal:** enter a 4-digit combination to open the safe behind a painting.
+**Goal:** find which painting hides the safe, then enter a 4-digit combination. (Reworked 13 Dec 2026.)
 
 | | Detail |
 |---|---|
 | Puzzle | **4 digits, 0–9** (*default*), generated from the seed, no repeats next to each other |
-| Explorer | Grabs and swings the painting open to reveal the safe. The **dial follows the right knob live**. A small lamp on the safe's lock **glows green when the dial is on the right digit** (only the Explorer sees it). They call "stop!" |
+| The hunt | No alcove: just the paintings (the hint `BEHIND ART?` is on the console's LCD). **4/5/6 paintings** (Easy/Normal/Hard) hang on the room's walls at random places from the seed, kept clear of the wings, the bridge, the hall and each other; only one hides the safe. All look alike (gilt frames, carved corners, a damask mount) in varied shapes and pictures, each in its own pool of light while the Safe is played. The console's **buzzer is a radar** (`SAFE,NEAR,<0-9>` by the head's distance to that painting): a beep every ~1.2 s far away down to ~0.12 s in front of it, with a closeness bar on the LCD |
+| Explorer | **Grabs a painting** and lifts it off its hook (it stays where it's let go). Behind the right one: a steel **digital safe** with a display and no buttons. The display follows the knobs (the chosen slot blinks). When the slot shows the right digit, **that digit turns green on the display, the status lamp glows green** and it ticks (only the Explorer sees it). They call "stop!" |
+| Alarm | Touching the safe (a hand or fingertip from 5 cm in front of its door to inside it) → **−15 s**, siren, red beacon in VR; `SAFE,ALARM` → the LCD shows `DON'T TOUCH IT!` / `SAFE ALARM` on red, LEDs flash, the buzzer sounds. Then 3 s grace |
 | Defuser | Two knobs: the **left knob picks the slot** (1–4, min to max) and the **right knob the digit** (0–9, min to max); the digit changes on the LCD and in VR at once. Presses **▶** to lock that slot's digit in. Slots go in any order |
 | Validation | Quest: correct → digit lights, next digit; wrong → **−15 s**, the digit resets to blank |
-| Done | All 4 → safe door swings open → `Complete()` → Display Case 1 unlocks → `NAV,PAW` |
+| Done | All 4 → the display shows `OPEN`, the door swings 110° → **the key is inside** → `NAV,PAW` |
 
 **Knob → value mapping (firmware):** each control's own two ends, set in Bomboo Control's **Calibration** tab (`CAL,MIN,<DIGIT|SLOT|TILT>` / `CAL,MAX,…` save the reading there in EEPROM, never changed by play; `CAL?` reports raw, ends, position and whether calibrated; `CAL,RESET` forgets them). Uncalibrated, a knob learns its ends from where it rests and the tilt sensor uses ±45°. The ends are stretched to 0–1023, split into equal bands (10 digits or 4 slots), with **hysteresis** (±20 counts at each band edge), a median of 5 samples, smoothing (α = 0.3), and a new band counts once it has held for 250 ms. Pins: the right knob on A1 (it sits in port A0 but uses the port's 2nd line), the left knob on A3. `SLOT,<1-4>` (A→Q) reports the slot; `SAFE,TRY,<slot>,<digit>` the try.
 
@@ -102,7 +106,10 @@ SAFE   DIGIT 2/4         ← after 2 correct: "37" shown in the code field
 
 | Message | Direction | Meaning |
 |---|---|---|
-| `SAFE,START,4` | Q→A | Enter safe mode, 4 digits (after a reconnect: `SAFE,START,4,37` with the digits already entered); the board answers with `DIAL` |
+| `SAFE,HUNT` | Q→A | The hunt: `BEHIND ART?` over the closeness bar, the radar starts |
+| `SAFE,NEAR,<0-9>` | Q→A | The radar's level (0 = silent) |
+| `SAFE,ALARM` | Q→A | The safe was touched |
+| `SAFE,START,4` | Q→A | The safe is found: enter safe mode, 4 digits (after a reconnect: `SAFE,START,4,37` with the digits already entered); the board answers with `DIAL` |
 | `DIAL,<0-9>` | A→Q | Digit under the knob changed |
 | `SAFE,TRY,<idx>,<digit>` | A→Q | ▶ pressed |
 | `SAFE,OK,<idx>` / `SAFE,BAD,<idx>` | Q→A | Result |
@@ -111,17 +118,17 @@ SAFE   DIGIT 2/4         ← after 2 correct: "37" shown in the code field
 
 ### 4.2 Exhibit 2 — The Glass Wall (Natural History)
 
-**Goal:** hit the red button behind a glass wall **3 times** by throwing spheres through a gap, before the gap closes (≈ 2 min).
+**Goal:** lob **3 balls into a moving nest** on top of a glass case before its opening closes (≈ 2 min). (Reworked 13 Dec 2026: the gap in the front pane is gone.)
 
 | | Detail |
 |---|---|
-| Explorer | Stands at the dispenser. Each sphere that appears must be grabbed and thrown through the gap (≈ 25 cm, tuned in spike S4) to hit the button |
+| Explorer | Each ball that appears on the stand is grabbed and **lobbed like a basketball** into the twig nest on top of the case, from behind the throw line. The nest slides side to side on a rail: one sweep every **6 s / 4 s / 2.8 s** (Easy/Normal/Hard). A ball in the nest rolls into a **glass tube** at the back; a miss breaks into marble pieces that lie on the floor a few seconds, then shrink away. |
 | Defuser | A light **ping-pongs along the LED strip**; a **target zone** (3 LEDs, *default*) is lit dimly. Press **any button** when the light is inside the zone → a sphere spawns |
 | Judging | **On the Arduino** (no Wi-Fi delay): HIT if the moving light is in the zone at the button's press edge; MISS otherwise. After any press, a 400 ms lockout (no mashing) |
 | Sphere rules | Max **2 spheres** waiting at the dispenser (*default*); a HIT when 2 are waiting is still counted but no sphere spawns until one is used. A sphere that falls on the floor despawns after 5 s |
-| The gap | Opens when the Explorer enters the wing (the GDD's ~2 min starts then). It visibly narrows over the last 20 s. If it closes: the wall resets after 5 s, the hit count goes back to 0, and a new 2-minute window starts (*default*) |
+| The opening | The nest's 2 minutes start when the wing opens; it narrows over the last 20 s. If it closes: a glass dome covers it, **the balls in the tube vanish**, the count goes back to 0, and a new 2 minutes start after 5 s |
 | Difficulty | The sweep speeds up after each successful hit (0.9 s → 0.7 s → 0.55 s per sweep, *default*) |
-| Done | 3rd hit → the button presses in, the glass slides away → Case 2 → `NAV,FOSSIL` |
+| Done | 3 balls in the tube → its gate opens, they drop into the case, knock the **key** off its perch, and it slides down a chute into the front tray → `NAV,FOSSIL` |
 
 ```
 TIME THE LIGHT!        ← row 1 shows hits and the gap's time
@@ -155,9 +162,9 @@ HITS 1/3 GAP1:42
 | Explorer sees | The **direction sequence** carved on the monolith, and four **colour stones** to poke |
 | Defuser sees | The **colour sequence** on the LCD (text **and** the RGB backlight flashing each colour in turn) |
 | Phases | **1. Memorise:** both read their sequence aloud. **2. Hide:** when both are ready, the Explorer pokes the monolith's eye stone; the carvings fade and the LCD hides the colours. **3. Execute** in alternating turns. |
-| Turns | The Quest holds the turn state. Explorer turn → poke a stone. Defuser turn → press a direction button. The strip (or LED 1/2) shows **whose turn**: blue = Explorer, amber = Defuser |
-| Error | A wrong step, or acting out of turn → **−15 s**, the monolith flashes red, the strip flashes red, and the run returns to **Memorise** with the **same sequences** (*default*; Hard: new sequences) |
-| Done | Full chain → the monolith powers down → Case 3 → `NAV,PYRAMID` |
+| Turns | The Quest holds the turn state. **Explorer's turn:** a blue `YOUR TURN` sign over the stone, the gems lit; the LCD `VR'S TURN` / `WAIT...` on blue, and the console ignores its buttons. **Defuser's turn:** an amber `DEFUSER'S TURN` sign, the gems dim and inert; the LCD `YOUR TURN`. The stone shows only as many carvings as the difficulty's length |
+| Error | A wrong step → **−15 s**, the monolith flashes red, the strip flashes red, and the run returns to **Memorise** with the **same sequences** (*default*; Hard: new sequences). Acting out of turn is ignored, with no penalty |
+| Done | Full chain → the monolith powers down → the case beside it opens with the **key** → `NAV,PYRAMID` |
 
 ```
 RED BLU GRN YEL        ← memorise phase (backlight cycles the colours)
@@ -189,13 +196,14 @@ The eye stone is low on the monolith's face; the 4 colour stones are on a pedest
 
 | | Detail |
 |---|---|
-| Question bank | `QuestionBank.asset`: each question has its text (VR), and **2–4 options** (each row uses the right one and one wrong one, so **2 per row, one per tile**) (each ≤ 12 characters, so `> option   L` fits the LCD) each linked to **L** or **R**, and the correct option. **≥ 25 questions** (*default*), drawn without repeats per run |
+| Question bank | `QuestionBank.asset`: each question has its text (VR), and **2–4 options** (each row uses the right one and one wrong one, so **2 per row, one per tile**) (each ≤ 12 characters, so `> option   L` fits the LCD) each linked to **L** or **R**, and the correct option. **121 questions** built in, drawn without repeats per run |
+| Start | The trial begins only when the Explorer **stands on the start platform** (it pulses blue until then; the LCD shows `WAITING VR`) |
 | Explorer | Reads the question shown above the next row aloud (no options in VR). Walks onto the tile the Defuser names |
 | Defuser | **Tilts the 3-axis sensor** one way or the other: the LCD shows the two options, each with its side (`L` / `R`). Only tilt counts (the more-tilted of X and Y, ±45°). No button: the option showing is the pick |
 | Solid tile | Always the side of the correct option, so the Explorer's step is the real test |
-| Picking | Records the choice for the log and lights a faint marker on that tile in VR (so a mis-heard "left" is visible). The Explorer may still step on either tile |
-| Wrong tile | It cracks → fade → the Explorer walks back to the start on a lit path (STRUCTURE_PLAN §5.2). **Solved rows stay solid**; the failed row gets a **new question** (*default*). No time penalty (the walk back costs time) |
-| Done | The far platform → Case 4 → `NAV,BOMB` |
+| Picking | Records the choice for the log only: **nothing in VR marks a tile** |
+| Wrong tile | It crumbles with a crash, the view flashes red and `YOU FELL!` shows; the LCD shows `FELL! RESTART` / `FROM ROW 1`. **The whole bridge starts again from row 1 with 5 all-new questions**, so answers can't be learnt. No time penalty (the walk back costs time) |
+| Done | Crossing row 5 finishes at once (no walk to the far side); the **key** appears ahead of the last row → `NAV,BOMB` |
 
 ```
 > NILE RIVER   L         ← option 1 of 2, linked to the left tile
@@ -214,13 +222,12 @@ OPT1/2 R4  14:59
 - **Stepping.** The Explorer faces along the bridge; the left tile is on their left. Standing on a tile means the head is over it for 0.25 s and above 0.8 m (a headset put down on a table never steps). Near the centre line is undecided. More than 0.65 m from it is off the side: a fall without a new question.
 - **The question** floats over the live row on a stone tablet (`ROW 2 OF 5` + the text, wrapped). The next row's question comes 1.5 s after a cross or a fall, so the Defuser sees `ROW 2 CROSSED!` or `FELL! NEW Q SOON` first. Steps on a row are judged only once its question is up.
 - **Long strides.** A step on any row past the live one is judged as the live row (feet aren't tracked).
-- **The Defuser's pick** lights a faint marker on that tile.
 - **The LCD:**
 ```
 > AMAZON       L        ← the tilt's option and its tile
 OPT2/2 R4  14:59
 ```
-- The question bank is `Assets/Bomboo/Data/QuestionBank.asset`: 31 starter questions (Egypt, natural history, art, science). Options use capitals, digits, spaces and `. ' -` only, up to 12 characters. If fewer than 25 usable questions are left, the defaults are used. `QUIZ`/`QOPT` lines outside QUIZ mode are ignored.
+- The question bank is `Assets/Bomboo/Data/QuestionBank.asset`: 121 built-in questions (Egypt, natural history, art, science). Options use capitals, digits, spaces and `. ' -` only, up to 12 characters. If fewer than 25 usable questions are left, the defaults are used. `QUIZ`/`QOPT` lines outside QUIZ mode are ignored.
 
 ### 4.5 Exhibit 5 — Four-Key Cable Defusal (Main Hall, finale)
 
@@ -228,9 +235,9 @@ OPT2/2 R4  14:59
 
 | | Detail |
 |---|---|
-| Cables | Each display case (unlocked by exhibits 1–4) releases its **cable** once its wing is solved and the case is open: a brass plug in the wing's colour with its **emblem**, matching the emblem on the case's plaque |
+| Cables | The last key opens the bomb's **glass cover**; then **four steel cable boxes** on the walls (one near each wing, placed from the seed) spring open and let down a **simulated hanging cable** each (a Verlet rope from the box to the plug, lying on the floor where it's long). All four look the same, plain black: **nothing on a cable says where it goes** |
 | Hint | When the Explorer **grabs a cable**, the LCD shows where it goes: its emblem and socket, e.g. `# PAW -> III` over `CABLE 2` |
-| Port clues | The bomb has 4 sockets labelled **I II III IV** and coloured. Mapping from the seed |
+| Port clues | The bomb has 4 sockets labelled **I II III IV**. Mapping from the seed; the clue is only on the LCD |
 | Defuser | Reads the hint and tells the Explorer the socket. Any button shows the hints found so far again (`HINT k/4`) |
 | Explorer | Takes each cable, carries it to the bomb, plugs it into the socket the Defuser names |
 | Wrong socket | Sparks, the cable pops out, **−15 s** |
@@ -251,7 +258,7 @@ CABLE 2     14:59
 | `CODE,IN,<cable>` | Q→A | A cable is in the right socket |
 | `END,<DEFUSED\|BOOM>` | Q→A | Final state |
 
-- **Cables:** a released cable floats in front of its case. It stays where it's let go, without falling. Pushed within 8 cm of a socket:
+- **Cables:** each plug rests inside its box, its cable on a reel that pays out as it's carried and winds back in. The cable lies on the floor and collides with the room and the museum's solid pieces. A plug let go anywhere but a socket glides back into its box (after 0.35 s). Pushed within 8 cm of a socket:
   - the right socket takes it, and the socket's ring turns green;
   - a wrong socket sparks, throws the cable 30 cm back out and costs −15 s. It can't be retried in that socket until it has moved away.
 - **Sockets** I–IV sit on top of the bomb, in red, blue, green and yellow, labelled on a strip behind them. All 4 in: defused 1.5 s later.

@@ -64,8 +64,8 @@ namespace Bomboo.Net
                     bottom = $"OPT{i + 1}/{Count} R{Row + 1}";
                     break;
                 case Phase.Crossed: top = $"ROW {Row + 1} CROSSED!"; break;
-                case Phase.Fell: top = "FELL! NEW Q SOON"; break;
-                default: top = "TRIALS OF MAAT"; bottom = "GET READY"; break;
+                case Phase.Fell: top = "FELL! RESTART"; bottom = "FROM ROW 1"; break;
+                default: top = "TRIALS OF MAAT"; bottom = "WAITING VR"; break;
             }
             return new[] { Fit(top), Fit(bottom.PadRight(11).Substring(0, 11) + timer) };
         }

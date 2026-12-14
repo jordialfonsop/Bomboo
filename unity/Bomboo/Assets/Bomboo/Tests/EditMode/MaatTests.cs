@@ -47,20 +47,30 @@ namespace Bomboo.Tests
                     Assert.IsNull(row.Question.Problem());
                     Assert.IsTrue(row.Left.Contains(true) && row.Left.Contains(false), $"seed {seed}: one side only");
                     Assert.AreEqual(row.Left[row.Question.correct], row.SolidLeft);
-                    // Fall once on every other row, then cross.
-                    if (r % 2 == 1)
-                    {
-                        Assert.AreEqual(MaatLogic.StepResult.Fell, maat.Step(r, !row.SolidLeft));
-                        Assert.AreEqual(r, maat.Current);
-                        Assert.AreNotEqual(row.Question.text, maat.Live.Question.text, "a fall brings a new question");
-                        row = maat.Live;
-                        Assert.IsTrue(seen.Add(row.Question.text), $"seed {seed}: a question repeated after a fall");
-                    }
                     Assert.AreEqual(MaatLogic.StepResult.Crossed, maat.Step(r, row.SolidLeft));
                 }
                 Assert.IsTrue(maat.AllCrossed);
-                Assert.AreEqual(2, maat.Falls);
-                Assert.AreEqual(7, maat.Asked);
+                Assert.AreEqual(0, maat.Falls);
+            }
+        }
+
+        [Test]
+        public void A_fall_starts_again_from_row_1_with_all_new_questions()
+        {
+            for (int seed = 1; seed <= 20; seed++)
+            {
+                var maat = new MaatLogic(seed, Bank);
+                var first = new HashSet<string>();
+                for (int r = 0; r < 3; r++) { first.Add(maat.Live.Question.text); Assert.AreEqual(MaatLogic.StepResult.Crossed, maat.Step(r, maat.Live.SolidLeft)); }
+                Assert.AreEqual(MaatLogic.StepResult.Fell, maat.Step(3, !maat.Live.SolidLeft));
+                Assert.AreEqual(0, maat.Current, "back to row 1");
+                Assert.AreEqual(1, maat.Falls);
+                for (int r = 0; r < MaatLogic.Rows; r++)
+                {
+                    Assert.IsFalse(first.Contains(maat.Live.Question.text), $"seed {seed}: a question came back after the fall");
+                    Assert.AreEqual(MaatLogic.StepResult.Crossed, maat.Step(r, maat.Live.SolidLeft));
+                }
+                Assert.IsTrue(maat.AllCrossed);
             }
         }
 
@@ -73,7 +83,7 @@ namespace Bomboo.Tests
             Assert.AreEqual(MaatLogic.StepResult.None, maat.Step(0, !solid0));  // back on a crossed row: holds
             bool solid1 = maat.Live.SolidLeft;
             Assert.AreEqual(MaatLogic.StepResult.Fell, maat.Step(2, !solid1));  // skipped row 1's tiles: row 1 judges
-            Assert.AreEqual(1, maat.Current);
+            Assert.AreEqual(0, maat.Current, "a fall starts again from row 1");
         }
 
         [Test]
@@ -115,7 +125,7 @@ namespace Bomboo.Tests
         {
             var c = new QuizConsole();
             var outLines = new List<string>();
-            CollectionAssert.AreEqual(new[] { "TRIALS OF MAAT  ", "GET READY  14:59" }, c.Rows(0, "14:59"));
+            CollectionAssert.AreEqual(new[] { "TRIALS OF MAAT  ", "WAITING VR 14:59" }, c.Rows(0, "14:59"));
             c.Option(0, 3, false, "NILE");
             c.Option(1, 3, true, "AMAZON");
             c.Option(2, 3, false, "DANUBE");
@@ -132,7 +142,7 @@ namespace Bomboo.Tests
             c.Crossed(3);
             Assert.AreEqual("ROW 4 CROSSED!  ", c.Rows(0, "14:59")[0]);
             c.Fell(4);
-            Assert.AreEqual("FELL! NEW Q SOON", c.Rows(0, "14:59")[0]);
+            CollectionAssert.AreEqual(new[] { "FELL! RESTART   ", "FROM ROW 1 14:59" }, c.Rows(0, "14:59"));
         }
     }
 
@@ -186,7 +196,7 @@ namespace Bomboo.Tests
                     fellOnce = true;                                  // the Explorer mis-hears and steps wrong
                     Assert.AreEqual(MaatLogic.StepResult.Fell, maat.Step(r, !row.SolidLeft));
                     _link.QuizFell(r);
-                    Assert.AreEqual("FELL! NEW Q SOON", _fake.LcdRows()[0]);
+                    Assert.AreEqual("FELL! RESTART   ", _fake.LcdRows()[0]);
                 }
                 else
                 {

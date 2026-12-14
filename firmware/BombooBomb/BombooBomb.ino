@@ -99,6 +99,12 @@ void handleQuest(char *msg) {
     // Accepted and ignored: the strip follows the game by itself (Strip.h) and the buzzer is muted (BUZ_ENABLED 0).
   } else if (!strcmp(k, "SAFE") && Screen::mode != M_SAFE) {
     // only acted on in SAFE mode (a late line after the exhibit ended)
+  } else if (!strcmp(k, "SAFE") && n >= 2 && !strcmp(f[1], "HUNT")) {
+    Safe::hunt();
+  } else if (!strcmp(k, "SAFE") && n >= 3 && !strcmp(f[1], "NEAR")) {
+    Safe::setNear(atoi(f[2]));
+  } else if (!strcmp(k, "SAFE") && n >= 2 && !strcmp(f[1], "ALARM")) {
+    Buzzer::alarm();
   } else if (!strcmp(k, "SAFE") && n >= 3 && !strcmp(f[1], "START")) {
     Safe::start(atoi(f[2]), n >= 4 ? f[3] : "");
   } else if (!strcmp(k, "SAFE") && n >= 3 && (!strcmp(f[1], "OK") || !strcmp(f[1], "BAD"))) {
@@ -133,6 +139,8 @@ void handleQuest(char *msg) {
     Code::clue(atoi(f[2]), f[3], atoi(f[4]), f[1][0] == 'O');
   } else if (!strcmp(k, "CODE") && n >= 2 && !strcmp(f[1], "BAD")) {
     Code::bad();
+  } else if (!strcmp(k, "CODE") && n >= 3 && !strcmp(f[1], "DROP")) {
+    Code::dropped(atoi(f[2]));
   } else if (!strcmp(k, "CODE") && n >= 3 && !strcmp(f[1], "IN")) {
     Code::plugged(atoi(f[2]));
   } else if ((!strcmp(k, "QUIZ") || !strcmp(k, "QOPT")) && Screen::mode != M_QUIZ) {
@@ -269,6 +277,7 @@ void loop() {
   if (SlotKnob.update()) Screen::onKnob(&SlotKnob);
   if (Pot.update()) Screen::onKnob(&Pot);
   Timer::update();
+  Buzzer::update();
 
   // Watchdog: the bridge pings at 4 Hz. Silence means the laptop or its bridge is gone: freeze the timer.
   bool lost = everHeard && millis() - lastHeard > LINK_TIMEOUT_MS;

@@ -153,6 +153,9 @@ namespace Bomboo.Net
         public bool SetStrip(string pattern) => Send(Protocol.Strip(pattern));
         public bool PlaySound(string id) => Send(Protocol.Sound(id));
         public bool StartSafe(int digits, string entered = "") => Send(Protocol.SafeStart(digits, entered));
+        public bool SafeHunt() => Send(Protocol.SafeHunt());
+        public bool SafeNear(int level) => Send(Protocol.SafeNear(level));
+        public bool SafeAlarm() => Send(Protocol.SafeAlarm());
         public bool SafeResult(int index, bool correct) => Send(correct ? Protocol.SafeOk(index) : Protocol.SafeBad(index));
         public bool StartPulse(int sweepMs, int zoneStart, int zoneLength) => Send(Protocol.PulseStart(sweepMs, zoneStart, zoneLength));
         public bool PulseSpeed(int sweepMs) => Send(Protocol.PulseSpeed(sweepMs));
@@ -175,10 +178,11 @@ namespace Bomboo.Net
         public bool QuizFell(int row) => Send(Protocol.QuizFall(row));
 
         public bool StartCode(int length, int count) => Send(Protocol.CodeStart(length, count));
-        public bool CodeOk(int cable, NavIcon emblem, int socket) => Send(Protocol.CodeOk(cable, emblem, socket));
-        public bool CodeClue(int cable, NavIcon emblem, int socket) => Send(Protocol.CodeClue(cable, emblem, socket));
+        public bool CodeOk(int cable, string hint, int socket) => Send(Protocol.CodeOk(cable, hint, socket));
+        public bool CodeClue(int cable, string hint, int socket) => Send(Protocol.CodeClue(cable, hint, socket));
         public bool CodeBad() => Send(Protocol.CodeBad());
         public bool CodeIn(int cable) => Send(Protocol.CodeIn(cable));
+        public bool CodeDrop(int cable) => Send(Protocol.CodeDrop(cable));
 
         public void Dispose() => _transport.Dispose();
     }

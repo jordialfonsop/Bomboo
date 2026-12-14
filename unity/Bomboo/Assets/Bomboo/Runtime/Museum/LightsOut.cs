@@ -7,10 +7,10 @@ namespace Bomboo.Museum
     /// <summary>
     /// The museum with its lights off. When a run starts a breaker clunks and the real room goes dark (the room
     /// scan is drawn with <c>Bomboo/Room Darkness</c>, which dims the passthrough behind it), and so do the virtual
-    /// pieces (ambient light and moonlight turned down); only the exhibit in play keeps a pool of light, so it's
-    /// also where to go. A dim glow stays around the Explorer's feet so they can walk safely. The pool moves to the
-    /// next exhibit as each one is solved (in the finale: the bomb and the four display cases). The lights come
-    /// back on at the end of the run. The baked light (LightBake) of every exhibit out of the light is switched off
+    /// pieces (ambient light and moonlight turned down). An exhibit's light comes on when its key opens it, and
+    /// goes off once it's solved and its key has been taken; the spot where a key waits stays lit until it's
+    /// picked up (in the finale: the bomb and the four cable boxes). A dim glow stays around the Explorer's feet
+    /// so they can walk safely. The lights come back on at the end of the run. The baked light (LightBake) of every exhibit out of the light is switched off
     /// with the breaker, so the dark exhibits only keep the dimmed ambient light.
     /// </summary>
     public sealed class LightsOut : MonoBehaviour
@@ -29,7 +29,7 @@ namespace Bomboo.Museum
         public float playerGlow = 1.1f;
         [Range(0, 1)] public float soundLevel = 0.5f;
 
-        const int MaxPools = 6;
+        const int MaxPools = 10;
         static readonly int DarknessId = Shader.PropertyToID("_BombooDarkness"), PoolMinId = Shader.PropertyToID("_BombooPoolMin"),
             PoolMaxId = Shader.PropertyToID("_BombooPoolMax"), PoolCountId = Shader.PropertyToID("_BombooPoolCount"), PlayerId = Shader.PropertyToID("_BombooPlayer");
 
@@ -41,7 +41,8 @@ namespace Bomboo.Museum
         float _level;            // 0 = lights on, 1 = off
         bool _off;
         float _runningFor;
-        ExhibitId _target = (ExhibitId)(-1);
+        string _lit = "";
+        readonly List<Transform> _want = new List<Transform>();
         UnityEngine.Rendering.SphericalHarmonicsL2 _ambient;
         float _reflections;
         Light _moon;
@@ -85,13 +86,13 @@ namespace Bomboo.Museum
                 _off = off;
                 _audio.PlayOneShot(off ? _offClip : _onClip, soundLevel);
                 Debug.Log($"[Bomboo] Museum: lights {(off ? "off" : "on")}");
-                if (!off) _target = (ExhibitId)(-1);
+                if (!off) { _lit = ""; foreach (var p in _pools) p.Wanted = false; }
                 Lightmaps();
             }
             float step = Time.deltaTime / Mathf.Max(0.05f, fadeSeconds);
             _level = Mathf.MoveTowards(_level, off ? 1f : 0f, step);
 
-            if (off && run.CurrentExhibit != _target) Aim(run.CurrentExhibit);
+            if (off) Aim();
             for (int i = _pools.Count - 1; i >= 0; i--)
             {
                 var p = _pools[i];
@@ -102,24 +103,40 @@ namespace Bomboo.Museum
             Apply();
         }
 
-        /// <summary>Lights the exhibit in play; the previous pools fade out.</summary>
-        void Aim(ExhibitId id)
+        /// <summary>Lights every exhibit its key has opened and isn't finished with, and where the key waits.</summary>
+        void Aim()
         {
-            _target = id;
-            foreach (var p in _pools) p.Wanted = false;
-            if (!_layout) return;
-            if (id == ExhibitId.Finale)
+            _want.Clear();
+            if (_layout)
             {
-                Add(_layout.mainHall);
-                var finale = FindAnyObjectByType<FinaleExhibit>(FindObjectsInactive.Include);
-                if (finale) foreach (var c in finale.cases) Add(c);
+                var key = MuseumKey.Current;
+                for (int i = 0; i < _layout.wings.Length; i++)
+                {
+                    var wing = _layout.wings[i];
+                    var ex = wing ? wing.GetComponent<ExhibitBase>() : null;
+                    if (!ex) continue;
+                    bool keyHere = key && key.Free && !key.Taken && key.Spot && key.Spot.IsChildOf(wing);
+                    if (ex.State == ExhibitState.Engaged || keyHere) _want.Add(wing);
+                    // The Safe's paintings round the room: each in its own light while the Safe is being played,
+                    // so they're easy to find and plainly something to pick up.
+                    if (ex is SafeExhibit safe && ex.State == ExhibitState.Engaged)
+                        foreach (var p in safe.paintings) if (p && p.gameObject.activeInHierarchy) _want.Add(p.transform);
+                }
+                var finale = _layout.mainHall ? _layout.mainHall.GetComponent<FinaleExhibit>() : null;
+                if (finale && finale.State == ExhibitState.Engaged)
+                {
+                    _want.Add(_layout.mainHall);
+                    foreach (var a in finale.anchors) if (a) _want.Add(a);
+                }
             }
-            else
-            {
-                int i = System.Array.IndexOf(Exhibits.Order, id);
-                if (i >= 0 && i < _layout.wings.Length) Add(_layout.wings[i]);
-            }
-            Debug.Log($"[Bomboo] Museum: the light is on the {id}");
+            var sb = new System.Text.StringBuilder();
+            foreach (var t in _want) sb.Append(t.GetInstanceID()).Append(',');
+            var lit = sb.ToString();
+            if (lit == _lit) return;
+            _lit = lit;
+            foreach (var p in _pools) p.Wanted = _want.Contains(p.Target);
+            foreach (var t in _want) Add(t);
+            Debug.Log($"[Bomboo] Museum: light on {_want.Count} spot(s): {string.Join(", ", _want.ConvertAll(t => t.name))}");
             Lightmaps();
         }
 

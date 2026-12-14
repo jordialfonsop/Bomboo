@@ -53,6 +53,12 @@ public sealed class VirtualBoard : IBoardConnection
     private int _safeTriedSlot = -1, _safeTriedDigit = -1;
     private long _lastTry = long.MinValue / 2;
     public bool SafeDone => SafeDigits > 0 && SafeEntered.IndexOf('_') < 0;
+    /// <summary>SAFE,HUNT until SAFE,START: the radar (SAFE,NEAR) runs, as firmware/BombooBomb/Buzzer.h.</summary>
+    public bool SafeHunting { get; private set; }
+    /// <summary>The radar's level, 0 (off) to 9 (closest).</summary>
+    public int SafeNear { get; private set; }
+    private long _safeAlarmUntil = long.MinValue;
+    public bool SafeAlarm => Clock() < _safeAlarmUntil;
     private int SlotAt() => SafeDigits <= 0 ? 0 : Math.Min(SafeDigits - 1, SlotKnob * SafeDigits / 1024);
 
     // CODE mode (Exhibit 5), as firmware/BombooBomb/ModeCode.h.
@@ -66,7 +72,8 @@ public sealed class VirtualBoard : IBoardConnection
     private readonly string[] _quizOpts = new string[4];
     private readonly bool[] _quizLeft = new bool[4];
     private int _quizPicked = -1;
-    private int QuizOptionAt() => QuizCount == 0 ? 0 : Math.Min(QuizCount - 1, Pot * QuizCount / 1024);
+    // As the firmware: the order runs the other way round the tilt's range (tilted left = the left tile's answer).
+    private int QuizOptionAt() => QuizCount == 0 ? 0 : QuizCount - 1 - Math.Min(QuizCount - 1, Pot * QuizCount / 1024);
 
     // SEQ mode (Exhibit 3), as firmware/BombooBomb/ModeSeq.h. The virtual board has 4 buttons: each is a direction.
     public string SeqPhase { get; private set; } = "WAIT";   // WAIT, SHOW, EXEC, ERR, DONE
@@ -224,7 +231,8 @@ public sealed class VirtualBoard : IBoardConnection
                 _penaltyUntil = long.MinValue; // a new screen ends a penalty flash
                 if (Mode == "LOBBY") { LobbyPressed = false; _timerValid = _timerRunning = false; Nav = ""; }
                 if (Mode == "PAUSE") StopTimer();
-                if (Mode == "SAFE") { SafeDigits = 0; SafeEntered = ""; _safeTriedSlot = _safeTriedDigit = -1; }
+                SafeDigits = 0; SafeEntered = ""; _safeTriedSlot = _safeTriedDigit = -1;   // any new screen: the radar and alarm stop
+                SafeHunting = false; SafeNear = 0; _safeAlarmUntil = long.MinValue;
                 if (Mode == "SEQ") { SeqPhase = "WAIT"; SeqColours = ""; }
                 if (Mode == "QUIZ") { QuizPhase = "WAIT"; QuizCount = 0; }
                 if (Mode == "CODE") Code.Reset();
@@ -265,6 +273,7 @@ public sealed class VirtualBoard : IBoardConnection
             case "CODE" when f.Length > 4 && (f[1] == "OK" || f[1] == "CLUE"): Code.Clue(ParseInt(f[2]), f[3], ParseInt(f[4]), f[1] == "OK", Clock()); return true;
             case "CODE" when f.Length > 1 && f[1] == "BAD": Code.Bad(Clock()); return true;
             case "CODE" when f.Length > 2 && f[1] == "IN": Code.Plugged(ParseInt(f[2])); return true;
+            case "CODE" when f.Length > 2 && f[1] == "DROP": Code.Dropped(ParseInt(f[2])); return true;
             case "QUIZ" or "QOPT" when Mode != "QUIZ": return false;
             case "QOPT" when f.Length > 4:
                 int qi = ParseInt(f[1]), qn = ParseInt(f[2]);
@@ -319,7 +328,13 @@ public sealed class VirtualBoard : IBoardConnection
                 _gapAt = Clock();
                 return true;
             case "HITS": return false;
+            case "SAFE" when f.Length > 1 && f[1] == "HUNT": SafeDigits = 0; SafeHunting = true; SafeNear = 0; return true;
+            case "SAFE" when f.Length > 2 && f[1] == "NEAR":
+                if (SafeHunting) SafeNear = Math.Clamp(ParseInt(f[2]), 0, 9);
+                return true;
+            case "SAFE" when f.Length > 1 && f[1] == "ALARM": _safeAlarmUntil = Clock() + 2500; return true;
             case "SAFE" when f.Length > 2 && f[1] == "START":
+                SafeHunting = false; SafeNear = 0;
                 int.TryParse(f[2], out var n);
                 SafeDigits = Math.Clamp(n, 1, 8);
                 var given = f.Length > 3 ? f[3] : "";
@@ -386,7 +401,7 @@ public sealed class VirtualBoard : IBoardConnection
                 Code.Press(button, Clock(), lines);
                 foreach (var l in lines) Say(l);
             }
-            if (Mode == "SEQ" && SeqPhase == "EXEC" && Clock() - _seqLastEntry >= 400)
+            if (Mode == "SEQ" && SeqPhase == "EXEC" && !SeqVrTurn && Clock() - _seqLastEntry >= 400)   // the Explorer's turn: ignored
             {
                 _seqLastEntry = Clock();
                 Say($"DIR,{button}");
@@ -503,8 +518,8 @@ public sealed class VirtualBoard : IBoardConnection
                             Text(0, 1, $"OPT{qo + 1}/{QuizCount} R{QuizRow + 1}");
                             break;
                         case "CROSSED": Row(0, $"ROW {QuizRow + 1} CROSSED!"); break;
-                        case "FELL": Row(0, "FELL! NEW Q SOON"); break;
-                        default: Row(0, "TRIALS OF MAAT"); Text(0, 1, "GET READY"); break;
+                        case "FELL": Row(0, "FELL! RESTART"); Text(0, 1, "FROM ROW 1"); break;
+                        default: Row(0, "TRIALS OF MAAT"); Text(0, 1, "WAITING VR"); break;
                     }
                     Time();
                     break;
@@ -519,8 +534,8 @@ public sealed class VirtualBoard : IBoardConnection
                             Text(0, 1, "MEMORISE!");
                             break;
                         case "EXEC":
-                            Row(0, (SeqVrTurn ? "VR TURN" : "YOUR TURN").PadRight(11) + (SeqTotal > 0 ? $"{SeqStep + 1}/{SeqTotal}" : ""));
-                            Text(0, 1, " # # # #");             // the arrow glyphs; any button enters a direction here
+                            Row(0, (SeqVrTurn ? "VR'S TURN" : "YOUR TURN").PadRight(11) + (SeqTotal > 0 ? $"{SeqStep + 1}/{SeqTotal}" : ""));
+                            Text(0, 1, SeqVrTurn ? "WAIT..." : " # # # #");   // the arrow glyphs; any button enters a direction here
                             break;
                         case "ERR": Row(0, "WRONG! RESTART"); break;
                         case "DONE": Row(0, "SEQUENCE DONE!"); break;
@@ -541,6 +556,16 @@ public sealed class VirtualBoard : IBoardConnection
                     int gap = GapLeft();
                     Row(1, $"HITS {PulseHits}/3 GAP{gap / 60}:{gap % 60:00}");
                     break;                                // no run timer: it stays on the bomb in VR here
+                case "SAFE" when SafeAlarm:
+                    Row(0, "DON'T TOUCH IT!");
+                    Text(0, 1, "SAFE ALARM");
+                    Time();
+                    break;
+                case "SAFE" when SafeHunting:
+                    Row(0, "BEHIND ART?");
+                    Text(0, 1, "[" + new string('#', SafeNear).PadRight(9, '.') + "]");
+                    Time();
+                    break;
                 case "SAFE" when SafeDigits > 0:
                     Row(0, SafeDone ? "SAFE   OPEN!" : $"SAFE   SLOT {SafeSlot + 1}/{SafeDigits}");
                     Text(0, 1, $"[{(SafeDigit < 0 ? " " : SafeDigit.ToString())}]  " + SafeEntered);
@@ -564,6 +589,7 @@ public sealed class VirtualBoard : IBoardConnection
             lock (_gate)
             {
                 if (Mode == "PULSE" && Clock() < _flashUntil) return _flashHit ? (0, 255, 0) : (255, 0, 0);
+                if (Mode == "SAFE" && SafeAlarm) return (255, 0, 0);
                 if (Mode == "SEQ" && _blOverride is null)
                     switch (SeqPhase)
                     {

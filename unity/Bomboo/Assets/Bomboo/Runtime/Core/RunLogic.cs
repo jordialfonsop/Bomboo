@@ -50,6 +50,11 @@ namespace Bomboo.Core
         public bool Hurry => IsRunning && RemainingMs <= RunRules.HurrySeconds * 1000.0;
         public bool DefuserReady { get; private set; }
         public bool ExplorerReady { get; private set; }
+        /// <summary>Set by the game when the room has a start spot: once both are ready, the run waits for the
+        /// Explorer to stand on it (<see cref="ExplorerInPosition"/>).</summary>
+        public bool NeedsPosition { get; set; }
+        /// <summary>Both are ready; the Explorer is walking to the start spot.</summary>
+        public bool AwaitingPosition { get; private set; }
         public List<ExhibitStats> Stats { get; } = new List<ExhibitStats>();
         public int TotalErrors { get { int n = 0; foreach (var s in Stats) n += s.errors; return n; } }
 
@@ -104,10 +109,32 @@ namespace Bomboo.Core
             TryStart();
         }
 
+        /// <summary>The Explorer backed out of the getting-ready page: both ticks go (the Defuser presses again).</summary>
+        public void CancelReady()
+        {
+            if (Phase != RunPhase.Lobby) return;
+            ExplorerReady = AwaitingPosition = false;
+            Changed?.Invoke();
+        }
+
         void TryStart()
         {
             if (!DefuserReady || !ExplorerReady) return;
+            if (NeedsPosition) { AwaitingPosition = true; Changed?.Invoke(); return; }
             StartRun(Seed == 0 ? NewSeed() : Seed);
+        }
+
+        /// <summary>The Explorer stands on the start spot: the run starts (if both are ready).</summary>
+        public void ExplorerInPosition()
+        {
+            if (Phase != RunPhase.Lobby || !AwaitingPosition) return;
+            StartRun(Seed == 0 ? NewSeed() : Seed);
+        }
+
+        /// <summary>The first key went into the first exhibit's lock during the intro: on to it now.</summary>
+        public void EndIntro()
+        {
+            if (Phase == RunPhase.Intro && !IsPaused) NextExhibit();
         }
 
         static int NewSeed() => Environment.TickCount & 0x7FFFFFFF | 1;
@@ -115,6 +142,7 @@ namespace Bomboo.Core
         /// <summary>Starts a run with this seed (the lobby, or the operator's restart of the same game).</summary>
         public void StartRun(int seed)
         {
+            AwaitingPosition = false;
             Seed = seed;
             RemainingMs = RunRules.RunSeconds(Difficulty) * 1000.0;
             Stats.Clear();
@@ -198,7 +226,7 @@ namespace Bomboo.Core
         void ResetToLobby(bool keepSeed)
         {
             if (!keepSeed) Seed = 0;
-            DefuserReady = ExplorerReady = false;
+            DefuserReady = ExplorerReady = AwaitingPosition = false;
             ExhibitIndex = -1;
             SetReasons(PauseReason.Operator | PauseReason.Explorer, PauseReason.None);
             GoTo(_linkReady ? RunPhase.Lobby : RunPhase.Connecting);
@@ -235,6 +263,7 @@ namespace Bomboo.Core
             Seed = NewSeed();
             RemainingMs = RunRules.RunSeconds(Difficulty) * 1000.0;
             DefuserReady = ExplorerReady = true;
+            AwaitingPosition = false;
             SetReasons(PauseReason.Operator | PauseReason.Explorer, PauseReason.None);
             Stats.Clear();
             for (int i = 0; i < index; i++) Stats.Add(new ExhibitStats { id = Exhibits.Order[i], skipped = true });

@@ -226,6 +226,8 @@ Every view holds 90 fps; the worst GPU frame is 4.7 ms of the 11.1 ms. The bridg
 
 **Full resolution (13 Dec 2026).** The Quest 3 hands an app a 1680 × 1760 eye buffer unless it asks for more, about 81 % of the panel's 2064 × 2208, and the museum looked pixelated. The URP asset's render scale is now **1.25**, which URP passes to the headset's eye buffers: **2100 × 2200 per eye** (logged at start-up as `Display: eye buffer …`), the panel's own resolution, 1.56× the pixels. MSAA stays at 4×, no foveation. Same tour: every view still holds 90 fps, GPU 6.1–6.9 ms on average and **7.1 ms** at worst (passthrough only: 3.9 ms), so about 4 ms of the 11.1 ms budget is left. If later art needs it back, lower `renderScale` in `Assets/Settings/URP-Performant.asset` (set by `ProjectSetup`).
 
+**Depth occlusion (13 Dec 2026).** Every museum material now uses `Bomboo/Lit` (`Assets/Bomboo/Shaders/BombooLit.shader`): URP's Lit with Meta's environment-depth test added to its forward pass, so real people, moving objects and furniture hide the museum behind them, not only the scanned furniture boxes. An `EnvironmentDepthManager` on the rig runs soft occlusion with the Explorer's hands removed (their own hand models stay visible). Text, glows and particles are not depth-tested. Measured with `PerfTour` in a 5.7 × 5.2 m room: every view still 90 fps; the GPU averages 6.1 ms and peaks at 9.3 ms of the 11.1 ms budget (was 7.1 ms), so the depth test costs about 2 ms at the worst view. If later art needs room, the first lever is `HardOcclusion` (cheaper, jagged edges).
+
 ---
 
 ## 9. Hardware visuals (the Defuser's side)

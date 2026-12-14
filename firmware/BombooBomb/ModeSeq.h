@@ -6,7 +6,10 @@
 //     With 4 buttons each press is a direction; with 2 (today) the right knob picks one, shown in [ ], and ▶ enters it.
 //     YOUR TURN    4/8
 //      ▲[◀]▶ ▼   14:59
-//   Every entry is sent (DIR,<U|L|R|D>), in either turn, so the Quest catches out-of-turn ones. 400 ms lockout.
+//   In the Explorer's turn the buttons do nothing and the arrows are replaced by "WAIT...":
+//     VR'S TURN    3/8
+//     WAIT...    14:59
+//   In the Defuser's turn each entry is sent (DIR,<U|L|R|D>). 400 ms lockout.
 //   SEQ,ERR: "WRONG! RESTART" until the next SHOW; SEQ,DONE: "SEQUENCE DONE!".
 // Mirrored by bridge/BombooBridge/Relay/VirtualBoard.cs and Runtime/Net/SeqConsole.cs (the Editor's fake bridge).
 #pragma once
@@ -78,7 +81,7 @@ void enter(char dir) {
 }
 
 void onButton(Button b, bool pressed) {
-  if (!pressed || phase != EXEC) return;
+  if (!pressed || phase != EXEC || vrTurn) return;   // not the Defuser's turn: ignored
   if (BTN_COUNT >= 4) enter(DIRS[b]);   // Button is U, L, R, D in the same order
   else if (b == BTN_R && DigitKnob.band >= 0) enter(DIRS[DigitKnob.band]);
 }
@@ -118,15 +121,16 @@ void draw(uint8_t &r, uint8_t &g, uint8_t &b) {
     }
     case EXEC: {
       char row[17];
-      if (total > 0) snprintf(row, sizeof row, "%-11s%d/%d", vrTurn ? "VR TURN" : "YOUR TURN", step + 1, total);
-      else strcpy(row, vrTurn ? "VR TURN" : "YOUR TURN");
+      if (total > 0) snprintf(row, sizeof row, "%-11s%d/%d", vrTurn ? "VR'S TURN" : "YOUR TURN", step + 1, total);
+      else strcpy(row, vrTurn ? "VR'S TURN" : "YOUR TURN");
       Lcd::text(0, 0, row);
+      if (vrTurn) { Lcd::textP(0, 1, F("WAIT...")); r = 0; g = 60; b = 255; break; }
       for (uint8_t d = 0; d < 4; d++) Lcd::glyph(1 + d * 2, 1, d);
       if (BTN_COUNT < 4 && DigitKnob.band >= 0) {
         Lcd::text(DigitKnob.band * 2, 1, "[");
         Lcd::text(DigitKnob.band * 2 + 2, 1, "]");
       }
-      if (vrTurn) { r = 0; g = 60; b = 255; } else { r = 255; g = 120; b = 0; }
+      r = 255; g = 120; b = 0;
       break;
     }
     case ERR:

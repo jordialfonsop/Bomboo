@@ -130,4 +130,14 @@ namespace Bomboo.Core
         /// <summary>A sub-generator for one part of the game, so adding draws elsewhere doesn't change it.</summary>
         public static SeededRandom For(int seed, ExhibitId exhibit) => new SeededRandom(seed * 31 + (int)exhibit + 1);
     }
+
+    /// <summary>The museum's key as the run drives it (Museum.MuseumKey).</summary>
+    public interface IRunKey
+    {
+        /// <summary>Out in front of the Explorer, after <paramref name="delay"/> seconds (the run's first key).</summary>
+        void PresentInFront(float delay);
+        /// <summary>Out at <paramref name="spot"/> (an exhibit's key spot) after <paramref name="delay"/> seconds.</summary>
+        void Present(UnityEngine.Transform spot, float delay);
+        void Hide();
+    }
 }

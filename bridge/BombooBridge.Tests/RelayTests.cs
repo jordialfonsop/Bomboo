@@ -322,9 +322,12 @@ public class VirtualBoardTests
         b.Press('U');
         b.Press('D');                                    // within 400 ms: ignored
         now += 400;
-        b.Press('R');                                    // in the Explorer's turn too: the Quest decides
+        b.Press('R');
         b.WriteLine("#6,SEQ,TURN,VR,2,8");
+        Assert.Equal(["VR'S TURN  3/8  ", "WAIT...    09:58"], b.LcdRows());
         Assert.Equal((0, 60, 255), b.Backlight);
+        now += 400;
+        b.Press('L');                                    // the Explorer's turn: ignored, not sent
         Drain();
         Assert.Equal(["DIR,U", "DIR,R"], got);
 
@@ -334,6 +337,32 @@ public class VirtualBoardTests
         Assert.Equal("RE BL GR YE RE  ", b.LcdRows()[0]);
         b.WriteLine("#9,SEQ,DONE");
         Assert.Equal("SEQUENCE DONE!  ", b.LcdRows()[0]);
+    }
+
+    [Fact]
+    public void Safe_hunt_shows_the_radar_and_the_alarm()
+    {
+        long now = 0;
+        var b = new VirtualBoard { Clock = () => now };
+        b.WriteLine("#1,SAFE,HUNT");                     // not in SAFE mode: ignored
+        Assert.False(b.SafeHunting);
+        b.WriteLine("#2,MODE,SAFE");
+        b.WriteLine("#3,TMR,600000");
+        b.WriteLine("#4,SAFE,HUNT");
+        b.WriteLine("#5,SAFE,NEAR,7");
+        Assert.Equal(7, b.SafeNear);
+        Assert.Equal(["BEHIND ART?     ", "[#######..]10:00"], b.LcdRows());
+        b.WriteLine("#6,SAFE,ALARM");
+        Assert.Equal(["DON'T TOUCH IT! ", "SAFE ALARM 10:00"], b.LcdRows());
+        Assert.Equal((255, 0, 0), b.Backlight);
+        now = 2600;                                      // the alarm lasts 2.5 s
+        Assert.Equal("BEHIND ART?     ", b.LcdRows()[0]);
+        b.WriteLine("#7,SAFE,START,4");                  // found: the radar stops, the digits start
+        Assert.False(b.SafeHunting);
+        Assert.Equal(0, b.SafeNear);
+        Assert.StartsWith("SAFE   SLOT", b.LcdRows()[0]);
+        b.WriteLine("#8,MODE,NAV");
+        Assert.Equal(0, b.SafeNear);
     }
 
     [Fact]
@@ -347,20 +376,20 @@ public class VirtualBoardTests
         b.WriteLine("#1,QOPT,0,2,L,NILE");             // not in QUIZ mode: ignored
         b.WriteLine("#2,MODE,QUIZ");
         b.WriteLine("#3,TMR,899000");
-        Assert.Equal(["TRIALS OF MAAT  ", "GET READY  14:59"], b.LcdRows());
+        Assert.Equal(["TRIALS OF MAAT  ", "WAITING VR 14:59"], b.LcdRows());
         b.WriteLine("#4,QOPT,0,3,R,NILE");
         b.WriteLine("#5,QOPT,1,3,L,AMAZON");
         b.WriteLine("#6,QOPT,2,3,R,DANUBE");
-        b.SetControl(2, 0);                              // the potentiometer at 0: option 1
+        b.SetControl(2, 1023);                           // the tilt at its high end: option 1 (the order runs against the range)
         b.WriteLine("#7,QUIZ,ROW,3");
         Assert.Equal(["> NILE         R", "OPT1/3 R4  14:59"], b.LcdRows());
-        b.Turn(500);                                     // in QUIZ the default control is the potentiometer: option 2
+        b.Turn(-523);                                    // in QUIZ the default control is the tilt: 500, option 2
         Assert.Equal("> AMAZON       L", b.LcdRows()[0]);
         b.Press('R');                                    // buttons do nothing here
         Assert.Equal("> AMAZON       L", b.LcdRows()[0]);
         b.Turn(400, 0);                                  // knob A0 isn't read here
         Assert.Equal("> AMAZON       L", b.LcdRows()[0]);
-        b.Turn(400, 2);                                  // 900: option 3
+        b.Turn(-400, 2);                                 // 100: option 3
         Assert.Equal("> DANUBE       R", b.LcdRows()[0]);
         Drain();
         Assert.Equal(["QUIZ,PICK,0", "QUIZ,PICK,1", "QUIZ,PICK,2"], got);
@@ -368,7 +397,7 @@ public class VirtualBoardTests
         b.WriteLine("#8,QUIZ,OK,3");
         Assert.Equal("ROW 4 CROSSED!  ", b.LcdRows()[0]);
         b.WriteLine("#9,QUIZ,FALL,4");
-        Assert.Equal("FELL! NEW Q SOON", b.LcdRows()[0]);
+        Assert.Equal("FELL! RESTART   ", b.LcdRows()[0]);
     }
 
     [Fact]
@@ -388,18 +417,20 @@ public class VirtualBoardTests
         b.Turn(300); b.Press('R');                       // no code entry: nothing is sent
         Drain();
         Assert.Empty(got);
-        b.WriteLine("#5,CODE,OK,2,PAW,3");             // the Explorer grabbed cable 2
-        Assert.Equal(["# PAW -> III    ", "CABLE 2    14:59"], b.LcdRows());
-        now += 6000;
+        b.WriteLine("#5,CODE,OK,2,TEETH BUT I|NEVER BITE,3");             // the Explorer grabbed cable 2
+        Assert.Equal(["TEETH BUT I     ", "NEVER BITE 14:59"], b.LcdRows());
+        now += 6000;                                     // still held: the hint stays
+        Assert.Equal(["TEETH BUT I     ", "NEVER BITE 14:53"], b.LcdRows());
+        b.WriteLine("#6,CODE,DROP,2");                 // let go: it goes
         Assert.Equal(["CABLE DEFUSAL   ", "IN 0/4     14:53"], b.LcdRows());
         b.Press('L');                                    // any button: the hint again
-        Assert.Equal(["# PAW -> III    ", "HINT 2/4   14:53"], b.LcdRows());
-        b.WriteLine("#6,CODE,BAD");                    // accepted, ignored
-        Assert.Equal("# PAW -> III    ", b.LcdRows()[0]);
-        b.WriteLine("#7,CODE,CLUE,1,FRAME,4");
-        b.WriteLine("#8,CODE,CLUE,3,FOSSIL,1");
+        Assert.Equal(["TEETH BUT I     ", "NEVER BITE 14:53"], b.LcdRows());
+        b.WriteLine("#7,CODE,BAD");                    // accepted, ignored
+        Assert.Equal("TEETH BUT I     ", b.LcdRows()[0]);
+        b.WriteLine("#8,CODE,CLUE,1,I BREATHE|WATER,4");
+        b.WriteLine("#9,CODE,CLUE,3,RINGS COUNT|MY YEARS,1");
         b.Press('R');                                    // the next kept hint
-        Assert.Equal("# FOSSIL -> I   ", b.LcdRows()[0]);
+        Assert.Equal("RINGS COUNT     ", b.LcdRows()[0]);
         b.WriteLine("#10,CODE,IN,3");
         Assert.Equal(["CABLE DEFUSAL   ", "IN 1/4     14:53"], b.LcdRows());
     }

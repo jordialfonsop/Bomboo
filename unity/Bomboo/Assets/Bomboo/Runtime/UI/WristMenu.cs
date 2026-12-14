@@ -137,7 +137,11 @@ namespace Bomboo.UI
 
         static string Mark(string s, bool on) => on ? $"[{s}]" : s;
 
-        static string Describe(GameManager game)
+        /// <summary>
+        /// What the wrist menu says: normally just the time, where the run is and whether the laptop and the console
+        /// are there; the technical details (addresses, firmware, warnings, the room scan) only on the debug page.
+        /// </summary>
+        string Describe(GameManager game)
         {
             var sb = new StringBuilder();
             if (game)
@@ -145,9 +149,24 @@ namespace Bomboo.UI
                 var run = game.Logic;
                 int s = Mathf.CeilToInt((float)(run.RemainingMs / 1000.0));
                 var time = run.IsRunning || run.Phase == RunPhase.Defused || run.Phase == RunPhase.Exploded ? $"{s / 60:00}:{s % 60:00}" : "--:--";
-                var where = run.Phase == RunPhase.Exhibit ? $"Exhibit {run.ExhibitIndex + 1}/5 {Exhibits.Wing(run.CurrentExhibit)}" : run.Phase.ToString();
-                sb.AppendLine($"{time}   {where}");
-                if (run.IsPaused) sb.AppendLine($"PAUSED: {run.Pause}");
+                var where = run.Phase switch
+                {
+                    RunPhase.Exhibit => $"Puzzle {run.ExhibitIndex + 1} of 5",
+                    RunPhase.Intro => "Starting",
+                    RunPhase.Defused => "Defused!",
+                    RunPhase.Exploded => "Boom",
+                    RunPhase.Results => "Results",
+                    _ => "Getting ready",
+                };
+                sb.AppendLine($"{time}   {where}{(run.IsPaused ? "   PAUSED" : "")}");
+            }
+            if (!DebugPage)
+            {
+                var l = BombLink.Current;
+                bool laptop = l != null && l.State != LinkState.NoLaptop;
+                bool console = laptop && l.State != LinkState.NoBombConsole;
+                sb.Append($"Laptop {(laptop ? "<color=#7CD67C>OK</color>" : "<color=#E8A050>…</color>")}    Console {(console ? "<color=#7CD67C>OK</color>" : "<color=#E8A050>…</color>")}");
+                return sb.ToString();
             }
             var link = BombLink.Current;
             if (link == null) sb.AppendLine("Link: off");

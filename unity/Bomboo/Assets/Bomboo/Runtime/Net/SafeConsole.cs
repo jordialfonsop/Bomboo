@@ -20,6 +20,18 @@ namespace Bomboo.Net
         public int Digit { get; private set; } = -1;
         public int Slot { get; private set; }
         public bool Done => Digits > 0 && Entered.IndexOf('_') < 0;
+        /// <summary>SAFE,HUNT until SAFE,START: the buzzer's radar runs (SAFE,NEAR,0-9).</summary>
+        public bool Hunting { get; private set; }
+        public int Near { get; private set; }
+        long _alarmUntil = long.MinValue;
+        public const int AlarmMs = 2500;
+        public bool Alarm(long nowMs) => nowMs < _alarmUntil;
+        public bool Showing(long nowMs) => Hunting || Digits > 0 || Alarm(nowMs);
+
+        public void Reset() { Digits = 0; Entered = ""; Hunting = false; Near = 0; _alarmUntil = long.MinValue; _triedSlot = _triedDigit = -1; }
+        public void Hunt() { Digits = 0; Hunting = true; Near = 0; }
+        public void SetNear(int level) { if (Hunting) Near = Math.Max(0, Math.Min(9, level)); }
+        public void StartAlarm(long nowMs) => _alarmUntil = nowMs + AlarmMs;
         int _triedSlot = -1, _triedDigit = -1;
         long _lastTryMs = long.MinValue / 2;
 
@@ -38,6 +50,8 @@ namespace Bomboo.Net
         /// <summary>SAFE,START,n[,entered]: returns the DIAL and SLOT lines for the two knobs.</summary>
         public void Start(int digits, string entered, int digitKnob, int slotKnob, List<string> outLines)
         {
+            Hunting = false;
+            Near = 0;
             Digits = Math.Max(1, Math.Min(8, digits));
             var e = new char[Digits];
             for (int i = 0; i < Digits; i++) e[i] = entered != null && i < entered.Length && char.IsDigit(entered[i]) ? entered[i] : '_';
@@ -82,8 +96,10 @@ namespace Bomboo.Net
         }
 
         /// <summary>The LCD (GAMEPLAY_PLAN §4.1): "SAFE   SLOT 2/4" / "[7]  3_1_  " + the timer at 11–15.</summary>
-        public string[] Rows(string timer)
+        public string[] Rows(string timer, long nowMs = long.MinValue)
         {
+            if (Alarm(nowMs)) return new[] { "DON'T TOUCH IT! ", "SAFE ALARM".PadRight(11) + timer };
+            if (Hunting) return new[] { "BEHIND ART?     ", ("[" + new string('#', Near).PadRight(9, '.') + "]").PadRight(11) + timer };
             var top = Done ? "SAFE   OPEN!" : $"SAFE   SLOT {Slot + 1}/{Digits}";
             var bottom = $"[{(Digit < 0 ? " " : Digit.ToString())}]  {Entered}".PadRight(11).Substring(0, 11) + timer;
             return new[] { top.PadRight(16).Substring(0, 16), bottom.PadRight(16).Substring(0, 16) };

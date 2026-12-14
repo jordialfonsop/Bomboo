@@ -15,6 +15,8 @@ EditorBuildSettings:
     path: Assets/Bomboo/Scenes/P0_Hello.unity
     guid: 9769ca5e1b9d80147ae3d44e5ee5f217
   m_configObjects:
+    com.unity.xr.arfoundation.simulation_settings: {fileID: 11400000, guid: 184522f436c93154daec042be689a298,
+      type: 2}
     com.unity.xr.management.loader_settings: {fileID: 11400000, guid: d7e8b9b33d06df449862d007b4d1c1e4,
       type: 2}
     com.unity.xr.openxr.settings4: {fileID: 11400000, guid: 8a1b2318667367d4984e4b0d0c76b9d4,

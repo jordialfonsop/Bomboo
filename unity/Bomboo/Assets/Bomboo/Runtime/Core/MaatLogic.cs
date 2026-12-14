@@ -6,8 +6,9 @@ namespace Bomboo.Core
     /// <summary>
     /// Exhibit 4, the Trials of Maat (GAMEPLAY_PLAN §4.4): 5 rows of paired tiles over a chasm. Each row has a
     /// question (the Explorer reads it aloud; the Defuser tilts between its two options on the LCD, one per tile).
-    /// The tile on the right option's side holds; the other drops the Explorer, who walks back to the start; that
-    /// row gets a new question, and crossed rows stay solid. No time penalty. Questions don't repeat in a run.
+    /// The tile on the right option's side holds; the other drops the Explorer, who starts again from row 1 with
+    /// five new questions (so a fall can't be learnt by heart). No time penalty. Questions don't repeat in a run
+    /// until the whole bank has been asked.
     /// </summary>
     public sealed class MaatLogic
     {
@@ -93,7 +94,8 @@ namespace Bomboo.Core
                 return StepResult.Crossed;
             }
             Falls++;
-            _rows[Current] = MakeRow();
+            Current = 0;
+            for (int r = 0; r < Rows; r++) _rows[r] = MakeRow();
             return StepResult.Fell;
         }
     }

@@ -4,7 +4,8 @@
 // moves to another option the board sends QUIZ,PICK,<i>, so the VR marker shows the tile the LCD points to.
 //   > NILE RIVER   L
 //   OPT2/3 R4  14:59
-// QUIZ,OK,<r>: "ROW 4 CROSSED!"; QUIZ,FALL,<r>: "FELL! NEW Q SOON" (the row's new options follow).
+// Before the first row the Explorer must stand on the start platform ("WAITING VR").
+// QUIZ,OK,<r>: "ROW 4 CROSSED!"; QUIZ,FALL,<r>: "FELL! RESTART" (back to row 1 with new questions).
 // Mirrored by bridge/BombooBridge/Relay/VirtualBoard.cs and Runtime/Net/QuizConsole.cs (the Editor's fake bridge).
 #pragma once
 #include "Config.h"
@@ -32,7 +33,13 @@ void option(int i, int n, const char *side, const char *text) {
   left[i] = side[0] == 'L';
 }
 
-uint8_t browsed() { return Pot.band < 0 ? 0 : Pot.band >= count ? count - 1 : Pot.band; }
+/// The option under the tilt: the bands run from the sensor's one end to the other, and the first option is the
+/// left tile's, so the order is turned round: tilting the console left shows the left answer, right the right one.
+uint8_t browsed()
+{
+  int b = Pot.band < 0 ? 0 : Pot.band >= count ? count - 1 : Pot.band;
+  return count ? count - 1 - b : 0;
+}
 void sendPick() { Serial.print(F("QUIZ,PICK,")); Serial.println(browsed()); }
 
 /// QUIZ,ROW,<r>
@@ -66,11 +73,12 @@ void draw() {
       Lcd::text(0, 0, line);
       break;
     case FELL:
-      Lcd::textP(0, 0, F("FELL! NEW Q SOON"));
+      Lcd::textP(0, 0, F("FELL! RESTART"));
+      Lcd::textP(0, 1, F("FROM ROW 1"));
       break;
     default:
       Lcd::textP(0, 0, F("TRIALS OF MAAT"));
-      Lcd::textP(0, 1, F("GET READY"));
+      Lcd::textP(0, 1, F("WAITING VR"));
       break;
   }
 }

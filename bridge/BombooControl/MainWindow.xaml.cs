@@ -270,22 +270,23 @@ public partial class MainWindow : Window
         switch (id)
         {
             case "Safe":
-                PokeHelp.Text = "Nothing to do for the Explorer: on the console, knob A0 sets the digit, knob A1 the slot, and ▶ locks it in.";
+                PokeHelp.Text = "The console's buzzer beeps faster as the Explorer nears the painting with the safe. Take it down to show the safe; then knob A0 sets the digit, knob A1 the slot, and ▶ locks it in. Touching the safe sets off its alarm (−15 s).";
+                Poke("Take down the safe's painting", "reveal"); Poke("Touch the safe", "touch");
                 break;
             case "GlassWall":
-                PokeHelp.Text = "The Defuser times a press first (a sphere appears); then this throws it at the button. Three hits open the glass.";
-                Poke("Throw a sphere at the button", "hit");
+                PokeHelp.Text = "The Defuser times a press first (a ball appears); then this lobs it into the nest. Three balls in the tube drop the key into the tray.";
+                Poke("Throw a ball into the nest", "hit");
                 break;
             case "Monolith":
                 PokeHelp.Text = "Poke the eye when both players have memorised their sequence, then the colour gems in the Explorer's turns.";
                 Poke("The eye", "eye"); Poke("Red gem", "R"); Poke("Blue gem", "B"); Poke("Green gem", "G"); Poke("Yellow gem", "Y");
                 break;
             case "MaatBridge":
-                PokeHelp.Text = "The console's tilt sensor shows the two answers, one per tile. Step onto the live row's tile (left or right, as the Explorer faces along the bridge), or walk off the far end once all rows are crossed.";
-                Poke("Step on the left tile", "L"); Poke("Step on the right tile", "R"); Poke("Reach the far platform", "end");
+                PokeHelp.Text = "The trial starts when the Explorer stands on the start platform. The console's tilt sensor shows the two answers, one per tile; step onto the live row's tile (left or right, as the Explorer faces along the bridge). A fall starts again from row 1 with new questions.";
+                Poke("Stand on the start platform", "start"); Poke("Step on the left tile", "L"); Poke("Step on the right tile", "R");
                 break;
             case "Finale":
-                PokeHelp.Text = "Each cable comes out when its case opens. Grab one to show its hint on the console, then plug it into a socket.";
+                PokeHelp.Text = "The cables hang from boxes on the walls once the bomb's glass cover is open. Grab one to show its hint on the console, then plug it into a socket.";
                 Poke("Grab cable 1", "G1"); Poke("Grab cable 2", "G2"); Poke("Grab cable 3", "G3"); Poke("Grab cable 4", "G4");
                 CablePanel.Visibility = Visibility.Visible;
                 break;
@@ -530,16 +531,12 @@ public partial class MainWindow : Window
 
     // ---------- Buttons: puzzles ----------
 
-    private async void Jump_Click(object sender, RoutedEventArgs e)
+    private void Jump_Click(object sender, RoutedEventArgs e)
     {
         int n = (int)((FrameworkElement)sender).Tag;
         var s = _bridge.Host?.GameState;
         if (s?.IsRunning == true && MessageBox.Show(this, $"End the current game and start a new one at puzzle {n}, {QuestState.Exhibits[n - 1].Title}?", "Bomboo Control", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
-        var error = _bridge.Command($"goto {n}");
-        Say(error);
-        if (error is not null || JumpEnter.IsChecked != true) return;
-        await Task.Delay(1500);   // the wing wakes, then the Explorer "arrives"
-        Say(_bridge.Command("enter"));
+        Say(_bridge.Command($"goto {n}"));   // the game opens that puzzle's wing by itself, ready to play
     }
 
     private void Plug_Click(object sender, RoutedEventArgs e) =>

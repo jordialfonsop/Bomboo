@@ -5,9 +5,10 @@ namespace Bomboo.Core
     /// <summary>
     /// Exhibit 2, the Glass Wall (GAMEPLAY_PLAN §4.2). The Defuser times a light sweeping along the console's bar
     /// (judged on the Arduino: PULSE,HIT / PULSE,MISS); each hit puts a sphere on the dispenser (2 at most). The
-    /// Explorer throws spheres through a gap in a glass wall at a red button: 3 button hits open the wall. The gap
-    /// is open for 2 minutes from entering the wing and narrows over the last 20 s; when it closes, the wall
-    /// resets 5 s later with the hits back to 0. Misses cost no time.
+    /// Explorer throws them like a basketball into a nest sliding along the top of a glass case (faster with
+    /// the difficulty): 3 balls in the nest open the case. The nest is open for 2 minutes from the key opening
+    /// the wing and its mouth narrows over the last 20 s; when it closes, the balls caught so far are lost and it
+    /// reopens 5 s later with the hits back to 0. Misses cost no time.
     /// </summary>
     public sealed class GlassWallLogic
     {
@@ -36,6 +37,8 @@ namespace Bomboo.Core
         public int Misses { get; private set; }
         public float WindowLeft { get; private set; } = WindowSeconds;
         public int ZoneStart { get; }
+        /// <summary>Seconds for the nest on top of the glass case to slide from one end to the other and back.</summary>
+        public float NestPeriod { get; }
         readonly float _speed;
         float _resetLeft;
 
@@ -44,6 +47,7 @@ namespace Bomboo.Core
             // Away from the ends, where the light lingers as it turns.
             ZoneStart = SeededRandom.For(seed, ExhibitId.GlassWall).Range(3, Track - ZoneLength - 3 + 1);
             _speed = difficulty == Difficulty.Easy ? 1.25f : difficulty == Difficulty.Hard ? 0.8f : 1f;
+            NestPeriod = difficulty == Difficulty.Easy ? 6f : difficulty == Difficulty.Hard ? 2.8f : 4f;
         }
 
         public bool Solved => State == Phase.Solved;

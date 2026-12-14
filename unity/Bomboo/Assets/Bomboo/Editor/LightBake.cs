@@ -107,7 +107,7 @@ namespace Bomboo.EditorTools
         {
             if (r.GetComponent<TMPro.TMP_Text>() || r.GetComponentInParent<Rigidbody>(true)) return false;
             foreach (var m in r.sharedMaterials)
-                if (!m || m.shader.name != "Universal Render Pipeline/Lit" || m.renderQueue >= (int)RenderQueue.AlphaTest + 50) return false;
+                if (!m || (m.shader.name != "Bomboo/Lit" && m.shader.name != "Universal Render Pipeline/Lit") || m.renderQueue >= (int)RenderQueue.AlphaTest + 50) return false;
             return true;
         }
 
@@ -122,6 +122,7 @@ namespace Bomboo.EditorTools
             foreach (var mb in units.SelectMany(u => u.GetComponentsInChildren<MonoBehaviour>(true)))
             {
                 if (!mb || mb.GetType().Namespace == null || !mb.GetType().Namespace.StartsWith("Bomboo")) continue;
+                if (mb is Shutter || mb is KeySlot) { moving.Add(mb.transform); continue; }   // gone once the wing opens: no baked shadow
                 var so = new SerializedObject(mb);
                 var it = so.GetIterator();
                 while (it.NextVisible(true))

@@ -57,12 +57,14 @@ namespace Bomboo.Tests
             CollectionAssert.AreEqual(new[] { "CABLE DEFUSAL   ", "GRAB CABLE 14:59" }, c.Rows(now, "14:59"));
             c.Press(BombButton.Right, now, lines);
             Assert.IsEmpty(lines, "no code entry: nothing to send");
-            c.Clue(2, "PAW", 3, true, now);
-            CollectionAssert.AreEqual(new[] { "# PAW -> III    ", "CABLE 2    14:59" }, c.Rows(now, "14:59"));
-            now += CodeConsole.ClueMs;
+            c.Clue(2, "TEETH BUT I|NEVER BITE", 3, true, now);
+            CollectionAssert.AreEqual(new[] { "TEETH BUT I     ", "NEVER BITE 14:59" }, c.Rows(now, "14:59"));
+            now += CodeConsole.ClueMs * 3;   // still held: the hint stays
+            CollectionAssert.AreEqual(new[] { "TEETH BUT I     ", "NEVER BITE 14:59" }, c.Rows(now, "14:59"));
+            c.Dropped(2);                     // let go: it goes
             CollectionAssert.AreEqual(new[] { "CABLE DEFUSAL   ", "IN 0/4     14:59" }, c.Rows(now, "14:59"));
             c.Press(BombButton.Left, now, lines);
-            CollectionAssert.AreEqual(new[] { "# PAW -> III    ", "HINT 2/4   14:59" }, c.Rows(now, "14:59"));
+            CollectionAssert.AreEqual(new[] { "TEETH BUT I     ", "NEVER BITE 14:59" }, c.Rows(now, "14:59"));
             c.Plugged(2);
             Assert.AreEqual("IN 1/4     14:59", c.Rows(now, "14:59")[1]);
         }
@@ -97,9 +99,9 @@ namespace Bomboo.Tests
             foreach (var i in new[] { 3, 0, 2, 1 })
             {
                 Assert.IsTrue(d.Release(i));
-                var emblem = Exhibits.Icon(Exhibits.Order[i]);
-                _link.CodeOk(i, emblem, d.Sockets[i]);                 // the Explorer grabbed it
-                Assert.AreEqual($"# {emblem.ToString().ToUpperInvariant()} -> {DefusalLogic.Roman(d.Sockets[i])}", _fake.LcdRows()[0].TrimEnd());
+                var hint = SocketRiddles.Pick(1234).hint[d.Sockets[i]];
+                _link.CodeOk(i, hint, d.Sockets[i]);                   // the Explorer grabbed it
+                Assert.AreEqual(hint.Split('|')[0], _fake.LcdRows()[0].TrimEnd());
                 Assert.AreNotEqual(DefusalLogic.PlugResult.Ignored, d.Plug(i, d.Sockets[i]));
                 _link.CodeIn(i);
                 _now += CodeConsole.ClueMs;

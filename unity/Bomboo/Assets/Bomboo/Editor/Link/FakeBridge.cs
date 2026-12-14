@@ -116,6 +116,7 @@ namespace Bomboo.EditorTools
                 {
                     case "MODE":
                         Mode = m[1];
+                        Safe.Reset();             // any new screen: the radar and the alarm stop
                         if (Mode == "PULSE") Pulse.Reset();
                         if (Mode == "QUIZ") Quiz.Reset();
                         if (Mode == "CODE") Code.Reset();
@@ -129,6 +130,7 @@ namespace Bomboo.EditorTools
                     case "CODE" when (m[1] == "OK" || m[1] == "CLUE") && m.TryInt(2, out var cn) && m.TryInt(4, out var cs): Code.Clue(cn, m[3], cs, m[1] == "OK", Clock()); return true;
                     case "CODE" when m[1] == "BAD": Code.Bad(Clock()); return true;
                     case "CODE" when m[1] == "IN" && m.TryInt(2, out var ci): Code.Plugged(ci); return true;
+                    case "CODE" when m[1] == "DROP" && m.TryInt(2, out var cd): Code.Dropped(cd); return true;
                     case "QOPT" when m.TryInt(1, out var qi) && m.TryInt(2, out var qn): Quiz.Option(qi, qn, m[3] == "L", m[4]); return true;
                     case "QUIZ" when m[1] == "ROW" && m.TryInt(2, out var qr): Quiz.Live(qr, Pot, _out); return true;
                     case "QUIZ" when m[1] == "OK" && m.TryInt(2, out var qo): Quiz.Crossed(qo); return true;
@@ -144,6 +146,9 @@ namespace Bomboo.EditorTools
                     case "PULSE" when m[1] == "STOP": Pulse.Stop(Clock()); return true;
                     case "HITS" when m.TryInt(1, out var hits) && m.TryInt(2, out var gap): Pulse.SetHits(hits, gap, Clock()); return true;
                     case "SAFE" when Mode != "SAFE": return false;
+                    case "SAFE" when m[1] == "HUNT": Safe.Hunt(); return true;
+                    case "SAFE" when m[1] == "NEAR" && m.TryInt(2, out var near): Safe.SetNear(near); return true;
+                    case "SAFE" when m[1] == "ALARM": Safe.StartAlarm(Clock()); return true;
                     case "SAFE" when m[1] == "START" && m.TryInt(2, out var n):
                         Safe.Start(n, m[3], Knob, SlotKnob, _out); return true;
                     case "SAFE": return Safe.Result(m);
@@ -237,7 +242,7 @@ namespace Bomboo.EditorTools
             lock (_gate)
             {
                 var time = TimerMs is int ms ? $"{ms / 60000:00}:{ms / 1000 % 60:00}" : "--:--";
-                if (Mode == "SAFE" && Safe.Digits > 0) return Safe.Rows(time);
+                if (Mode == "SAFE" && Safe.Showing(Clock())) return Safe.Rows(time, Clock());
                 if (Mode == "PULSE" && Pulse.Configured) return Pulse.Rows(Clock());
                 if (Mode == "SEQ") return Seq.Rows(Knob, time);
                 if (Mode == "QUIZ") return Quiz.Rows(Pot, time);

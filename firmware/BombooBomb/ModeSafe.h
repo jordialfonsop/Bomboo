@@ -1,4 +1,9 @@
-// Exhibit 1, the Safe (GAMEPLAY_PLAN §4.1): two knobs. The right knob picks the digit (10 bands with hysteresis),
+// Exhibit 1, the Safe (GAMEPLAY_PLAN §4.1). First the hunt (SAFE,HUNT): the Explorer looks for the painting that
+// hides the safe; SAFE,NEAR,<0-9> sets the buzzer's radar (Buzzer.h), and the LCD shows how close they are:
+//   BEHIND ART?
+//   [#####....] 14:59
+// SAFE,ALARM (the Explorer touched the safe): 2.5 s of "DON'T TOUCH IT!" in red, the alarm and the LEDs flashing.
+// Then the digits (SAFE,START): two knobs. The right knob picks the digit (10 bands with hysteresis),
 // the left knob picks which of the slots it goes in (one band per slot). Pins in Config.h. The board sends DIAL,<d> and SLOT,<s>
 // whenever they change, so the VR dial and the slot marker follow at once; ▶ sends SAFE,TRY,<slot>,<d> (ignored
 // for 400 ms after a try, and for a slot already solved). The Quest answers SAFE,OK,<slot> / SAFE,BAD,<slot>
@@ -10,6 +15,7 @@
 #include "Config.h"
 #include "Input.h"
 #include "Lcd.h"
+#include "Buzzer.h"
 
 namespace Safe {
 
@@ -22,6 +28,7 @@ uint8_t count = 0;                  // slots solved
 int8_t triedSlot = -1, triedDigit = -1;
 unsigned long lastTry = 0;
 bool everTried = false;
+bool hunting = false;               // SAFE,HUNT until SAFE,START
 
 bool done() { return digits > 0 && count >= digits; }
 int8_t slot() { return SlotKnob.band < 0 ? 0 : SlotKnob.band >= digits ? digits - 1 : SlotKnob.band; }
@@ -30,11 +37,19 @@ int8_t digit() { return DigitKnob.band; }
 void sendDial() { Serial.print(F("DIAL,")); Serial.println(digit()); }
 void sendSlot() { Serial.print(F("SLOT,")); Serial.println(slot()); }
 
-/// MODE,SAFE: wait for SAFE,START.
-void reset() { digits = 0; count = 0; entered[0] = 0; triedSlot = triedDigit = -1; }
+/// MODE,SAFE: wait for SAFE,HUNT or SAFE,START.
+void reset() { digits = 0; count = 0; entered[0] = 0; triedSlot = triedDigit = -1; hunting = false; Buzzer::silence(); }
+
+/// SAFE,HUNT: the radar runs until the safe is found (SAFE,START).
+void hunt() { digits = 0; hunting = true; Buzzer::radar(0); }
+
+/// SAFE,NEAR,<0-9>
+void setNear(int level) { if (hunting) Buzzer::radar(level); }
 
 /// SAFE,START,<n>[,<entered>]: <entered> has a digit or '_' per slot (a plain "37" fills the first slots).
 void start(int n, const char *already) {
+  hunting = false;
+  Buzzer::radar(0);
   digits = n < 1 ? 1 : n > MAX_DIGITS ? MAX_DIGITS : n;
   count = 0;
   bool more = already != nullptr;
@@ -82,8 +97,24 @@ void onButton(Button b, bool pressed) {
   Serial.print(F("SAFE,TRY,")); Serial.print(s); Serial.print(','); Serial.println(triedDigit);
 }
 
+bool showing() { return hunting || digits > 0 || Buzzer::alarming(); }
+
 /// Rows for the LCD (the timer goes in at 11-15 afterwards).
 void draw() {
+  if (Buzzer::alarming()) {
+    Lcd::textP(0, 0, F("DON'T TOUCH IT!"));
+    Lcd::textP(0, 1, F("SAFE ALARM"));
+    return;
+  }
+  if (hunting) {
+    Lcd::textP(0, 0, F("BEHIND ART?"));
+    char bar[12];
+    bar[0] = '[';
+    for (uint8_t i = 0; i < 9; i++) bar[1 + i] = i < Buzzer::level ? '#' : '.';
+    bar[10] = ']'; bar[11] = 0;
+    Lcd::text(0, 1, bar);
+    return;
+  }
   int8_t s = slot();
   if (done()) Lcd::textP(0, 0, F("SAFE   OPEN!"));
   else {

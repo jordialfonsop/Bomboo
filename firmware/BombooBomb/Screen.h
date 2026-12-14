@@ -53,7 +53,7 @@ void setMode(Mode m) {
   penaltyUntil = 0;   // a new screen ends a penalty flash
   if (m == M_LOBBY) { lobbyPressed = false; Timer::reset(); navIcon = -1; }
   if (m == M_PAUSE) Timer::stop();
-  if (m == M_SAFE) Safe::reset();
+  Safe::reset();                      // any new screen: the radar and the alarm stop (and SAFE starts fresh)
   if (m == M_PULSE) Pulse::reset();
   if (m == M_SEQ) Seq::reset();
   if (m == M_QUIZ) Quiz::reset();
@@ -136,8 +136,9 @@ void render() {
       if (BTN_COUNT >= 4 && Buttons::heldMs(BTN_D) >= 1000 && navIcon >= 0) {
         drawIcon();                       // hold ▼: the wing's icon again
         Lcd::textP(5, 0, F("THIS WING"));
-      } else if (mode == M_SAFE && Safe::digits > 0) {
+      } else if (mode == M_SAFE && Safe::showing()) {
         Safe::draw();
+        if (Buzzer::alarming()) { if (blinkOn) { r = 255; g = 0; b = 0; } else { r = 60; g = 0; b = 0; } }
       } else if (mode == M_CODE) {
         Code::draw();
       } else if (mode == M_QUIZ) {

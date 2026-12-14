@@ -94,9 +94,20 @@ namespace Bomboo.Core
 
         bool _hurry;   // under 60 s already announced
 
+        /// <summary>The room's start spot (the museum placed it), or null: then the run starts as soon as both are ready.</summary>
+        public static Func<bool> HasStartSpot = () => false;
+        /// <summary>The key, put out and hidden by the run (Museum.MuseumKey implements it).</summary>
+        public static IRunKey Key;
+        /// <summary>
+        /// The next exhibit opens by itself, with no key: the operator jumped to it, solved or skipped the one before,
+        /// or a saved run resumed (the key's place was lost). The first exhibit always opens by itself.
+        /// </summary>
+        bool _openNext;
+
         void Update()
         {
             Attach(BombLink.Current);
+            if (Logic.Phase == RunPhase.Lobby || Logic.Phase == RunPhase.Connecting) Logic.NeedsPosition = HasStartSpot();
             var state = _link?.State ?? LinkState.NoLaptop;
             Logic.SetLink(state != LinkState.NoLaptop, state == LinkState.Ready);
             Logic.Tick(Time.unscaledDeltaTime);
@@ -148,10 +159,13 @@ namespace Bomboo.Core
                 ResumeSaved();
                 return;
             }
-            // "enter": the Explorer counts as being in the current wing (they can't reach it, or tracking is off).
+            // "enter": as if the Explorer did the next step themselves (testing without the headset on): stood in the
+            // start circle, or opened the current wing with the key.
             if (cmd.Kind == OperatorKind.Enter)
             {
-                if (Logic.Phase == RunPhase.Exhibit && Find(Logic.CurrentExhibit) is ExhibitBase e) e.ForceEnterWing();
+                if (Logic.Phase == RunPhase.Lobby && Logic.AwaitingPosition) { Logic.ExplorerInPosition(); return; }
+                if (Logic.Phase == RunPhase.Intro) Logic.EndIntro();
+                if (Logic.Phase == RunPhase.Exhibit && Find(Logic.CurrentExhibit) is ExhibitBase e) { e.ForceEnterWing(); Key?.Hide(); }
                 return;
             }
             // "poke eye": as if the Explorer poked that part of the current exhibit (testing without the headset on).
@@ -166,6 +180,7 @@ namespace Bomboo.Core
                 Debug.Log($"[Bomboo] Run: operator jumps to exhibit {cmd.Seconds} ({Exhibits.Order[cmd.Seconds - 1]})");
                 PendingResume = null;
                 foreach (var e in exhibits) if (e != null) e.ResetExhibit();
+                _openNext = true;
                 Logic.JumpTo(cmd.Seconds - 1);
                 return;
             }
@@ -177,6 +192,7 @@ namespace Bomboo.Core
                 return;
             }
             if (cmd.Kind == OperatorKind.Solve) { DebugSolveCurrent(); return; }
+            if (cmd.Kind == OperatorKind.Skip && (Logic.Phase == RunPhase.Exhibit || Logic.Phase == RunPhase.Intro)) _openNext = true;
             Logic.Operator(cmd);
             // Added or removed time shows on the LCD at once, not at the next 5 s sync.
             if (cmd.Kind == OperatorKind.Time && Logic.IsRunning && !Logic.IsPaused && _link != null)
@@ -244,16 +260,20 @@ namespace Bomboo.Core
                 case RunPhase.Lobby:
                 case RunPhase.Connecting:
                     foreach (var e in exhibits) if (e != null) e.ResetExhibit();
+                    Key?.Hide();
+                    _openNext = false;
                     break;
                 case RunPhase.Intro:
                     foreach (var e in exhibits) if (e != null) e.ResetExhibit();
                     PendingResume = null;
+                    Key?.Hide();   // no key yet: the first exhibit (the Safe) is open, and the first key is inside the safe
                     break;
                 case RunPhase.Defused:
                 case RunPhase.Exploded:
                 {
                     var watch = System.Diagnostics.Stopwatch.StartNew();
                     LastResult = phase == RunPhase.Defused ? "DEFUSED" : "EXPLODED";
+                    Key?.Hide();
                     FeedbackService.Play(phase == RunPhase.Defused ? FeedbackEvent.Defused : FeedbackEvent.Exploded);
                     long sound = watch.ElapsedMilliseconds;
                     if (phase == RunPhase.Defused) Find(ExhibitId.Finale)?.Finish();
@@ -280,6 +300,17 @@ namespace Bomboo.Core
             var next = Find(id);
             if (next != null) next.Wake(this);
             else Debug.LogWarning($"[Bomboo] Run: no exhibit in the scene for {id}");
+            bool open = Logic.ExhibitIndex == 0 || _openNext;
+            _openNext = false;
+            if (open)
+            {
+                // Nothing to unlock it with (the first exhibit), or the operator moved the run on: it's ready to play.
+                Key?.Hide();
+                if (next != null) next.ForceEnterWing();
+            }
+            // The key for this exhibit: where the one before left it (the safe, the glass case's tray, its case).
+            else if (Find(Exhibits.Order[Logic.ExhibitIndex - 1]) is ExhibitBase before)
+                Key?.Present(before.keySpot, before.keyDelay);
             Debug.Log($"[Bomboo] Run: exhibit {Logic.ExhibitIndex + 1} {id} ({Exhibits.Wing(id)}), NAV {Exhibits.Icon(id)}");
             SendState();
         }
@@ -294,6 +325,23 @@ namespace Bomboo.Core
         // ---------- For the UI (lobby, wrist menu, results) ----------
 
         public void ExplorerPressedStart() => Logic.ExplorerPressedStart();
+        public void CancelReady() => Logic.CancelReady();
+
+        /// <summary>
+        /// The key turned in <paramref name="exhibit"/>'s lock (<c>KeySlot</c>). The first exhibit's lock also ends the
+        /// intro; a lock that isn't the exhibit in play costs −15 s.
+        /// </summary>
+        public ExhibitBase.KeyResult UseKey(ExhibitBase exhibit)
+        {
+            var result = exhibit.UseKey();
+            Debug.Log($"[Bomboo] Run: key in the {exhibit.Id} lock: {result}");
+            if (result == ExhibitBase.KeyResult.WrongLock)
+            {
+                if (Logic.Phase == RunPhase.Exhibit) Logic.Penalty($"the key in the wrong lock ({exhibit.Id})");
+                else FeedbackService.Play(FeedbackEvent.Penalty);
+            }
+            return result;
+        }
         public void ExplorerPause(bool on) => Logic.ExplorerPause(on);
 
         /// <summary>Debug page: solves the current exhibit as if the players had.</summary>
@@ -301,6 +349,7 @@ namespace Bomboo.Core
         {
             if (Logic.Phase != RunPhase.Exhibit) return;
             Debug.Log($"[Bomboo] Run: debug solve {Logic.CurrentExhibit}");
+            _openNext = true;
             Logic.ExhibitSolved(Logic.CurrentExhibit);
         }
 
@@ -314,6 +363,7 @@ namespace Bomboo.Core
             var snap = PendingResume;
             PendingResume = null;
             foreach (var e in exhibits) if (e != null) e.ResetExhibit();
+            _openNext = true;
             Logic.Resume(snap);
             Debug.Log($"[Bomboo] Run: resumed a saved run at exhibit {snap.exhibitIndex + 1}");
         }

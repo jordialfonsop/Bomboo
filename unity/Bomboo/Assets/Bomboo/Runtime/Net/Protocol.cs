@@ -116,6 +116,12 @@ namespace Bomboo.Net
         public static string SafeStart(int digits, string entered = "") =>
             string.IsNullOrEmpty(entered) ? Line("SAFE", "START", digits) : Line("SAFE", "START", digits, entered);
         public static string SafeOk(int index) => Line("SAFE", "OK", index);
+        /// <summary>"SAFE,HUNT": the Explorer looks for the painting hiding the safe; the buzzer's radar starts.</summary>
+        public static string SafeHunt() => "SAFE,HUNT";
+        /// <summary>"SAFE,NEAR,6": the radar's level, 0 (off) to 9 (right in front of the painting).</summary>
+        public static string SafeNear(int level) => Line("SAFE", "NEAR", Math.Max(0, Math.Min(9, level)));
+        /// <summary>"SAFE,ALARM": the Explorer touched the safe (2.5 s of alarm, red, the LEDs flashing).</summary>
+        public static string SafeAlarm() => "SAFE,ALARM";
         public static string SafeBad(int index) => Line("SAFE", "BAD", index);
 
         /// <summary>"DIAL,7": the digit under knob A0 changed.</summary>
@@ -181,12 +187,16 @@ namespace Bomboo.Net
         /// <summary>"CODE,START,3,4": segments of 3 digits, 4 of them. Followed by CODE,CLUE for cables already out.</summary>
         public static string CodeStart(int length, int count) => Line("CODE", "START", length, count);
         /// <summary>"CODE,OK,2,PAW,3": the segment opened cable 2 (1–4); its clue, the paw → socket III, shows for 5 s.</summary>
-        public static string CodeOk(int cable, NavIcon emblem, int socket) => Line("CODE", "OK", cable + 1, emblem.ToString().ToUpperInvariant(), socket + 1);
+        /// <summary>A riddle for the LCD ("TOP|BOTTOM"): upper case, no commas, at most 16 + 1 + 10 characters.</summary>
+        static string Clean(string hint) { var h = (hint ?? "").ToUpperInvariant().Replace(",", " "); return h.Length > 27 ? h.Substring(0, 27) : h; }
+        public static string CodeOk(int cable, string hint, int socket) => Line("CODE", "OK", cable + 1, Clean(hint), socket + 1);
         /// <summary>A clue the console keeps for recall without showing it (resent after a reconnect).</summary>
-        public static string CodeClue(int cable, NavIcon emblem, int socket) => Line("CODE", "CLUE", cable + 1, emblem.ToString().ToUpperInvariant(), socket + 1);
+        public static string CodeClue(int cable, string hint, int socket) => Line("CODE", "CLUE", cable + 1, Clean(hint), socket + 1);
         public static string CodeBad() => Line("CODE", "BAD");
         /// <summary>"CODE,IN,2": cable 2 is plugged into the right socket.</summary>
         public static string CodeIn(int cable) => Line("CODE", "IN", cable + 1);
+        /// <summary>The Explorer let go of a cable (or it popped out of a wrong socket): its hint leaves the LCD.</summary>
+        public static string CodeDrop(int cable) => Line("CODE", "DROP", cable + 1);
 
         public static char ButtonChar(BombButton b) => "ULRD"[(int)b];
 

@@ -355,39 +355,62 @@ namespace Bomboo.EditorTools.Art
         /// An original oil-painting landscape in a Renaissance manner: a soft sky, hazy blue mountains, a river
         /// winding through green hills, a dark tree at the side, warm varnish and fine craquelure.
         /// </summary>
-        public static Set Painting(string name, int seed = 23) => Make(name, 512, 640, 0.5f, (u, v) =>
+        /// <remarks><paramref name="variant"/> picks the scene: 0 golden day, 1 sunset, 2 moonlit night, 3 storm,
+        /// 4 spring morning, 5 autumn evening (the light, the tree's side, a sun or moon, the hills' colour).</remarks>
+        public static Set Painting(string name, int seed = 23, int variant = 0) => Make(name, 512, 640, 0.5f, (u, v) =>
         {
+            var V = PaintingVariants[((variant % PaintingVariants.Length) + PaintingVariants.Length) % PaintingVariants.Length];
             float n = Fbm(u, v, 8, 4, seed);
             // Sky
-            var sky = Color.Lerp(Hex("#f2d9a8"), Hex("#6f8fb0"), Mathf.SmoothStep(0.55f, 1f, v));
+            var sky = Color.Lerp(Hex(V.skyLow), Hex(V.skyHigh), Mathf.SmoothStep(0.55f, 1f, v));
+            // The sun or the moon, low over the hills
+            float disc = Mathf.Sqrt((u - V.sunX) * (u - V.sunX) + (v - V.sunY) * (v - V.sunY) * 0.64f);
+            if (V.sunX >= 0) sky = Color.Lerp(sky, Hex(V.sun), Mathf.SmoothStep(0.075f, 0.05f, disc) + 0.25f * Mathf.SmoothStep(0.25f, 0.05f, disc));
             float cloud = Mathf.SmoothStep(0.55f, 0.75f, Fbm2(u, v, 3, 6, 4, seed + 1)) * Mathf.SmoothStep(0.6f, 0.85f, v);
-            var c = Color.Lerp(sky, Hex("#fbf0dc"), cloud * 0.6f);
+            var c = Color.Lerp(sky, Hex(V.cloud), cloud * 0.6f);
             // Far mountains
             float far = 0.58f + 0.08f * Fbm(u, 0.3f, 6, 4, seed + 2) + 0.06f * Mathf.Sin(u * 7);
-            if (v < far) c = Color.Lerp(Hex("#8aa3b8"), Hex("#b8c4c8"), (v - 0.45f) * 4);
+            if (v < far) c = Color.Lerp(Hex(V.farLow), Hex(V.farHigh), (v - 0.45f) * 4);
             // Middle hills
             float mid = 0.45f + 0.06f * Fbm(u, 0.7f, 5, 4, seed + 3) + 0.04f * Mathf.Sin(u * 5 + 1);
-            if (v < mid) c = Color.Lerp(Hex("#4f6b3e"), Hex("#7d8f55"), n);
+            if (v < mid) c = Color.Lerp(Hex(V.hillLow), Hex(V.hillHigh), n);
             // River: a winding band toward the middle distance
             float riverX = 0.55f + 0.18f * Mathf.Sin(v * 9) * (0.5f - v) * 2;
             float riverW = 0.02f + (0.45f - v) * 0.18f;
-            if (v < mid - 0.01f && Mathf.Abs(u - riverX) < riverW) c = Color.Lerp(Hex("#9fb6c2"), Hex("#d9e2de"), n * 0.6f);
+            if (v < mid - 0.01f && Mathf.Abs(u - riverX) < riverW) c = Color.Lerp(Hex(V.farLow), Hex(V.cloud), n * 0.6f);
             // Foreground ground
             if (v < 0.18f + 0.03f * Mathf.Sin(u * 11)) c = Color.Lerp(Hex("#3a2a18"), Hex("#6b5530"), n);
             // A dark tree on the left: trunk and a rounded crown
-            float tx = 0.2f;
+            float tx = V.treeX;
             if (Mathf.Abs(u - tx) < 0.012f && v < 0.55f && v > 0.1f) c = Hex("#2b1c10");
             float crown = Mathf.Sqrt((u - tx) * (u - tx) * 1.6f + (v - 0.6f) * (v - 0.6f));
             if (crown < 0.13f + 0.03f * Fbm(u, v, 12, 3, seed + 5)) c = Color.Lerp(Hex("#1e2a17"), Hex("#3d4f26"), n);
             // A small figure on the path (a traveller in red)
-            if (Mathf.Abs(u - 0.68f) < 0.008f && v > 0.16f && v < 0.2f) c = Hex("#8c2a1c");
+            if (V.figure && Mathf.Abs(u - 0.68f) < 0.008f && v > 0.16f && v < 0.2f) c = Hex("#8c2a1c");
             // Varnish, vignette and craquelure
             float vign = Mathf.Clamp01(1.2f - Mathf.Sqrt((u - 0.5f) * (u - 0.5f) + (v - 0.5f) * (v - 0.5f)) * 1.3f);
-            c = Color.Lerp(c, c * Hex("#e0b878"), 0.35f) * Mathf.Lerp(0.6f, 1f, vign);
+            c = Color.Lerp(c, c * Hex("#e0b878"), 0.35f) * Mathf.Lerp(0.6f, 1f, vign) * V.light;
             float crack = Mathf.Abs(Fbm(u, v, 24, 2, seed + 9) - 0.5f) < 0.012f ? 1 : 0;
             c *= 1 - crack * 0.25f;
             return (c, n * 0.2f - crack * 0.5f);
         }, clamp: true);
+
+        struct PaintingLook
+        {
+            public string skyLow, skyHigh, cloud, farLow, farHigh, hillLow, hillHigh, sun;
+            public float sunX, sunY, treeX, light;
+            public bool figure;
+        }
+
+        static readonly PaintingLook[] PaintingVariants =
+        {
+            new PaintingLook { skyLow = "#f2d9a8", skyHigh = "#6f8fb0", cloud = "#fbf0dc", farLow = "#8aa3b8", farHigh = "#b8c4c8", hillLow = "#4f6b3e", hillHigh = "#7d8f55", sun = "#fff2c8", sunX = -1, sunY = 0, treeX = 0.2f, light = 1f, figure = true },
+            new PaintingLook { skyLow = "#f0a45a", skyHigh = "#5b3d6e", cloud = "#f7c58c", farLow = "#7a5a78", farHigh = "#b08a8a", hillLow = "#3f4a2c", hillHigh = "#6d6a3a", sun = "#ffd27a", sunX = 0.62f, sunY = 0.66f, treeX = 0.8f, light = 0.95f, figure = true },
+            new PaintingLook { skyLow = "#3b4f70", skyHigh = "#0f1a30", cloud = "#5a6a88", farLow = "#26334a", farHigh = "#3c4a62", hillLow = "#1c2a24", hillHigh = "#2f3f32", sun = "#eef2ff", sunX = 0.3f, sunY = 0.85f, treeX = 0.78f, light = 1.15f, figure = false },
+            new PaintingLook { skyLow = "#9aa0a4", skyHigh = "#4a525c", cloud = "#c8ccd0", farLow = "#5f6b74", farHigh = "#8a949a", hillLow = "#3a4a36", hillHigh = "#5b6648", sun = "#ffffff", sunX = -1, sunY = 0, treeX = 0.25f, light = 1f, figure = false },
+            new PaintingLook { skyLow = "#f6efd2", skyHigh = "#8fb8d6", cloud = "#ffffff", farLow = "#9ab6c8", farHigh = "#cfdad8", hillLow = "#5f8a45", hillHigh = "#9cb865", sun = "#fff8de", sunX = 0.78f, sunY = 0.88f, treeX = 0.16f, light = 1.05f, figure = true },
+            new PaintingLook { skyLow = "#e8b878", skyHigh = "#8a6a5a", cloud = "#f2d2a0", farLow = "#8a7a70", farHigh = "#b8a088", hillLow = "#7a4a22", hillHigh = "#b07a32", sun = "#ffe0a0", sunX = 0.2f, sunY = 0.7f, treeX = 0.72f, light = 0.95f, figure = true },
+        };
 
         /// <summary>The safe's dial face: silver with 50 ticks (every 5th long) and a centre boss (UV 0…1 on a disc).</summary>
         public static Set Dial(string name) => Make(name, 512, 512, 2f, (u, v) =>

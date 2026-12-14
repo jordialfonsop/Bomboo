@@ -135,12 +135,11 @@
             <TextBlock Style="{StaticResource Small}" Margin="0,0,0,8"
                        Text="Starts a fresh game straight at that puzzle, with full time and the earlier display cases open. For trying one puzzle without playing the others."/>
             <WrapPanel x:Name="JumpButtons"/>
-            <CheckBox x:Name="JumpEnter" Content="Put the Explorer straight into that wing (no walking needed)" IsChecked="True"/>
 
             <TextBlock Text="The current puzzle" Style="{StaticResource Heading}" Margin="0,18,0,6"/>
             <TextBlock x:Name="CurrentPuzzle" Margin="0,0,0,8"/>
             <WrapPanel>
-              <Button Content="Explorer arrives at the wing" Click="Command_Click" Tag="enter"/>
+              <Button Content="Explorer does the next step (start circle, key)" Click="Command_Click" Tag="enter"/>
               <Button Content="Solve it" Click="Command_Click" Tag="solve"/>
               <Button Content="Skip it" Click="Command_Click" Tag="skip"/>
             </WrapPanel>

@@ -85,7 +85,7 @@ namespace Bomboo.Core
         StepResult Take(bool explorer, int value)
         {
             if (State != Phase.Execute) return StepResult.Ignored;   // memorising: inputs don't count
-            if (explorer != ExplorersTurn) return Fail(StepResult.OutOfTurn);
+            if (explorer != ExplorersTurn) return StepResult.OutOfTurn;   // not their turn: ignored (no penalty)
             int expected = explorer ? Colours[Step / 2] : Directions[Step / 2];
             if (value != expected) return Fail(StepResult.Wrong);
             Step++;

@@ -12,7 +12,6 @@ namespace Bomboo.Net
     public sealed class CodeConsole
     {
         public const int ClueMs = 5000, Cables = 4;
-        static readonly string[] Roman = { "I", "II", "III", "IV" };
 
         public bool Started { get; private set; }
         public int Count { get; private set; }
@@ -54,6 +53,9 @@ namespace Bomboo.Net
         public void Bad(long nowMs) { }   // no code entry any more: accepted and ignored
         public void Plugged(int cable) { if (cable >= 1 && cable <= Cables && In < Cables) { In++; _shown = -1; } }
 
+        /// <summary>CODE,DROP,&lt;n&gt;: the Explorer let go of cable n (or it popped out): its hint, held on screen while it was held, goes.</summary>
+        public void Dropped(int cable) { if (cable - 1 == _shown && !_recalled) _shown = -1; }
+
         void Recall(long nowMs)
         {
             if (Known == 0) return;
@@ -73,9 +75,12 @@ namespace Bomboo.Net
         public string[] Rows(long nowMs, string timer)
         {
             if (!Started) return new[] { Fit("CABLE DEFUSAL"), Fit("GET READY".PadRight(11) + timer) };
-            if (_shown >= 0 && nowMs - _shownAt < ClueMs)
-                return new[] { Fit($"# {_emblem[_shown]} -> {Roman[_socket[_shown]]}"),
-                               Fit((_recalled ? $"HINT {_shown + 1}/{Cables}" : $"CABLE {_shown + 1}").PadRight(11) + timer) };
+            if (_shown >= 0 && (!_recalled || nowMs - _shownAt < ClueMs))   // held: as long as the cable is held; recalled: 5 s
+            {
+                var parts = (_emblem[_shown] ?? "").Split('|');
+                var low = parts.Length > 1 ? parts[1] : "";
+                return new[] { Fit(parts[0]), Fit((low.Length > 10 ? low.Substring(0, 10) : low).PadRight(11) + timer) };
+            }
             return new[] { Fit("CABLE DEFUSAL"), Fit((In == 0 && Known == 0 ? "GRAB CABLE" : $"IN {In}/{Count}").PadRight(11) + timer) };
         }
 

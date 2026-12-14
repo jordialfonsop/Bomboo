@@ -6,7 +6,7 @@ namespace Bomboo.Core
     public enum MusicState { Silent, Lobby, Exploring, Hurry, Defused, Exploded }
 
     /// <summary>The main menu's sounds, and the museum's lights going off and on.</summary>
-    public enum UiSound { Press, Back, Ready, Start, LightsOff, LightsOn }
+    public enum UiSound { Press, Back, Ready, Start, LightsOff, LightsOn, Hover, Unlock, Alarm, Fall, Poof, Shutter, Crack }
 
     /// <summary>The looping room sounds: one per wing and the Main Hall.</summary>
     public enum Ambience { Renaissance, NaturalHistory, Prehistory, Egypt, MainHall }
@@ -46,9 +46,13 @@ namespace Bomboo.Core
         static float Hz(int midi) => 440f * (float)Math.Pow(2, (midi - 69) / 12.0);
 
         /// <summary>A whole loop of the theme for <paramref name="state"/> (Lobby, Exploring or Hurry).</summary>
-        public static float[] Loop(MusicState state)
+        /// <param name="stage">For <see cref="MusicState.Exploring"/>: how far into the run (0 = the first exhibit, 4 =
+        /// the finale). Each stage keeps everything before it and adds a layer: an answering bell line, a soft hi-hat
+        /// and walking bass, a chord arpeggio, then a pulse and a little more tempo.</param>
+        public static float[] Loop(MusicState state, int stage = 0)
         {
-            float bpm = state == MusicState.Hurry ? 116f : state == MusicState.Exploring ? 84f : 66f;
+            stage = state == MusicState.Exploring ? Math.Max(0, Math.Min(4, stage)) : 0;
+            float bpm = state == MusicState.Hurry ? 116f : state == MusicState.Exploring ? 84f + stage * 3f : 66f;
             float beat = 60f / bpm, bar = beat * 4;
             var buf = new float[(int)(bar * 4 * Rate)];
             for (int b = 0; b < 4; b++)
@@ -78,6 +82,21 @@ namespace Bomboo.Core
                     }
                     if (state == MusicState.Hurry)
                         for (int i = 0; i < 16; i++) Tick(buf, t0 + i * beat / 4, i % 4 == 0 ? 0.05f : 0.025f, 3600);
+                    if (stage >= 1)   // an answering bell an octave up, a sixteenth after the tune's off-beats
+                        for (int i = 1; i < 8; i += 2)
+                            if (Tune[b][i] >= 0) Bell(buf, t0 + i * beat / 2 + beat / 4, Hz(Tune[b][i] + 12), 0.04f, 1.1f);
+                    if (stage >= 2)   // a soft hi-hat on the eighths and a walking bass between the roots
+                    {
+                        for (int i = 0; i < 8; i++) Tick(buf, t0 + i * beat / 2, i % 2 == 0 ? 0.03f : 0.018f, 5200);
+                        for (int i = 1; i < 4; i += 2) Pluck(buf, t0 + i * beat + beat / 2, Hz(Roots[b] + 19), 0.12f, 0.3f);
+                    }
+                    if (stage >= 3)   // the chord broken into a rising sixteenth-note arpeggio
+                    {
+                        var chord = Chords[b];
+                        for (int i = 0; i < 16; i++) Pluck(buf, t0 + i * beat / 4, Hz(chord[i % chord.Length] + 24), 0.035f, 0.18f);
+                    }
+                    if (stage >= 4)   // a low pulse on every beat: the finale
+                        for (int i = 0; i < 4; i++) Pluck(buf, t0 + i * beat, Hz(Roots[b]), 0.22f, 0.22f);
                 }
             }
             return Normalise(LowPass(buf, 5200));
@@ -118,7 +137,11 @@ namespace Bomboo.Core
         /// <summary>A one-shot for the main menu or the museum's lights (in the theme's key, D minor).</summary>
         public static float[] Ui(UiSound sound)
         {
-            float seconds = sound switch { UiSound.Press => 0.35f, UiSound.Back => 0.45f, UiSound.Ready => 1.6f, UiSound.Start => 2.6f, _ => 1.8f };
+            float seconds = sound switch
+            {
+                UiSound.Press => 0.35f, UiSound.Back => 0.45f, UiSound.Ready => 1.6f, UiSound.Start => 2.6f, UiSound.Hover => 0.12f,
+                UiSound.Unlock => 2.2f, UiSound.Alarm => 2.5f, UiSound.Fall => 2.2f, UiSound.Poof => 0.35f, UiSound.Crack => 0.9f, UiSound.Shutter => 1.7f, _ => 1.8f,
+            };
             var buf = new float[(int)(seconds * Rate)];
             switch (sound)
             {
@@ -156,6 +179,90 @@ namespace Bomboo.Core
                     if (sound == UiSound.LightsOn)   // and the lamps humming back
                         foreach (var n in new[] { 50, 57 }) Pad(buf, 0.2f, 1.5f, Hz(n), 0.05f, wrap: false);
                     break;
+                case UiSound.Hover:   // the menu: a finger near a button, a faint high tick
+                    Tick(buf, 0, 0.12f, 3400);
+                    break;
+                case UiSound.Unlock:   // the key turns (three clicks and a clunk), then the light comes on: a rising major chord
+                    for (int k = 0; k < 3; k++) Tick(buf, k * 0.07f, 0.5f - k * 0.1f, 2200 - k * 300);
+                    for (int i = 0; i < (int)(0.25f * Rate); i++)
+                    {
+                        float t = i / (float)Rate;
+                        buf[i + (int)(0.22f * Rate)] += (float)Math.Sin(2 * Math.PI * 95 * t) * (float)Math.Exp(-t * 14) * 0.8f;
+                    }
+                    int[] chord = { 62, 66, 69, 74, 78 };
+                    for (int i = 0; i < chord.Length; i++) Bell(buf, 0.4f + i * 0.07f, Hz(chord[i]), 0.18f, 1.4f, wrap: false);
+                    foreach (var n in new[] { 50, 62, 66 }) Pad(buf, 0.45f, 1.6f, Hz(n), 0.06f, wrap: false);
+                    break;
+                case UiSound.Alarm:   // the safe's alarm: a two-tone siren, pulsing
+                    for (int i = 0; i < buf.Length; i++)
+                    {
+                        float t = i / (float)Rate;
+                        float hz = (int)(t / 0.25f) % 2 == 0 ? 880 : 660;
+                        float ph = t % 0.25f;
+                        float gate = ph < 0.2f ? Math.Min(1f, ph * 60f) : Math.Max(0f, 1f - (ph - 0.2f) * 60f);   // a short gap between tones
+                        float sq = (float)Math.Sin(2 * Math.PI * hz * t) * 0.7f + Math.Sign(Math.Sin(2 * Math.PI * hz * t)) * 0.12f;
+                        buf[i] += sq * 0.3f * gate;
+                    }
+                    break;
+                case UiSound.Fall:   // the floor gives way: a crack, a deep rumble and falling stone
+                {
+                    var rf = new Random(21);
+                    float lpf = 0;
+                    for (int i = 0; i < buf.Length; i++)
+                    {
+                        float t = i / (float)Rate;
+                        lpf += ((float)(rf.NextDouble() * 2 - 1) - lpf) * 0.03f;
+                        float sweep = (float)Math.Sin(2 * Math.PI * (70 - 40 * t) * t) * (float)Math.Exp(-t * 1.6f);
+                        buf[i] += lpf * 4f * (float)Math.Exp(-t * 1.2f) + sweep * 0.7f;
+                    }
+                    Tick(buf, 0, 0.9f, 1500);
+                    Tick(buf, 0.03f, 0.6f, 700);
+                    for (int k = 0; k < 6; k++) Tick(buf, 0.3f + k * 0.17f + (float)rf.NextDouble() * 0.05f, 0.25f, 500 + rf.Next(600));
+                    break;
+                }
+                case UiSound.Crack:   // a marble ball breaking on the floor: a sharp crack, then pieces skittering
+                {
+                    var rc = new Random(23);
+                    float hp = 0, last = 0;
+                    for (int i = 0; i < buf.Length; i++)
+                    {
+                        float t = i / (float)Rate;
+                        float n = (float)(rc.NextDouble() * 2 - 1);
+                        hp = 0.8f * (hp + n - last);   // bright, stony noise
+                        last = n;
+                        buf[i] += hp * 0.9f * (float)Math.Exp(-t * 45) * Math.Min(1f, t * 2000f);
+                    }
+                    Tick(buf, 0f, 0.8f, 2600);
+                    Tick(buf, 0.006f, 0.5f, 1700);
+                    for (int k = 0; k < 9; k++) Tick(buf, 0.08f + k * 0.07f + (float)rc.NextDouble() * 0.04f, 0.32f * (1 - k / 10f), 1800 + rc.Next(2200));
+                    break;
+                }
+                case UiSound.Poof:   // a missed ball vanishing: a soft puff of air
+                {
+                    var rp = new Random(22);
+                    float lpp = 0;
+                    for (int i = 0; i < buf.Length; i++)
+                    {
+                        float t = i / (float)Rate;
+                        lpp += ((float)(rp.NextDouble() * 2 - 1) - lpp) * 0.2f;
+                        buf[i] += lpp * (float)Math.Exp(-t * 14) * Math.Min(1f, t * 200f);
+                    }
+                    break;
+                }
+                case UiSound.Shutter:   // a steel shutter rolling up: a rattling rumble that rises and stops with a clank
+                {
+                    var rs = new Random(23);
+                    for (int i = 0; i < buf.Length; i++)
+                    {
+                        float t = i / (float)Rate;
+                        float env = t < 1.3f ? Math.Min(1f, t * 6f) : (float)Math.Exp(-(t - 1.3f) * 20);
+                        float rattle = (float)Math.Sin(2 * Math.PI * (30 + 14 * t) * t) > 0.6 ? 1f : 0f;
+                        buf[i] += ((float)(rs.NextDouble() * 2 - 1) * 0.25f * rattle + (float)Math.Sin(2 * Math.PI * 70 * t) * 0.15f) * env;
+                    }
+                    Tick(buf, 1.3f, 0.7f, 900);
+                    Tick(buf, 1.32f, 0.5f, 400);
+                    break;
+                }
             }
             for (int i = buf.Length - 200; i < buf.Length; i++) buf[i] *= (buf.Length - i) / 200f;   // no click at the end
             return Normalise(buf);

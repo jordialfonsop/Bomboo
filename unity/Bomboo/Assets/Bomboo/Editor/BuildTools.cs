@@ -142,12 +142,33 @@ namespace Bomboo.EditorTools
             ExitInBatch(ok);
         }
 
+        /// <summary>
+        /// Live depth (real chairs, people and the player's own body hide the museum) needs Unity OpenXR: Meta's
+        /// occlusion feature on Android; without it Meta's EnvironmentDepthManager reports "not supported".
+        /// </summary>
+        public static void EnableDepthOcclusion()
+        {
+            var settings = UnityEngine.XR.OpenXR.OpenXRSettings.GetSettingsForBuildTargetGroup(BuildTargetGroup.Android);
+            var occlusion = settings ? settings.GetFeature<UnityEngine.XR.OpenXR.Features.Meta.AROcclusionFeature>() : null;
+            if (!occlusion) { Debug.LogWarning("[Bomboo] OpenXR: no Meta Quest Occlusion feature (is com.unity.xr.meta-openxr installed?)"); return; }
+            var session = settings.GetFeature<UnityEngine.XR.OpenXR.Features.Meta.ARSessionFeature>();   // occlusion needs it
+            if ((session && !session.enabled) || !occlusion.enabled)
+            {
+                if (session) session.enabled = true;
+                occlusion.enabled = true;
+                EditorUtility.SetDirty(settings);
+                AssetDatabase.SaveAssets();
+            }
+            Debug.Log("[Bomboo] OpenXR: Meta Quest Occlusion on (live depth)");
+        }
+
         static bool Build(string path)
         {
             var scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();
             if (scenes.Length == 0) scenes = new[] { HelloScenePath };
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
 
+            EnableDepthOcclusion();
             PlayerSettings.enableFrameTimingStats = true;   // PerfTour reads the CPU/GPU frame times
             PlayerSettings.SetStackTraceLogType(LogType.Log, StackTraceLogType.None);   // a readable headset log
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions

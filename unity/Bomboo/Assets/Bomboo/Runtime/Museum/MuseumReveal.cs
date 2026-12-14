@@ -11,6 +11,8 @@ namespace Bomboo.Museum
     public sealed class MuseumReveal : MonoBehaviour
     {
         bool? _shown;
+        bool _first = true;
+        readonly System.Collections.Generic.List<GameObject> _hidden = new System.Collections.Generic.List<GameObject>();
 
         // LateUpdate: after every Start has run on the first frame, so nothing under it misses its set-up.
         void LateUpdate()
@@ -19,7 +21,19 @@ namespace Bomboo.Museum
             bool show = PerfTour.Active || (game && !(game.Logic.Phase == RunPhase.Connecting || game.Logic.Phase == RunPhase.Lobby));
             if (_shown == show) return;
             _shown = show;
-            foreach (Transform child in transform) child.gameObject.SetActive(show);
+            // Only what this hid comes back: a loose piece the game put away (a cable, a ball, a key) stays away,
+            // instead of reappearing where the last game left it.
+            if (!show)
+            {
+                _hidden.Clear();
+                foreach (Transform child in transform)
+                    if (child.gameObject.activeSelf) { _hidden.Add(child.gameObject); child.gameObject.SetActive(false); }
+            }
+            else if (_hidden.Count == 0 && _first)
+                foreach (Transform child in transform) child.gameObject.SetActive(true);
+            else
+                foreach (var go in _hidden) if (go) go.SetActive(true);
+            _first = false;
             Debug.Log($"[Bomboo] Museum: {(show ? "revealed" : "hidden until the game starts")}");
         }
     }

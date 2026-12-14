@@ -19,6 +19,10 @@ namespace Bomboo.Museum
         public Transform[] carvings = new Transform[5];
         public Renderer[] progressLights = new Renderer[10];
         public Renderer turnLamp;
+        [Tooltip("The numbers under the carvings (hidden past the sequence's length).")]
+        public Transform[] carvingNumbers = new Transform[5];
+        [Tooltip("Whose turn it is, in big letters over the monolith.")]
+        public TMPro.TMP_Text turnSign;
         public Transform eyeStone;
         [Tooltip("Red, blue, green, yellow: the order of SequenceLogic.ColourLetters.")]
         public Transform[] stones = new Transform[4];
@@ -88,10 +92,13 @@ namespace Bomboo.Museum
                     Bomb?.SequenceDone();
                     _completeAt = Time.time + 1.5f;
                     break;
-                case SequenceLogic.StepResult.Wrong:
                 case SequenceLogic.StepResult.OutOfTurn:
-                    Debug.Log($"[Bomboo] Sequence: {(result == SequenceLogic.StepResult.Wrong ? "wrong" : "out of turn")} ({what}); back to memorising");
-                    Penalty(result == SequenceLogic.StepResult.Wrong ? "sequence: wrong step" : "sequence: out of turn");
+                    Debug.Log($"[Bomboo] Sequence: not their turn ({what}); ignored");
+                    _waitUntil = Time.time + 1.2f;
+                    break;
+                case SequenceLogic.StepResult.Wrong:
+                    Debug.Log($"[Bomboo] Sequence: wrong ({what}); back to memorising");
+                    Penalty("sequence: wrong step");
                     Bomb?.SequenceError();
                     _errorUntil = Time.time + 2f;
                     break;
@@ -156,8 +163,32 @@ namespace Bomboo.Museum
             return fired;
         }
 
+        float _waitUntil = -1;
+        Vector3[] _carvingAt, _numberAt, _lightAt;
+
+        /// <summary>Spaces <paramref name="count"/> of <paramref name="items"/> evenly round the middle of where all of them were built.</summary>
+        static void Centre(Transform[] items, ref Vector3[] built, int count)
+        {
+            if (built == null)
+            {
+                built = new Vector3[items.Length];
+                for (int i = 0; i < items.Length; i++) if (items[i]) built[i] = items[i].localPosition;
+            }
+            if (items.Length < 2 || !items[0] || !items[1]) return;
+            float step = built[1].x - built[0].x, mid = (built[0].x + built[items.Length - 1].x) / 2;
+            for (int i = 0; i < items.Length && i < count; i++)
+                if (items[i]) items[i].localPosition = new Vector3(mid + (i - (count - 1) / 2f) * step, built[i].y, built[i].z);
+        }
+
         void Animate()
         {
+            if (Logic != null)
+            {
+                Centre(carvings, ref _carvingAt, Logic.Length);
+                Centre(carvingNumbers, ref _numberAt, Logic.Length);
+                var lights = System.Array.ConvertAll(progressLights, r => r ? r.transform.parent : null);
+                Centre(lights, ref _lightAt, Logic.Total);
+            }
             bool engaged = Logic != null && State == ExhibitState.Engaged;
             bool memorising = engaged && Logic.State == SequenceLogic.Phase.Memorise && _errorUntil < 0;
             _carving = Mathf.MoveTowards(_carving, memorising ? 1f : 0f, Time.deltaTime / (memorising ? 0.3f : 0.8f));
@@ -171,15 +202,36 @@ namespace Bomboo.Museum
                 foreach (var r in carvings[i].GetComponentsInChildren<Renderer>()) Tint(r, Color.Lerp(Dark, Glow, _carving));
             }
 
+            for (int i = 0; i < carvingNumbers.Length; i++)
+                if (carvingNumbers[i]) carvingNumbers[i].gameObject.SetActive(Logic == null || i < Logic.Length);
+
             bool error = Time.time < _errorUntil;
             bool done = State == ExhibitState.Done || (Logic != null && Logic.Solved);
+            if (turnSign)
+            {
+                bool turns = engaged && !memorising && !error && !done;
+                turnSign.gameObject.SetActive(turns || memorising || (engaged && error));
+                string step = Logic != null ? $"<size=55%>\nstep {Logic.Step + 1} of {Logic.Total}</size>" : "";
+                if (error) { turnSign.text = "WRONG!<size=55%>\nmemorise again</size>"; turnSign.color = Red; }
+                else if (memorising) { turnSign.text = "MEMORISE<size=55%>\nthen poke the eye</size>"; turnSign.color = new Color(0.95f, 0.85f, 0.6f); }
+                else if (turns && Logic.ExplorersTurn) { turnSign.text = "YOUR TURN" + step; turnSign.color = Blue; }
+                else if (turns)
+                {
+                    // Not the Explorer's turn: a slow amber pulse, and a white flash on a press out of turn.
+                    turnSign.text = "WAIT<size=55%>\nthe Defuser's turn" + (Logic != null ? $" · step {Logic.Step + 1} of {Logic.Total}" : "") + "</size>";
+                    turnSign.color = Time.time < _waitUntil && Time.time % 0.3f < 0.15f ? Color.white : Amber * (0.6f + 0.4f * Mathf.PingPong(Time.time, 1f));
+                }
+                FaceTheExplorer(turnSign.transform);
+            }
             Tint(monolith, error && Time.time % 0.4f < 0.2f ? Red : done ? Dark : Stone);
             Tint(turnLamp, error ? Red : done || !engaged ? Off : memorising ? Glow * 0.5f : Logic.ExplorersTurn ? Blue : Amber);
             for (int i = 0; i < progressLights.Length; i++)
             {
                 if (!progressLights[i]) continue;
                 bool used = Logic != null && i < Logic.Total;
-                progressLights[i].gameObject.SetActive(used);
+                // The whole jewel (its brass bezel too, not just the gem): only as many as the difficulty's steps.
+                var jewel = progressLights[i].transform.parent ? progressLights[i].transform.parent.gameObject : progressLights[i].gameObject;
+                if (jewel.activeSelf != used) jewel.SetActive(used);
                 if (used) Tint(progressLights[i], done || (engaged && i < Logic.Step) ? Green : Off);
             }
             if (eyeStone) Tint(eyeStone.GetComponent<Renderer>(), memorising ? Color.Lerp(Glow, Off, Mathf.PingPong(Time.time, 1f)) : Off);
@@ -187,7 +239,8 @@ namespace Bomboo.Museum
             {
                 if (!stones[c]) continue;
                 _flash[c] = Mathf.Max(0, _flash[c] - Time.deltaTime);
-                Shade.Tint(stones[c].GetComponent<Renderer>(), StoneColours[c], _flash[c] > 0 ? 2.2f : 0.35f);   // gems: a soft inner glow, bright when poked
+                bool mine = engaged && Logic.State == SequenceLogic.Phase.Execute && Logic.ExplorersTurn;
+                Shade.Tint(stones[c].GetComponent<Renderer>(), StoneColours[c] * (mine || _flash[c] > 0 ? 1f : 0.35f), _flash[c] > 0 ? 2.2f : mine ? 0.6f + 0.3f * Mathf.Sin(Time.time * 4f) : 0.1f);   // lit on the Explorer's turn
             }
 
             if (!label) return;
@@ -196,7 +249,38 @@ namespace Bomboo.Museum
             else if (error) label.text = "Wrong! Memorise again";
             else if (Logic.Solved) label.text = "The monolith sleeps";
             else if (memorising) label.text = "Memorise the carvings\nPoke the eye when you're both ready";
-            else label.text = Logic.ExplorersTurn ? $"Your turn: a colour stone\nstep {Logic.Step + 1}/{Logic.Total}" : $"The Defuser's turn\nstep {Logic.Step + 1}/{Logic.Total}";
+            else label.text = "";   // whose turn: on the sign in front of the Explorer
+        }
+
+        /// <summary>
+        /// The turn sign floats just in front of the Explorer, a little below the eyes, between them and the stones,
+        /// and follows them smoothly: it's always in view, never above or beside the monolith.
+        /// </summary>
+        bool _onTop;
+
+        void FaceTheExplorer(Transform sign)
+        {
+            var cam = Camera.main;
+            if (!cam || !sign.gameObject.activeInHierarchy) return;
+            var head = cam.transform.position;
+            var toStones = (stones.Length > 0 && stones[0] ? stones[0].position : transform.position) - head;
+            toStones.y = 0;
+            var look = cam.transform.forward; look.y = 0;
+            var dir = Vector3.Slerp(toStones.sqrMagnitude > 1e-4f ? toStones.normalized : Vector3.forward, look.sqrMagnitude > 1e-4f ? look.normalized : Vector3.forward, 0.5f).normalized;
+            // Close (45 cm, or less when the stones are nearer), and drawn over everything: the monolith never hides it.
+            float reach = Mathf.Clamp(toStones.magnitude - 0.1f, 0.3f, 0.45f);
+            var want = head + dir * reach + Vector3.down * 0.18f;
+            if (!_onTop && turnSign is TMPro.TextMeshPro tmp)
+            {
+                var m = tmp.fontMaterial;
+                m.SetFloat("unity_GUIZTestMode", (float)UnityEngine.Rendering.CompareFunction.Always);
+                m.renderQueue = 4000;
+                tmp.fontSize *= 0.7f;   // closer, so smaller for the same size in view
+                _onTop = true;
+            }
+            float k = 1f - Mathf.Exp(-Time.deltaTime * 4f);
+            sign.position = Vector3.Distance(sign.position, want) > 1.5f ? want : Vector3.Lerp(sign.position, want, k);
+            sign.rotation = Quaternion.LookRotation(sign.position - head, Vector3.up);
         }
 
         /// <summary>The carving's roll for U, L, R, D (the arrow is built pointing up).</summary>

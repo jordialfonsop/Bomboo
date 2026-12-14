@@ -26,9 +26,10 @@
 #define STRIP_LEDS    10
 #define STRIP_MAX_BRIGHTNESS 200  // of 255
 
-// The buzzer stays silent: the owner asked for no noise. SND messages are accepted and ignored,
-// and HELLO leaves BUZ out so the Quest knows. Set to 1 only when sound is wanted.
-#define BUZ_ENABLED   0
+// The buzzer sounds only for the Safe: its radar while the Explorer looks for the right painting, and its alarm
+// when they touch the safe (owner, 13 Dec 2026; Buzzer.h). SND messages are still accepted and ignored.
+// Set to 0 for a silent console (HELLO then leaves BUZ out).
+#define BUZ_ENABLED   1
 
 #define LCD_ADDR      0x3E
 #define RGB_ADDR      0x62

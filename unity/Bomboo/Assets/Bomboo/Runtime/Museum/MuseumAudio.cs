@@ -24,7 +24,8 @@ namespace Bomboo.Museum
         static readonly MusicState[] Loops = { MusicState.Lobby, MusicState.Exploring, MusicState.Hurry };
 
         Task<float[][]> _making;
-        AudioClip[] _loops, _endings, _rooms;
+        AudioClip[] _loops, _endings, _rooms, _stages;
+        int _stage;
         AudioSource _a, _b, _ending;
         AudioSource _current;
         MusicState _state = MusicState.Silent;
@@ -45,8 +46,9 @@ namespace Bomboo.Museum
             var started = Time.realtimeSinceStartup;
             _making = Task.Run(() =>
             {
-                var all = new float[10][];
+                var all = new float[14][];
                 for (int i = 0; i < 3; i++) all[i] = AudioSynth.Loop(Loops[i]);
+                for (int k = 1; k <= 4; k++) all[9 + k] = AudioSynth.Loop(MusicState.Exploring, k);   // fuller the further in
                 all[3] = AudioSynth.Ending(MusicState.Defused);
                 all[4] = AudioSynth.Ending(MusicState.Exploded);
                 for (int i = 0; i < 5; i++) all[5 + i] = AudioSynth.Room((Ambience)i);
@@ -79,6 +81,9 @@ namespace Bomboo.Museum
                 _endings = new[] { Clip("Ending Defused", all[3]), Clip("Ending Exploded", all[4]) };
                 _rooms = new AudioClip[5];
                 for (int i = 0; i < 5; i++) _rooms[i] = Clip($"Room {(Ambience)i}", all[5 + i]);
+                _stages = new AudioClip[5];
+                _stages[0] = _loops[1];
+                for (int k = 1; k <= 4; k++) _stages[k] = Clip($"Music Exploring {k + 1}", all[9 + k]);
                 Debug.Log($"[Bomboo] Sound: ready (theme RMS {AudioSynth.Rms(all[1]):0.00})");
             }
 
@@ -109,7 +114,8 @@ namespace Bomboo.Museum
                 case RunPhase.Exploded: want = MusicState.Silent; break;
                 default: want = MusicState.Lobby; break;
             }
-            if (want != _state) Switch(want);
+            int stage = Mathf.Clamp(run.ExhibitIndex, 0, 4);
+            if (want != _state || (want == MusicState.Exploring && stage != _stage)) { _stage = stage; Switch(want); }
 
             float level = musicLevel * (run.IsPaused && run.IsRunning ? pausedShare : 1f);
             float step = Time.deltaTime / Mathf.Max(0.05f, crossfadeSeconds) * musicLevel;
@@ -125,14 +131,14 @@ namespace Bomboo.Museum
         {
             _state = to;
             if (to == MusicState.Silent) { _current = null; return; }
-            var clip = _loops[System.Array.IndexOf(Loops, to)];
+            var clip = to == MusicState.Exploring && _stages != null ? _stages[_stage] : _loops[System.Array.IndexOf(Loops, to)];
             var next = _current == _a ? _b : _a;
             next.clip = clip;
             next.volume = 0;
             // Lobby → exploring → last minute share one tempo-free harmony: starting each loop at its top is fine.
             next.Play();
             _current = next;
-            Debug.Log($"[Bomboo] Sound: music {to}");
+            Debug.Log($"[Bomboo] Sound: music {to}{(to == MusicState.Exploring ? $" (stage {_stage + 1}/5)" : "")}");
         }
 
         void PlaceRooms()

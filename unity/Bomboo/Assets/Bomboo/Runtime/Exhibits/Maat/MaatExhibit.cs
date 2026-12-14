@@ -8,18 +8,22 @@ using UnityEngine;
 namespace Bomboo.Museum
 {
     /// <summary>
-    /// Exhibit 4, the Trials of Maat (GAMEPLAY_PLAN §4.4), greybox. The Egypt wing is a tile bridge on free floor
-    /// (placed by <see cref="MuseumLayout"/>): the origin is the start platform, where the Explorer stands, and the
-    /// bridge runs along +z: 5 rows of paired tiles over a chasm patch on the real floor, then the end platform with
-    /// Case 4. The live row's question floats above it; the Defuser browses its options on the LCD, each linked to
-    /// a side. The right option's side holds. The other drops the Explorer: fade to black, a lit path over the chasm,
-    /// the walk back to the start (STRUCTURE_PLAN §5.2), and a new question for that row. Crossed rows stay solid.
+    /// Exhibit 4, the Trials of Maat (GAMEPLAY_PLAN §4.4). The Egypt wing is a tile bridge on free floor
+    /// (placed by <see cref="MuseumLayout"/>), under a steel floor hatch until the key opens it: the origin is the
+    /// start platform and the bridge runs along +z: 5 rows of paired tiles over a chasm, then the end platform.
+    /// The trial begins when the Explorer stands on the start platform. The live row's question floats above it;
+    /// the Defuser tilts between its two answers on the LCD, one per tile. The right answer's tile holds; the
+    /// other gives way: a red flash, the tile crumbles, and the Explorer walks back to the start platform on a lit
+    /// path to start again from row 1 with five new questions. Crossing row 5 ends it; the key floats ahead.
     /// Feet aren't tracked: standing on a tile means the head is over it for 0.25 s, and above 0.8 m (so a headset
     /// put down on a table never "steps").
     /// </summary>
     public sealed class MaatExhibit : ExhibitBase
     {
-        public const float HalfWidth = 0.6f, Platform = 0.5f, TileX = 0.28f, TileWidth = 0.44f, MinPitch = 0.4f, MaxPitch = 0.65f;
+        public const float HalfWidth = 0.6f, Platform = 0.5f, TileX = 0.28f, TileWidth = 0.44f, MinPitch = 0.46f, MaxPitch = 0.72f;
+        /// <summary>The safe stone strip at the start of every row: step sideways on it without risk.</summary>
+        /// <summary>The safe band at the start of each row: a 10 cm stone strip with a 5 cm gap of pit on each side.</summary>
+        public const float Strip = 0.2f, StripStone = 0.1f;
 
         [Header("Set-piece")]
         public QuestionBank bank;
@@ -27,7 +31,9 @@ namespace Bomboo.Museum
         public Transform[] tiles = new Transform[10];
         public Transform chasm, startPlate, endPlate, returnPath, pickMarker;
         public Transform[] railings = new Transform[3];
-        public Transform endGate;                 // the pylon past the end platform, with Case 4 in front
+        public Transform endGate;                 // the obelisks past the end platform
+        [Tooltip("The hatch's two steel plates (sized to the bridge by Configure; the Shutter slides them apart).")]
+        public Transform hatchLeft, hatchRight;
         public Transform questionBoard;
         public TMPro.TMP_Text question;
         public TMPro.TMP_Text label;
@@ -45,9 +51,11 @@ namespace Bomboo.Museum
         enum Walk { Ready, Returning }
         Walk _walk;
         bool _falling;
-        float _dwell, _rowAt = -1, _completeAt = -1, _crack = -1;
+        float _dwell, _rowAt = -1, _completeAt = -1, _crack = -1, _redUntil = -1;
         int _dwellTile = -1, _cracked = -1;
         bool _pending = true;   // the live row's question hasn't gone to the console yet (at the start, after a cross or a fall)
+        bool _begun;            // the Explorer has stood on the start platform (after the key, or after a fall)
+        float _onStart;
         Vector3[] _home;
 
         // Multipliers over the sandstone texture: near white keeps it warm and light; crossed tiles turn gold.
@@ -56,16 +64,82 @@ namespace Bomboo.Museum
 
         void Awake() { if (Pitch <= 0) Configure(0.55f); }
 
+        Transform[] _strips;
+
+        /// <summary>A stone strip across the bridge before each row (copies of the start platform's slab).</summary>
+        void Strips(float zs)
+        {
+            if (!startPlate) return;
+            if (_strips == null)
+            {
+                _strips = new Transform[MaatLogic.Rows];
+                for (int r = 0; r < _strips.Length; r++)
+                {
+                    _strips[r] = Instantiate(startPlate.gameObject, startPlate.parent).transform;
+                    _strips[r].name = $"Safe Strip {r + 1}";
+                }
+            }
+            for (int r = 0; r < _strips.Length; r++)
+            {
+                Box(_strips[r], -HalfWidth, HalfWidth, 0f, 0.006f, zs + Pitch * r + (Strip - StripStone) / 2, zs + Pitch * r + (Strip + StripStone) / 2);
+                _strips[r].gameObject.SetActive(!chasm || chasm.gameObject.activeSelf);   // only while the pit is open
+            }
+        }
+
+        MeshFilter _floor;
+
+        /// <summary>
+        /// The real floor round the pit, drawn as depth only: the pit's walls show through its opening and nowhere
+        /// else (without it, they showed through the real floor from a low or far angle).
+        /// </summary>
+        void FloorAround(float zs, float ze)
+        {
+            var mat = Bomboo.Player.RoomOccluders.Material;
+            if (!mat) return;
+            if (!_floor)
+            {
+                var go = new GameObject("Floor Round The Pit");
+                go.transform.SetParent(transform, false);
+                _floor = go.AddComponent<MeshFilter>();
+                var r = go.AddComponent<MeshRenderer>();
+                r.sharedMaterial = mat;
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                r.receiveShadows = false;
+                _floor.sharedMesh = new Mesh { name = "PitFloor" };
+            }
+            const float y = -0.004f, far = 4f;
+            float x0 = -HalfWidth, x1 = HalfWidth;
+            var v = new[]
+            {
+                new Vector3(x0 - far, y, zs - far), new Vector3(x1 + far, y, zs - far), new Vector3(x1 + far, y, ze + far), new Vector3(x0 - far, y, ze + far),
+                new Vector3(x0, y, zs), new Vector3(x1, y, zs), new Vector3(x1, y, ze), new Vector3(x0, y, ze),
+            };
+            // Four quads between the outer square (0-3) and the opening (4-7), facing up.
+            var one = new[] { 0, 4, 1, 1, 4, 5,  1, 5, 2, 2, 5, 6,  2, 6, 3, 3, 6, 7,  3, 7, 0, 0, 7, 4 };
+            var t = new int[one.Length * 2];   // both windings: it works whichever way the shader culls
+            for (int i = 0; i < one.Length; i += 3)
+            {
+                t[i] = one[i]; t[i + 1] = one[i + 1]; t[i + 2] = one[i + 2];
+                t[one.Length + i] = one[i]; t[one.Length + i + 1] = one[i + 2]; t[one.Length + i + 2] = one[i + 1];
+            }
+            var m = _floor.sharedMesh;
+            m.Clear();
+            m.vertices = v;
+            m.triangles = t;
+            m.RecalculateNormals();
+            m.RecalculateBounds();
+        }
+
         /// <summary>Lays the bridge out for a row pitch (MuseumLayout picks it from the room's free floor).</summary>
         public void Configure(float pitch)
         {
             Pitch = Mathf.Clamp(pitch, MinPitch, MaxPitch);
-            float zs = ChasmStart, ze = ChasmEnd, tileLength = Mathf.Min(Pitch - 0.08f, 0.55f);
+            float zs = ChasmStart, ze = ChasmEnd, tileLength = Mathf.Min(Pitch - Strip - 0.05f, 0.5f);   // a clear gap of pit between the tiles and the strips
             _home = new Vector3[tiles.Length];
             for (int i = 0; i < tiles.Length; i++)
             {
                 if (!tiles[i]) continue;
-                tiles[i].localPosition = _home[i] = new Vector3(i % 2 == 0 ? -TileX : TileX, -0.03f, zs + Pitch * (i / 2 + 0.5f));
+                tiles[i].localPosition = _home[i] = new Vector3(i % 2 == 0 ? -TileX : TileX, -0.03f, zs + Pitch * (i / 2) + Strip + (Pitch - Strip) / 2);
                 tiles[i].localRotation = Quaternion.identity;
                 tiles[i].localScale = new Vector3(TileWidth, 0.1f, tileLength);
             }
@@ -75,6 +149,8 @@ namespace Bomboo.Museum
                 chasm.localPosition = new Vector3(0, -0.002f, (zs + ze) / 2);
                 chasm.localRotation = Quaternion.identity;
                 chasm.localScale = new Vector3(2 * HalfWidth, 1f, ze - zs);
+                FloorAround(zs, ze);
+                Strips(zs);
             }
             Box(startPlate, -HalfWidth, HalfWidth, 0f, 0.006f, -Platform / 2 + 0.02f, zs - 0.02f);
             Box(endPlate, -HalfWidth, HalfWidth, 0f, 0.006f, ze + 0.02f, ze + Platform - 0.02f);
@@ -89,6 +165,11 @@ namespace Bomboo.Museum
             }
             if (endGate) endGate.localPosition = new Vector3(0, 0, ze + Platform / 2);
             if (returnPath) returnPath.gameObject.SetActive(false);
+            // The lock: a steel box over the chasm and the end platform, in two halves meeting in the middle.
+            HatchHalf(hatchLeft, -HalfWidth - 0.05f, 0f, zs, ze + Platform + 0.05f, -1);
+            HatchHalf(hatchRight, 0f, HalfWidth + 0.05f, zs, ze + Platform + 0.05f, 1);
+            var shutter = GetComponentInChildren<Shutter>(true);
+            if (shutter) shutter.Rebase();
         }
 
         protected override void OnWake()
@@ -96,6 +177,7 @@ namespace Bomboo.Museum
             Logic = new MaatLogic(Run.Seed, (bank ? bank.Usable() : null) ?? QuestionBank.Defaults);
             _walk = Walk.Ready;
             _pending = true;
+            _begun = false;
             _rowAt = _completeAt = _crack = -1;
             _cracked = -1;
             ResetTiles();
@@ -104,16 +186,16 @@ namespace Bomboo.Museum
 
         protected override void OnEnterWing()
         {
-            Bomb?.SetMode(BombMode.Quiz);
+            Bomb?.SetMode(BombMode.Quiz);   // "WAITING VR" until the Explorer is on the start platform
             if (Logic.AllCrossed) { Bomb?.QuizCrossed(MaatLogic.Rows - 1); return; }
-            if (_rowAt < 0) _rowAt = Time.time;   // the first row shows now; after a cross or a fall it waits
-            if (!_pending) SendRow();
+            if (_begun && !_pending) SendRow();
         }
 
         protected override void OnReset()
         {
             Logic = null;
             _rowAt = _completeAt = -1;
+            _begun = false;
             ResetTiles();
         }
 
@@ -137,7 +219,7 @@ namespace Bomboo.Museum
             base.Update();
             if (Logic != null && State == ExhibitState.Engaged && !Run.IsPaused)
             {
-                if (!Logic.AllCrossed && _pending && _rowAt >= 0 && Time.time >= _rowAt) SendRow();
+                if (_begun && !Logic.AllCrossed && _pending && _rowAt >= 0 && Time.time >= _rowAt) SendRow();
                 if (!_falling) Watch();
             }
             if (_completeAt > 0 && Time.time >= _completeAt)
@@ -158,18 +240,24 @@ namespace Bomboo.Museum
             if (!inStrip) { _dwell = 0; return; }
             if (p.z < ChasmStart)
             {
-                if (_walk == Walk.Returning) { _walk = Walk.Ready; ResetTiles(); Debug.Log("[Bomboo] Maat: back on the start platform"); }
                 _dwell = 0;
+                if (_begun) return;
+                // On the start platform: the trial begins (or begins again after a fall) once they've stood there a moment.
+                _onStart += Time.deltaTime;
+                if (_onStart < 0.5f || p.z < -Platform / 2) return;
+                _onStart = 0;
+                _begun = true;
+                if (_walk == Walk.Returning) { _walk = Walk.Ready; ResetTiles(); }
+                _rowAt = Time.time;
+                Debug.Log("[Bomboo] Maat: on the start platform; the trial begins");
                 return;
             }
-            if (_walk == Walk.Returning) return;
-            if (p.z > ChasmEnd)
-            {
-                if (Logic.AllCrossed && _completeAt < 0) Reached();
-                return;
-            }
+            _onStart = 0;
+            if (_walk == Walk.Returning || !_begun) return;
+            if (p.z > ChasmEnd) return;
             int row = Mathf.Clamp((int)((p.z - ChasmStart) / Pitch), 0, MaatLogic.Rows - 1);
             if (row < Logic.Current || _pending) { _dwell = 0; return; }   // crossed rows hold; wait for the question
+            if (p.z - ChasmStart - row * Pitch < Strip) { _dwell = 0; return; }   // on the row's safe strip: no step yet
             int tile;
             if (Mathf.Abs(p.x) > TileX + 0.3f) tile = -2;                                     // off the side, into the chasm
             else if (Mathf.Abs(p.x) < 0.08f) { _dwell = 0; return; }                         // between the two tiles: undecided
@@ -190,34 +278,36 @@ namespace Bomboo.Museum
             {
                 Debug.Log($"[Bomboo] Maat: row {r + 1} crossed ({(left ? "LEFT" : "RIGHT")})");
                 Bomb?.QuizCrossed(r);
-                Correct(transform.position);
+                Correct(tiles[r * 2 + (left ? 0 : 1)] ? tiles[r * 2 + (left ? 0 : 1)].position : transform.position);
                 _pending = true;
                 _rowAt = Time.time + rowDelay;
-                if (Logic.AllCrossed) Debug.Log("[Bomboo] Maat: every row crossed; on to the far platform");
+                if (Logic.AllCrossed) Reached();
             }
             else if (result == MaatLogic.StepResult.Fell)
             {
                 Bomb?.QuizFell(r);
                 _pending = true;
-                _rowAt = Time.time + rowDelay;
+                _begun = false;   // back to the start platform, then row 1 with new questions
                 StartCoroutine(Fall(r * 2 + (left ? 0 : 1), walkBack, $"row {r + 1}, the {(left ? "LEFT" : "RIGHT")} tile cracked"));
             }
         }
 
         void Reached()
         {
-            Debug.Log("[Bomboo] Maat: the far platform; Case 4 opens");
-            _completeAt = Time.time + 1.5f;
+            Debug.Log("[Bomboo] Maat: every row crossed; Maat finds you true");
+            _completeAt = Time.time + 1.2f;
         }
 
         IEnumerator Fall(int tile, bool walkBack, string why)
         {
             _falling = true;
-            Debug.Log($"[Bomboo] Maat: fell ({why}); falls {Logic.Falls}" + (walkBack ? "; walk back on the lit path" : ""));
+            Debug.Log($"[Bomboo] Maat: fell ({why}); falls {Logic.Falls}; back to row 1 with new questions");
             if (tile >= 0) { _cracked = tile; _crack = Time.time; }
+            WorldSound.Play(UiSound.Fall, tile >= 0 && tiles[tile] ? tiles[tile].position : transform.position);
             var fade = Head ? Head.GetComponent<ViewFade>() : null;
-            if (walkBack && fade) yield return fade.FadeOut();
-            yield return new WaitForSeconds(0.3f);
+            _redUntil = Time.time + 2.5f;
+            if (walkBack && fade) yield return fade.FadeOut(new Color(0.6f, 0f, 0f), 0.75f);
+            yield return new WaitForSeconds(0.5f);
             if (walkBack)
             {
                 _walk = Walk.Returning;
@@ -238,13 +328,13 @@ namespace Bomboo.Museum
             if (returnPath) returnPath.gameObject.SetActive(false);
         }
 
-        /// <summary>Operator testing: "L"/"R" steps on the live row's tile, "end" reaches the far platform.</summary>
+        /// <summary>Operator testing: "start" stands on the start platform, "L"/"R" steps on the live row's tile.</summary>
         public override bool DebugPoke(string target)
         {
             if (Logic == null || State != ExhibitState.Engaged || _falling) return false;
             var t = target.ToUpperInvariant();
             _walk = Walk.Ready;
-            if (t == "END") { if (!Logic.AllCrossed) return false; Reached(); return true; }
+            if (t == "START") { if (_begun) return false; _begun = true; ResetTiles(); _rowAt = Time.time; return true; }
             if (t != "L" && t != "R" || Logic.AllCrossed || _pending) return false;   // like a real step: only once the question is up
             StepOn(Logic.Current, t == "L", false);
             return true;
@@ -254,7 +344,7 @@ namespace Bomboo.Museum
         {
             bool engaged = Logic != null && State == ExhibitState.Engaged;
             // The chasm only exists while this is the current exhibit (STRUCTURE_PLAN §7); the gate and Case 4 stay.
-            bool open = State == ExhibitState.Awake || State == ExhibitState.Engaged;
+            bool open = State == ExhibitState.Engaged;
             if (chasm && chasm.gameObject.activeSelf != open)
             {
                 chasm.gameObject.SetActive(open);
@@ -262,6 +352,7 @@ namespace Bomboo.Museum
                 foreach (var t in railings) if (t) t.gameObject.SetActive(open);
                 if (startPlate) startPlate.gameObject.SetActive(open);
                 if (endPlate) endPlate.gameObject.SetActive(open);
+                if (_strips != null) foreach (var t in _strips) if (t) t.gameObject.SetActive(open);
             }
             for (int i = 0; i < tiles.Length; i++)
             {
@@ -278,36 +369,31 @@ namespace Bomboo.Museum
                 Tint(tiles[i].GetComponent<Renderer>(), c);
             }
 
-            // A faint marker on the tile the Defuser's pick points to, so a mis-heard "left" shows.
-            if (pickMarker)
-            {
-                bool show = engaged && !Logic.AllCrossed && Logic.Picked >= 0 && !_pending;
-                pickMarker.gameObject.SetActive(show);
-                if (show && _home != null)
-                {
-                    int tile = Logic.Current * 2 + (Logic.Live.Left[Logic.Picked] ? 0 : 1);
-                    pickMarker.localPosition = _home[tile] + new Vector3(0, 0.06f, 0);
-                    Tint(pickMarker.GetComponent<Renderer>(), Faint * (0.5f + 0.2f * Mathf.Sin(Time.time * 4f)));
-                }
-            }
+            // The Defuser's pick isn't shown in the headset: only their voice says which tile.
+            if (pickMarker && pickMarker.gameObject.activeSelf) pickMarker.gameObject.SetActive(false);
+            if (startPlate)
+                Tint(startPlate.GetComponent<Renderer>(), engaged && !_begun ? Color.Lerp(Sand, Path, 0.5f + 0.5f * Mathf.Sin(Time.time * 4f)) : Sand);
 
             if (questionBoard)
             {
-                bool show = engaged && !Logic.AllCrossed && !_pending;
+                bool show = engaged && _begun && !Logic.AllCrossed && !_pending;
                 questionBoard.gameObject.SetActive(show || (engaged && Logic.AllCrossed));
                 int row = Logic == null ? 0 : Mathf.Min(Logic.Current, MaatLogic.Rows - 1);
                 var target = new Vector3(0, 1.95f, ChasmStart + Pitch * (row + 0.5f) + (Logic != null && Logic.AllCrossed ? Pitch : 0));
                 questionBoard.localPosition = Vector3.Lerp(questionBoard.localPosition, target, Time.deltaTime * 3f);
                 if (question)
-                    question.text = !engaged ? "" : Logic.AllCrossed ? "Maat finds you true.\nTo the far platform!" :
+                    question.text = !engaged ? "" : Logic.AllCrossed ? "Maat finds you true.\nTake the key!" :
                         show ? $"ROW {Logic.Current + 1} OF 5\n{Wrap(Logic.Live.Question.text, 26)}" : "";
             }
 
             if (!label) return;
             if (State == ExhibitState.Done) label.text = "Egypt\nSolved";
             else if (!engaged) label.text = State == ExhibitState.Awake ? "Egypt\nThe Trials of Maat" : "";
-            else if (_walk == Walk.Returning) label.text = "You fell!\nWalk back to the start\non the blue path";
-            else if (Logic.AllCrossed) label.text = "Step onto the far platform";
+            else if (Time.time < _redUntil) label.text = "<color=#FF4030>YOU FELL!</color>\nBack to the start:\nnew questions";
+            else if (_walk == Walk.Returning || !_begun) label.text = _walk == Walk.Returning
+                ? "Walk back to the start\nplatform on the blue path"
+                : "Stand on the glowing\nstart platform to begin";
+            else if (Logic.AllCrossed) label.text = "Maat finds you true!";
             else label.text = "Read the question aloud.\nStep on the tile\nthe Defuser names.";
         }
 
@@ -324,6 +410,27 @@ namespace Bomboo.Museum
                 col += word.Length;
             }
             return sb.ToString();
+        }
+
+        public const float HatchHeight = 0.06f;   // a steel floor plate over the pit, not a box
+
+        /// <summary>
+        /// Places one half of the steel box: the half itself (what the Shutter slides) at its footprint's centre,
+        /// its Body sized to the footprint, a brass trim along its inner (seam) edge, and the icon on its front face.
+        /// </summary>
+        static void HatchHalf(Transform t, float x0, float x1, float z0, float z1, int side)
+        {
+            if (!t) return;
+            float w = x1 - x0, l = z1 - z0;
+            t.localPosition = new Vector3((x0 + x1) / 2f, 0, (z0 + z1) / 2f);
+            t.localRotation = Quaternion.identity;
+            t.localScale = Vector3.one;
+            var body = t.Find("Body");
+            if (body) { body.localPosition = new Vector3(0, HatchHeight / 2, 0); body.localScale = new Vector3(w, HatchHeight, l); }
+            var trim = t.Find("Seam Trim");
+            if (trim) { trim.localPosition = new Vector3(-side * (w / 2 - 0.008f), HatchHeight + 0.004f, 0); trim.localScale = new Vector3(0.016f, 0.008f, l); }
+            var icon = t.Find("Icon");
+            if (icon) { icon.localPosition = new Vector3(0, HatchHeight + 0.004f, 0); icon.localRotation = Quaternion.Euler(90f, 0, 0); icon.localScale = Vector3.one * 1.6f; }   // flat on top
         }
 
         static void Move(Transform t, float x, float z)

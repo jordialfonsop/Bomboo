@@ -44,7 +44,7 @@ namespace Bomboo.Net
 
         public void Press(BombButton button, int knob, long nowMs, List<string> outLines)
         {
-            if (State != Phase.Exec) return;
+            if (State != Phase.Exec || VrTurn) return;   // the Explorer's turn: the buttons do nothing
             int dir;
             if (Buttons >= 4) dir = (int)button;
             else if (button == BombButton.Right) dir = KnobDirection(knob);
@@ -73,7 +73,8 @@ namespace Bomboo.Net
                     bottom = "MEMORISE!";
                     break;
                 case Phase.Exec:
-                    top = (VrTurn ? "VR TURN" : "YOUR TURN") + (Total > 0 ? "".PadRight(VrTurn ? 4 : 2) + $"{Step + 1}/{Total}" : "");
+                    top = (VrTurn ? "VR'S TURN" : "YOUR TURN").PadRight(11) + (Total > 0 ? $"{Step + 1}/{Total}" : "");
+                    if (VrTurn) { bottom = "WAIT..."; break; }
                     var row = " # # # #".PadRight(11).ToCharArray();
                     if (Buttons < 4) { int d = KnobDirection(knob); row[d * 2] = '['; row[d * 2 + 2] = ']'; }
                     bottom = new string(row);

@@ -22,7 +22,7 @@ namespace Bomboo.EditorTools
     /// and texture is made here in code (<see cref="Look"/>, <see cref="MeshKit"/>, <see cref="TextureKit"/>):
     /// original designs, no imported art.
     /// </summary>
-    public static class MuseumSceneBuilder
+    public static partial class MuseumSceneBuilder
     {
         public const string ScenePath = "Assets/Bomboo/Scenes/P2_Museum.unity";
 
@@ -40,6 +40,7 @@ namespace Bomboo.EditorTools
             int portalLayer = PortalSetup.Ensure();
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             var rig = SpikeSceneBuilder.BuildMrRig();
+            SetupHands(rig);
             rig.gameObject.AddComponent<NightMood>();
             rig.gameObject.AddComponent<DisplayRate>();
             rig.gameObject.AddComponent<PerfTour>();
@@ -67,6 +68,9 @@ namespace Bomboo.EditorTools
             hall.SetParent(root, false);
             layout.mainHall = hall;
             BuildMainHall(hall, root, layout);
+
+            BuildKey();
+            BuildStartSpot(layout);
 
             // Windows into the museum's galleries, on free wall (MuseumLayout places them).
             layout.portals = new[]
@@ -161,18 +165,40 @@ namespace Bomboo.EditorTools
             var wing = new GameObject($"Wing {(int)id + 1}: {Exhibits.Wing(id)}").transform;
             wing.SetParent(parent, false);
             if (id == ExhibitId.MaatBridge) return BuildMaat(wing);
+            if (id == ExhibitId.Safe)
+            {
+                // No alcove: the Safe is only its paintings round the room (and the safe behind one). This holds its
+                // logic; the hint ("behind art?") is on the console's LCD.
+                var safe = BuildSafe(wing, null, parent);
+                safe.wingRadius = 0.9f;
+                return wing;
+            }
 
             var accents = new List<Renderer>();
             WallDressing(wing, id, accents, out var label);
-            var caseBox = Vitrine(wing, new Vector3(SideX, 1.0f, Wall - 0.11f), (int)id, true);
+            // Only the Prehistory wing keeps its vitrine: the key appears in it once the sequence is solved.
+            var caseBox = id == ExhibitId.Monolith ? Vitrine(wing, new Vector3(SideX, 1.0f, Wall - 0.11f), (int)id, true) : null;
 
             Rug("Runner", wing, new Vector3(0, 0, Wall - 0.72f), 0.9f, 1.25f);
             var lamp = Spot("Wing Lamp", wing, new Vector3(0, 2.35f, 0.05f), Quaternion.Euler(62f, 0, 0), 60f, new Color(1f, 0.82f, 0.6f));
 
             ExhibitBase exhibit;
-            if (id == ExhibitId.Safe) exhibit = BuildSafe(wing, label);
+            if (id == ExhibitId.Safe) exhibit = BuildSafe(wing, label, parent);
             else if (id == ExhibitId.GlassWall) exhibit = BuildGlassWall(wing, label);
-            else if (id == ExhibitId.Monolith) exhibit = BuildSequence(wing, label, accents);
+            else if (id == ExhibitId.Monolith)
+            {
+                int before = wing.childCount;
+                var seq = BuildSequence(wing, label, accents);
+                exhibit = seq;
+                // Its pieces under one set (the table form moves and scales that); the turn sign stays out of it.
+                var set = new GameObject("Monolith Set").transform;
+                set.SetParent(wing, false);
+                var parts = new List<Transform>();
+                for (int c = before; c < wing.childCount; c++) if (wing.GetChild(c) != set) parts.Add(wing.GetChild(c));
+                if (caseBox) { var mount = caseBox; while (mount.parent != wing) mount = mount.parent; parts.Add(mount); }
+                foreach (var part in parts)
+                    if (!(seq.turnSign && seq.turnSign.transform.IsChildOf(part))) part.SetParent(set, true);
+            }
             else
             {
                 var placeholder = wing.gameObject.AddComponent<PlaceholderExhibit>();
@@ -188,7 +214,20 @@ namespace Bomboo.EditorTools
             var beamStart = new GameObject("Beam Start").transform;
             beamStart.SetParent(wing, false);
             beamStart.localPosition = new Vector3(0, ArchBase + ArchSide + ArchWidth / 2 + 0.07f, Wall - 0.06f);   // the medallion
-            AddDisplayCase(caseBox, exhibit, beamStart, 72f);
+            if (caseBox)
+            {
+                AddDisplayCase(caseBox, exhibit, beamStart, 72f);
+                var keySpot = new GameObject("Key Spot").transform;
+                keySpot.SetParent(caseBox, false);
+                // Lying on the case's velvet cushion (its top 0.087 m below the case's centre).
+                keySpot.SetLocalPositionAndRotation(new Vector3(KeyRestShift, -0.087f + KeyRestLift, 0f), KeyRest);
+                exhibit.keySpot = keySpot;
+                exhibit.keyDelay = 2f;   // once the lid has swung up
+            }
+            // The first exhibit (the Safe) is open from the start: there's no key before it, and its safe holds the first one.
+            if (exhibit.Id != Exhibits.Order[0]) WingShutter(wing, exhibit);
+            if (id == ExhibitId.GlassWall) TableForm(wing, exhibit, wing.Find("Glass Case"), new[] { "Plinth", "Plinth Moulding", "Plinth Title" }, 1f, 0.3f, 0.85f);
+            else if (id == ExhibitId.Monolith) TableForm(wing, exhibit, wing.Find("Monolith Set"), new string[0], 0.6f, 0.3f, 0.9f);
             return wing;
         }
 
@@ -291,7 +330,7 @@ namespace Bomboo.EditorTools
 
         /// <summary>
         /// A glass vitrine (the wing's display case): a walnut shelf on a corbel, the glass box with brass corner
-        /// posts and a brass lid on a hinge at the back, a velvet cushion with the wing's emblem coin inside.
+        /// posts and a brass lid on a hinge at the back, a velvet cushion inside (the key lies on it once the wing is solved).
         /// Returns the "Display Case" transform (the finale finds it by name; its plaque goes on the shelf front).
         /// </summary>
         static Transform Vitrine(Transform parent, Vector3 centre, int index, bool onWall)
@@ -313,7 +352,7 @@ namespace Bomboo.EditorTools
             foreach (var (x, z) in new[] { (-1, -1), (1, -1), (1, 1), (-1, 1) })
                 Look.Box("Post", box, Look.Brass, new Vector3(x * (w / 2 - 0.004f), 0, z * (d / 2 - 0.004f)), new Vector3(0.012f, h, 0.012f), 0.002f);
             Look.Box("Cushion", box, Look.Velvet, new Vector3(0, -h / 2 + 0.018f, 0), new Vector3(0.16f, 0.03f, 0.12f), 0.012f);
-            Look.Part("Coin", box, Look.Disc("CaseCoin", 0.042f, 0.008f), Look.Medallion(EmblemOf(Exhibits.Order[index])), new Vector3(0, -h / 2 + 0.075f, 0.01f), Quaternion.Euler(-15, 0, 0));
+            Solid("Cushion Collider", box, new Vector3(0, -h / 2 + 0.018f, 0), new Vector3(0.16f, 0.03f, 0.12f));
             return box;
         }
 
@@ -343,79 +382,6 @@ namespace Bomboo.EditorTools
             return l;
         }
 
-        // ---------- Exhibit 1: the Safe (Renaissance Art) ----------
-
-        /// <summary>
-        /// GAMEPLAY_PLAN §4.1: an oil painting in a carved gilt frame, hinged on its left edge, hides a green-black
-        /// enamel wall safe: a silvered dial with its digit window, a jewelled lock lamp and 4 code lamps.
-        /// </summary>
-        static SafeExhibit BuildSafe(Transform wing, TMP_Text label)
-        {
-            var safe = wing.gameObject.AddComponent<SafeExhibit>();
-            safe.label = label;
-            const float y = 1.35f;
-
-            Look.Box("Safe Body", wing, Look.Enamel, new Vector3(0, y, 0.67f), new Vector3(0.44f, 0.44f, 0.26f), 0.02f);
-            Look.Box("Safe Plinth", wing, Look.Brass, new Vector3(0, y - 0.225f, 0.67f), new Vector3(0.46f, 0.014f, 0.27f), 0.004f);
-
-            var door = new GameObject("Safe Door Hinge").transform;
-            door.SetParent(wing, false);
-            door.localPosition = new Vector3(-0.2f, y, 0.535f);
-            safe.doorHinge = door;
-            Look.Box("Door", door, Look.Enamel, new Vector3(0.2f, 0, -0.016f), new Vector3(0.39f, 0.39f, 0.032f), 0.008f);
-            Look.Part("Pinstripe", door, Look.Mesh("SafePinstripe", MeshKit.Sweep(MeshKit.Rect(0.32f, 0.32f), new[] { new Vector2(0, 0.0005f), new Vector2(0.004f, 0.0005f) })),
-                Look.Gilt, new Vector3(0.2f, 0, -0.0325f));
-            foreach (var hy in new[] { -0.12f, 0.12f })
-                Look.Part("Door Hinge Barrel", door, Look.Mesh("HingeBarrel", MeshKit.Cylinder(0.009f, -0.035f, 0.035f, 14)), Look.Brass, new Vector3(-0.004f, hy, -0.02f));
-
-            // The dial (rotates) on a silvered face, with a fixed index mark above it.
-            var dial = new GameObject("Dial").transform;
-            dial.SetParent(door, false);
-            dial.localPosition = new Vector3(0.2f, 0.02f, -0.034f);
-            safe.dial = dial;
-            Look.Part("Dial Face", dial, Look.Disc("DialFace", 0.068f, 0.01f), Look.Dial, Vector3.zero);
-            Look.Part("Dial Knob", dial, Look.Mesh("DialKnob", MeshKit.Lathe(new[] { new Vector2(0, 0), new Vector2(0.03f, 0), new Vector2(0.03f, 0.012f), new Vector2(0.026f, 0.022f), new Vector2(0.012f, 0.03f), new Vector2(0, 0.031f) }, 28)),
-                Look.Steel, new Vector3(0, 0, -0.01f), Quaternion.Euler(-90, 0, 0));
-            Look.Part("Pointer", dial, Look.Mesh("DialPointer", MeshKit.Extrude(new[] { new Vector2(-0.006f, 0.035f), new Vector2(0.006f, 0.035f), new Vector2(0, 0.062f) }, 0.003f)), Look.Gilt, new Vector3(0, 0, -0.01f));
-            Look.Part("Index Mark", door, Look.Mesh("DialIndex", MeshKit.Extrude(new[] { new Vector2(-0.008f, 0.012f), new Vector2(0, 0f), new Vector2(0.008f, 0.012f) }, 0.003f)), Look.Gilt, new Vector3(0.2f, 0.096f, -0.033f));
-
-            // The digit window over the dial.
-            Look.Box("Digit Window", door, Look.Black, new Vector3(0.2f, 0.135f, -0.034f), new Vector3(0.05f, 0.036f, 0.004f), 0.003f);
-            Look.Part("Digit Bezel", door, Look.Mesh("DigitBezel", MeshKit.Sweep(MeshKit.Rect(0.05f, 0.036f), new[] { new Vector2(0, 0.002f), new Vector2(0.003f, 0.006f), new Vector2(0.006f, 0.002f) })), Look.Brass, new Vector3(0.2f, 0.135f, -0.034f));
-            safe.dialDigit = Look.Text("Dial Digit", door, new Vector3(0.2f, 0.135f, -0.0375f), Quaternion.identity, "", 0.03f, Cream, TextAlignmentOptions.Center, 0.05f, FontStyles.Bold);
-
-            // Lock lamp (top right) and the 4 code lamps along the bottom: jewels in brass bezels.
-            safe.lamp = Jewel("Lock Lamp", door, new Vector3(0.335f, 0.14f, -0.033f), 0.016f);
-            for (int i = 0; i < safe.codeLights.Length; i++)
-                safe.codeLights[i] = Jewel($"Code Light {i + 1}", door, new Vector3(0.08f + i * 0.08f, -0.14f, -0.033f), 0.011f);
-            Look.Part("Handle", door, Look.Mesh("SafeHandle", MeshKit.Tube(new[] { new Vector3(0, 0.03f, 0), new Vector3(0, 0.03f, -0.03f), new Vector3(0, -0.03f, -0.03f), new Vector3(0, -0.03f, 0) }, 0.006f, 10)),
-                Look.Brass, new Vector3(0.34f, -0.04f, -0.033f));
-
-            // The painting, hinged on its left edge.
-            var painting = new GameObject("Painting Hinge").transform;
-            painting.SetParent(wing, false);
-            painting.localPosition = new Vector3(-0.32f, y, 0.47f);
-            safe.paintingHinge = painting;
-            var pf = new GameObject("Painting").transform;
-            pf.SetParent(painting, false);
-            pf.localPosition = new Vector3(0.32f, 0, 0);
-            const float cw = 0.5f, ch = 0.38f;
-            var frameProfile = new[] { new Vector2(0, 0.004f), new Vector2(0.006f, 0.016f), new Vector2(0.014f, 0.02f), new Vector2(0.022f, 0.016f), new Vector2(0.03f, 0.028f),
-                                       new Vector2(0.042f, 0.034f), new Vector2(0.054f, 0.028f), new Vector2(0.062f, 0.034f), new Vector2(0.07f, 0.02f), new Vector2(0.07f, 0f) };
-            Look.Part("Frame", pf, Look.Mesh("PaintingFrame", MeshKit.Sweep(MeshKit.Rect(cw, ch), frameProfile)), Look.Gilt, new Vector3(0, 0, 0.016f));
-            Look.Box("Backing", pf, Look.Walnut, new Vector3(0, 0, 0.022f), new Vector3(cw + 0.14f, ch + 0.14f, 0.012f), 0.004f);
-            var canvas = Look.Part("Canvas", pf, Look.Mesh("PaintingCanvas", MeshKit.Quad(cw, ch)), Look.Painting, new Vector3(0, 0, 0.012f));
-            var handle = Look.Part("Handle", painting, Look.Mesh("PaintingKnob", MeshKit.Lathe(Circle(0.012f, 0f, 10), 16)), Look.Brass, new Vector3(0.62f, 0, -0.01f));
-            safe.paintingHandle = handle;
-            _ = canvas;
-
-            // The museum card beside it.
-            var card = Look.Box("Card", wing, Look.Lit("Card", new Color(0.93f, 0.9f, 0.82f), 0f, 0.2f), new Vector3(-SideX, 1.2f, Wall - 0.004f), new Vector3(0.16f, 0.08f, 0.004f), 0.001f);
-            Look.Text("Card Text", card, new Vector3(0, 0, -0.003f), Quaternion.identity,
-                "<b>Landscape with a Traveller</b>\n<size=75%>Oil on panel\nWorkshop of an unknown master</size>", 0.012f, Ink, TextAlignmentOptions.Center, 0.15f);
-            return safe;
-        }
-
         /// <summary>A small jewel lamp in a brass bezel; returns the jewel's renderer (tinted by the exhibit).</summary>
         static Renderer Jewel(string name, Transform parent, Vector3 at, float r)
         {
@@ -426,109 +392,6 @@ namespace Bomboo.EditorTools
             var gem = Look.Part("Gem", root, Look.Mesh($"JewelDome_{r:F3}", MeshKit.Lathe(new[] { new Vector2(0, 0), new Vector2(r, 0), new Vector2(r * 0.85f, r * 0.5f), new Vector2(r * 0.45f, r * 0.85f), new Vector2(0, r * 0.95f) }, 16)),
                 Look.Indicator, Vector3.zero, Quaternion.Euler(-90, 0, 0));
             return gem.GetComponent<Renderer>();
-        }
-
-        // ---------- Exhibit 2: the Glass Wall (Natural History) ----------
-
-        /// <summary>
-        /// GAMEPLAY_PLAN §4.2: a brass-framed glass partition 0.45 m ahead with a 25 cm gap (its side panes slide in
-        /// as it narrows) on a walnut base; the red button in a brass bezel on the wall behind it with 3 hit lamps;
-        /// a turned brass ball stand with 2 cups by the throw line behind the Explorer; 4 marble balls.
-        /// </summary>
-        static GlassWallExhibit BuildGlassWall(Transform wing, TMP_Text label)
-        {
-            var glassMat = Look.GlassClear;
-            var wall = wing.gameObject.AddComponent<GlassWallExhibit>();
-            wall.label = label;
-
-            const float z = 0.45f, bottom = 0.35f, top = 2.05f, gapY = 1.25f;
-            const float gap = GlassWallLogic.FullGap, side = 0.5f - gap / 2;
-            var glass = new GameObject("Glass Wall").transform;
-            glass.SetParent(wing, false);
-            wall.glassMiddle = new[]
-            {
-                Pane("Glass Above", glass, glassMat, new Vector3(0, (gapY + gap / 2 + top) / 2, z), new Vector3(gap, top - gapY - gap / 2, 0.012f), false),
-                Pane("Glass Below", glass, glassMat, new Vector3(0, (bottom + gapY - gap / 2) / 2, z), new Vector3(gap, gapY - gap / 2 - bottom, 0.012f), false),
-            };
-            wall.glassLeft = Pane("Glass Left", glass, glassMat, new Vector3(-(gap + side) / 2, (bottom + top) / 2, z - 0.015f), new Vector3(side, top - bottom, 0.012f), true);
-            wall.glassRight = Pane("Glass Right", glass, glassMat, new Vector3((gap + side) / 2, (bottom + top) / 2, z - 0.015f), new Vector3(side, top - bottom, 0.012f), true);
-            // Brass trim round the gap.
-            Look.Box("Gap Trim Top", glass, Look.Brass, new Vector3(0, gapY + gap / 2, z), new Vector3(gap, 0.012f, 0.02f), 0.003f);
-            Look.Box("Gap Trim Bottom", glass, Look.Brass, new Vector3(0, gapY - gap / 2, z), new Vector3(gap, 0.012f, 0.02f), 0.003f);
-            // Walnut base cabinet and cornice; brass posts at the ends.
-            var baseGo = Look.Box("Base", glass, Look.Walnut, new Vector3(0, bottom / 2, z), new Vector3(1.16f, bottom, 0.14f), 0.01f);
-            baseGo.gameObject.AddComponent<BoxCollider>();
-            Look.Box("Base Moulding", glass, Look.Brass, new Vector3(0, bottom - 0.006f, z), new Vector3(1.18f, 0.012f, 0.15f), 0.003f);
-            Look.Box("Cornice", glass, Look.Walnut, new Vector3(0, top + 0.03f, z), new Vector3(1.16f, 0.06f, 0.1f), 0.01f);
-            Look.Box("Cornice Trim", glass, Look.Gilt, new Vector3(0, top + 0.003f, z - 0.05f), new Vector3(1.16f, 0.012f, 0.012f), 0.003f);
-            foreach (var sx in new[] { -0.575f, 0.575f })
-                Look.Part("Post", glass, Look.Mesh("GlassPost", MeshKit.Cylinder(0.014f, bottom, top, 16)), Look.Brass, new Vector3(sx, 0, z));
-            Look.Text("Base Title", glass, new Vector3(0, bottom * 0.55f, z - 0.071f), Quaternion.identity, "THE GREAT DIORAMA", 0.022f, new Color(0.95f, 0.78f, 0.45f), TextAlignmentOptions.Center, 1f, FontStyles.Bold, 12f);
-
-            // The red button on the wall, with its brass plate and hit lamps.
-            var plate = Look.Box("Button Plate", wing, Look.Brass, new Vector3(0, gapY + 0.03f, Wall - 0.01f), new Vector3(0.22f, 0.3f, 0.02f), 0.006f);
-            _ = plate;
-            Look.Part("Button Bezel", wing, Look.Mesh("ButtonBezel", MeshKit.Torus(0.068f, 0.012f, 32, 10)), Look.Brass, new Vector3(0, gapY, Wall - 0.025f), Quaternion.Euler(90, 0, 0));
-            var cap = new GameObject("Red Button").transform;
-            cap.SetParent(wing, false);
-            cap.localPosition = new Vector3(0, gapY, Wall - 0.03f);
-            Look.Part("Dome", cap, Look.Mesh("RedDome", MeshKit.Lathe(new[] { new Vector2(0, 0), new Vector2(0.058f, 0), new Vector2(0.056f, 0.015f), new Vector2(0.044f, 0.03f), new Vector2(0.024f, 0.038f), new Vector2(0, 0.04f) }, 28)),
-                Look.Glow("RedButton", new Color(0.85f, 0.06f, 0.04f), 0.85f, 0.35f), Vector3.zero, Quaternion.Euler(-90, 0, 0));
-            wall.buttonCap = cap;
-            var sensor = new GameObject("Button Sensor").AddComponent<BoxCollider>();
-            sensor.transform.SetParent(wing, false);
-            sensor.transform.localPosition = new Vector3(0, gapY, 0.65f);
-            sensor.size = new Vector3(0.22f, 0.22f, 0.1f);
-            sensor.isTrigger = true;
-            wall.buttonSensor = sensor;
-            for (int i = 0; i < wall.hitLights.Length; i++)
-                wall.hitLights[i] = Jewel($"Hit Light {i + 1}", wing, new Vector3((i - 1) * 0.055f, gapY + 0.125f, Wall - 0.021f), 0.012f);
-            Look.Text("Press", wing, new Vector3(0, gapY - 0.1f, Wall - 0.021f), Quaternion.identity, "PRESS", 0.016f, Engraved, TextAlignmentOptions.Center, 0.2f, FontStyles.Bold, 10f);
-
-            // The throw line (a brass inlay) and the ball stand behind the Explorer's left.
-            var lineZ = wall.throwLineZ;
-            Look.Box("Throw Line", wing, Look.Brass, new Vector3(0, 0.003f, lineZ), new Vector3(1.0f, 0.006f, 0.035f), 0.002f);
-            const float dz = -0.5f, dTop = 0.9f;
-            var stand = new GameObject("Ball Stand").transform;
-            stand.SetParent(wing, false);
-            stand.localPosition = new Vector3(-0.5f, 0, dz);
-            Look.Part("Column", stand, Look.Mesh("BallStandColumn", MeshKit.Lathe(new[] {
-                new Vector2(0, 0), new Vector2(0.14f, 0), new Vector2(0.14f, 0.03f), new Vector2(0.11f, 0.05f), new Vector2(0.05f, 0.08f), new Vector2(0.035f, 0.12f),
-                new Vector2(0.03f, 0.7f), new Vector2(0.045f, 0.74f), new Vector2(0.035f, 0.78f), new Vector2(0.06f, 0.84f), new Vector2(0.08f, 0.86f), new Vector2(0, 0.86f) }, 28)),
-                Look.Brass, Vector3.zero);
-            var tray = Look.Box("Tray", stand, Look.Walnut, new Vector3(-0.08f + 0.08f, 0.875f, 0), new Vector3(0.36f, 0.03f, 0.18f), 0.008f);
-            tray.gameObject.AddComponent<BoxCollider>();
-            for (int s = 0; s < wall.slots.Length; s++)
-            {
-                var c = new Vector3(-0.58f + s * 0.16f, dTop, dz);
-                // Invisible walls hold the ball; the brass cup is what you see.
-                foreach (var (offset, size) in new[] {
-                    (new Vector3(0, 0.012f, 0.055f), new Vector3(0.12f, 0.025f, 0.01f)),
-                    (new Vector3(0, 0.012f, -0.055f), new Vector3(0.12f, 0.025f, 0.01f)),
-                    (new Vector3(0.055f, 0.012f, 0), new Vector3(0.01f, 0.025f, 0.12f)),
-                    (new Vector3(-0.055f, 0.012f, 0), new Vector3(0.01f, 0.025f, 0.12f)) })
-                {
-                    var wallGo = new GameObject($"Cup {s + 1} Wall").AddComponent<BoxCollider>();
-                    wallGo.transform.SetParent(wing, false);
-                    wallGo.transform.localPosition = c + offset;
-                    wallGo.size = size;
-                }
-                Look.Part($"Cup {s + 1}", wing, Look.Mesh("BallCup", MeshKit.Lathe(new[] { new Vector2(0, 0), new Vector2(0.03f, 0), new Vector2(0.05f, 0.012f), new Vector2(0.058f, 0.028f), new Vector2(0.052f, 0.03f), new Vector2(0.044f, 0.016f), new Vector2(0, 0.012f) }, 28)),
-                    Look.Brass, c);
-                var slot = new GameObject($"Slot {s + 1}").transform;
-                slot.SetParent(wing, false);
-                slot.localPosition = c + new Vector3(0, 0.05f, 0);
-                wall.slots[s] = slot;
-            }
-            Look.Text("Dispenser Label", stand, new Vector3(0, 0.83f, 0.095f), Quaternion.Euler(0, 180f, 0), "THROW FROM\nBEHIND THE LINE", 0.018f, new Color(0.95f, 0.78f, 0.45f), TextAlignmentOptions.Center, 0.3f, FontStyles.Bold, 4f);
-            for (int i = 0; i < 4; i++)
-            {
-                var g = SpikeSceneBuilder.Throwable($"Sphere {i + 1}", wing, new Vector3(-0.5f, dTop + 0.3f + i * 0.1f, dz), 0.09f, Look.Marble);
-                g.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                g.gameObject.SetActive(false);
-                wall.spheres.Add(g);
-            }
-            return wall;
         }
 
         /// <summary>A glass pane with a collider (it stops balls); side panes get brass edges that slide with them.</summary>
@@ -576,7 +439,7 @@ namespace Bomboo.EditorTools
                 arrow.SetParent(wing, false);
                 arrow.localPosition = new Vector3(x + (i - 2) * 0.1f, 1.55f, face - 0.001f);
                 Look.Part("Arrow", arrow, arrowMesh, glow, Vector3.zero);
-                Look.Text($"Carving Number {i + 1}", wing, new Vector3(x + (i - 2) * 0.1f, 1.48f, face - 0.002f), Quaternion.identity, (i + 1).ToString(), 0.018f, new Color(0.85f, 0.72f, 0.5f), TextAlignmentOptions.Center, 0.05f, FontStyles.Bold);
+                seq.carvingNumbers[i] = Look.Text($"Carving Number {i + 1}", wing, new Vector3(x + (i - 2) * 0.1f, 1.48f, face - 0.002f), Quaternion.identity, (i + 1).ToString(), 0.018f, new Color(0.85f, 0.72f, 0.5f), TextAlignmentOptions.Center, 0.05f, FontStyles.Bold).transform;
                 seq.carvings[i] = arrow;
             }
             for (int i = 0; i < seq.progressLights.Length; i++)
@@ -590,6 +453,7 @@ namespace Bomboo.EditorTools
                 Look.Brass, Vector3.zero);
             var globe = Look.Part("Globe", lampRoot, Look.Mesh("OilLampGlobe", MeshKit.Lathe(Circle(0.04f, 0.1f, 14), 20)), Look.Indicator, Vector3.zero);
             seq.turnLamp = globe.GetComponent<Renderer>();
+            seq.turnSign = Look.Text("Turn Sign", wing, new Vector3(x, baseH + h + w / 4 + 0.22f, (face + back) / 2), Quaternion.identity, "", 0.05f, Cream, TextAlignmentOptions.Center, 0.7f, FontStyles.Bold, 8f, sans: true);
 
             // The eye stone: an almond gem in a gilt rim, "THE EYE" carved above.
             var eye = Look.Part("Eye Stone", wing, Look.Mesh("EyeGem", MeshKit.Lathe(Circle(0.03f, 0f, 10), 20)), Look.Indicator, new Vector3(x, 1.17f, face - 0.012f), null, new Vector3(1.5f, 0.8f, 0.6f));
@@ -620,7 +484,7 @@ namespace Bomboo.EditorTools
         /// GAMEPLAY_PLAN §4.4: the wing is a tile bridge on free floor. The origin is the start platform's middle,
         /// where the Explorer stands; the bridge runs along +z over a pit that looks sunk into the real floor
         /// (rock walls fading to black), 5 rows of carved sandstone tiles, the end platform behind brass stanchions
-        /// and velvet ropes, and a gate of two small obelisks with a papyrus banner and Case 4 on a pedestal.
+        /// and velvet ropes, and a gate of two small obelisks with a papyrus banner. Steel hatches cover it until the key opens them.
         /// The question floats over the live row on a papyrus tablet. <see cref="MaatExhibit.Configure"/> sizes it.
         /// </summary>
         static Transform BuildMaat(Transform wing)
@@ -651,7 +515,7 @@ namespace Bomboo.EditorTools
             maat.railings[1] = Railing("Railing Right", wing, new Vector3(0, 0, -plat / 2 - 0.02f), new Vector3(0, 0, plat / 2), true);
             maat.railings[2] = Railing("Railing Back", wing, new Vector3(-hw, 0, 0), new Vector3(hw, 0, 0), false);
 
-            // The gate: two obelisks with a papyrus banner between them, and Case 4 on a pedestal in front.
+            // The gate: two obelisks with a papyrus banner between them.
             var gate = new GameObject("End Gate").transform;
             gate.SetParent(wing, false);
             maat.endGate = gate;
@@ -671,10 +535,6 @@ namespace Bomboo.EditorTools
             _ = banner;
             maat.label = Look.Text("Wing Label", gate, new Vector3(0, 1.37f, 0.3f), Quaternion.identity, "", 0.03f, Ink, TextAlignmentOptions.Center, 0.72f);
 
-            Look.Box("Pedestal", gate, Look.Sandstone, new Vector3(0, 0.46f, 0.1f), new Vector3(0.3f, 0.92f, 0.3f), 0.012f);
-            Look.Box("Pedestal Band", gate, Look.Gilt, new Vector3(0, 0.85f, 0.1f), new Vector3(0.31f, 0.03f, 0.31f), 0.004f);
-            Look.Part("Pedestal Medallion", gate, Look.Disc("MedallionDisc", 0.085f, 0.018f), Look.Medallion(TextureKit.Emblem.Pyramid), new Vector3(0, 0.6f, 0.1f - 0.151f));
-            var caseBox = Vitrine(gate, new Vector3(0, 1.065f, 0.1f), 3, false);
 
             // The floating question tablet (MaatExhibit moves it over the live row).
             var board = new GameObject("Question Board").transform;
@@ -700,16 +560,13 @@ namespace Bomboo.EditorTools
             tileGlow.color = new Color(1f, 0.78f, 0.5f);
             tileGlow.shadows = LightShadows.None;
 
+            MaatHatch(wing, maat);
             maat.Configure(0.55f);
             maat.wingRadius = 0.6f;   // the start platform
             var look = wing.gameObject.AddComponent<WingController>();
             look.exhibit = maat;
             look.panels = accents.ToArray();
             look.lamp = lamp;
-            var beamStart = new GameObject("Beam Start").transform;   // from the banner down to the case
-            beamStart.SetParent(gate, false);
-            beamStart.localPosition = new Vector3(0, 1.5f, 0.3f);
-            AddDisplayCase(caseBox, maat, beamStart, 110f);
             return wing;
         }
 
@@ -749,9 +606,13 @@ namespace Bomboo.EditorTools
                 Look.Marble, Vector3.zero);
             Look.Box("Pedestal Top", hall, Look.Marble, new Vector3(0, 0.89f, 0), new Vector3(0.48f, 0.06f, 0.44f), 0.012f);
             Look.Box("Top Trim", hall, Look.Brass, new Vector3(0, 0.862f, 0), new Vector3(0.485f, 0.01f, 0.445f), 0.003f);
+            // Solid: the cables lie against it, a dropped key lands on it, the hands stop at it.
+            Solid("Pedestal Base Collider", hall, new Vector3(0, 0.05f, 0), new Vector3(0.5f, 0.1f, 0.5f));
+            Solid("Pedestal Column Collider", hall, new Vector3(0, 0.48f, 0), new Vector3(0.3f, 0.76f, 0.3f));
+            Solid("Pedestal Top Collider", hall, new Vector3(0, 0.89f, 0), new Vector3(0.48f, 0.06f, 0.44f));
 
             var display = hall.gameObject.AddComponent<MainHallDisplay>();
-            BuildBomb(hall, display, out var sockets, out var socketLamps);
+            BuildBomb(hall, display, out var sockets, out var socketLamps, out var socketIcons);
 
             // The lectern on the pedestal's front: the finale's instructions.
             var lectern = new GameObject("Lectern").transform;
@@ -761,11 +622,13 @@ namespace Bomboo.EditorTools
             Look.Part("Panel Rim", lectern, Look.Mesh("LecternRim", MeshKit.Sweep(MeshKit.Rect(0.44f, 0.22f), new[] { new Vector2(0, 0.002f), new Vector2(0.004f, 0.006f), new Vector2(0.008f, 0.002f) })),
                 Look.Brass, new Vector3(0, 0.011f, 0), Quaternion.Euler(90, 0, 0));
             Look.Box("Bracket", hall, Look.Brass, new Vector3(0, 0.8f, -0.2f), new Vector3(0.3f, 0.02f, 0.06f), 0.004f);
+            Solid("Lectern Collider", lectern, Vector3.zero, new Vector3(0.46f, 0.03f, 0.24f));   // cables lie over it, not through it
 
             var finale = hall.gameObject.AddComponent<FinaleExhibit>();
             finale.label = Look.Text("Finale Label", lectern, new Vector3(0, 0.012f, -0.06f), Quaternion.Euler(90, 0, 0), "", 0.016f, Cream, TextAlignmentOptions.Center, 0.42f);
             finale.wingRadius = 1.1f;
             for (int s = 0; s < 4; s++) { finale.sockets[s] = sockets[s]; finale.socketLamps[s] = socketLamps[s]; }
+            finale.socketIcons = socketIcons;
 
             // The status board on a brass stand behind the bomb.
             Look.Part("Board Stand", hall, Look.Mesh("BoardStand", MeshKit.Cylinder(0.01f, 0.92f, 1.34f, 12)), Look.Brass, new Vector3(0, 0, 0.19f));
@@ -784,19 +647,23 @@ namespace Bomboo.EditorTools
             hallLight.intensity = 2.5f;
             hallLight.enabled = true;
 
-            BuildFinale(finale, layout, root);
+            BombCover(hall, finale);
+            for (int i = 0; i < 4; i++) finale.wings[i] = layout.wings[i].GetComponent<ExhibitBase>();
+            BuildCableBoxes(finale, root);
+            finale.keySpot = null;
         }
 
         /// <summary>
         /// The bomb: an iron casing bound with brass straps and rivets, an amber timer behind dark glass, a red
         /// warning lamp in a cage, copper pipes, and on top a brass plate with the 4 numbered, coloured sockets.
         /// </summary>
-        static void BuildBomb(Transform hall, MainHallDisplay display, out Transform[] sockets, out Renderer[] socketLamps)
+        static void BuildBomb(Transform hall, MainHallDisplay display, out Transform[] sockets, out Renderer[] socketLamps, out GameObject[] socketIcons)
         {
             var bomb = new GameObject("Bomb").transform;
             bomb.SetParent(hall, false);
             bomb.localPosition = new Vector3(0, 1.025f, 0);
             Look.Box("Casing", bomb, Look.Iron, Vector3.zero, new Vector3(0.36f, 0.2f, 0.28f), 0.02f);
+            Solid("Casing Collider", bomb, Vector3.zero, new Vector3(0.36f, 0.2f, 0.28f));
             foreach (var sx in new[] { -0.15f, 0.15f })
             {
                 Look.Box("Strap", bomb, Look.DarkBrass, new Vector3(sx, 0, 0), new Vector3(0.024f, 0.206f, 0.286f), 0.006f);
@@ -829,6 +696,8 @@ namespace Bomboo.EditorTools
             Look.Box("Numeral Strip", bomb, Look.Black, new Vector3(0, 0.125f, 0.04f), new Vector3(0.34f, 0.04f, 0.012f), 0.004f);
             sockets = new Transform[4];
             socketLamps = new Renderer[4];
+            int icons = SocketRiddles.All.Length;
+            socketIcons = new GameObject[4 * icons];
             for (int s = 0; s < 4; s++)
             {
                 float x = -0.12f + s * 0.08f;
@@ -840,8 +709,34 @@ namespace Bomboo.EditorTools
                 var lamp = Look.Part($"Socket {DefusalLogic.Roman(s)} Ring", bomb, Look.Mesh("SocketLamp", MeshKit.Lathe(new[] { new Vector2(0, 0), new Vector2(0.02f, 0), new Vector2(0.02f, 0.004f), new Vector2(0.008f, 0.004f), new Vector2(0.008f, 0.001f), new Vector2(0, 0.001f) }, 24)),
                     Look.Indicator, new Vector3(x, 0.112f, -0.03f));
                 socketLamps[s] = lamp.GetComponent<Renderer>();
-                Look.Text($"Socket {DefusalLogic.Roman(s)} Label", bomb, new Vector3(x, 0.125f, 0.0335f), Quaternion.identity, DefusalLogic.Roman(s), 0.026f, FinaleExhibit.SocketColours[s], TextAlignmentOptions.Center, 0.07f, FontStyles.Bold);
+                // Above each socket, one of the pool's icons (the run picks which; the console's riddles point at them).
+                for (int k = 0; k < icons; k++)
+                {
+                    var plate = Look.Part($"Socket {DefusalLogic.Roman(s)} Icon {SocketRiddles.All[k].Name}", bomb, Look.Mesh($"SocketIcon_{SocketRiddles.All[k].Name}", SocketIconMesh(SocketRiddles.All[k].Pixels, 0.032f)),
+                        Look.Glow("IconPixels", new Color(1f, 0.62f, 0.18f), 0.4f, 2.2f), new Vector3(x, 0.125f, 0.0332f));
+                    plate.gameObject.SetActive(k == s);
+                    socketIcons[s * icons + k] = plate.gameObject;
+                }
             }
+        }
+
+        /// <summary>A 12 × 12 pixel icon, <paramref name="size"/> m across, facing −z.</summary>
+        static MeshKit.Builder SocketIconMesh(string[] rows, float size)
+        {
+            var b = new MeshKit.Builder();
+            float px = size / 12f, dot = px * 0.85f;
+            for (int r = 0; r < 12; r++)
+            for (int c = 0; c < 12; c++)
+            {
+                if (rows[r][c] != '#') continue;
+                float x = (c - 5.5f) * px, y = (5.5f - r) * px;
+                int a = b.Add(new Vector3(x - dot / 2, y - dot / 2, 0), Vector3.back, Vector2.zero);
+                int e = b.Add(new Vector3(x - dot / 2, y + dot / 2, 0), Vector3.back, Vector2.up);
+                int d = b.Add(new Vector3(x + dot / 2, y + dot / 2, 0), Vector3.back, Vector2.one);
+                int f = b.Add(new Vector3(x + dot / 2, y - dot / 2, 0), Vector3.back, Vector2.right);
+                b.Quad(a, e, d, f);
+            }
+            return b;
         }
 
         /// <summary>A half circle in the yz plane (a cage wire over a lamp facing −z).</summary>
@@ -869,52 +764,6 @@ namespace Bomboo.EditorTools
             var button = p.gameObject.AddComponent<PokeButton>();
             button.action = action;
             button.cap = cap;
-        }
-
-        // ---------- Exhibit 5 pieces spread over the museum ----------
-
-        /// <summary>
-        /// The finale's pieces: a brass plaque on each case's shelf front (its segment shows once the case opens)
-        /// and a cable plug per case, hidden until its segment is entered (then it floats in front of the case,
-        /// kinematic, so a dropped plug stays where it was let go).
-        /// </summary>
-        static void BuildFinale(FinaleExhibit finale, MuseumLayout layout, Transform root)
-        {
-            for (int i = 0; i < 4; i++)
-            {
-                var wing = layout.wings[i];
-                finale.wings[i] = wing.GetComponent<ExhibitBase>();
-                Transform caseBox = null;
-                foreach (var t in wing.GetComponentsInChildren<Transform>(true)) if (t.name == "Display Case") caseBox = t;
-                finale.cases[i] = caseBox;
-                if (caseBox)
-                {
-                    // On the shelf's front edge, tilted up to the reader.
-                    var plate = new GameObject($"Case {i + 1} Plaque").transform;
-                    plate.SetParent(caseBox.parent, false);
-                    plate.SetLocalPositionAndRotation(new Vector3(0, -0.175f, -0.13f), Quaternion.Euler(20f, 0, 0));
-                    Look.Box("Plate", plate, Look.Brass, Vector3.zero, new Vector3(0.2f, 0.07f, 0.006f), 0.002f);
-                    var text = Look.Text("Segment", plate, new Vector3(0, 0, -0.0035f), Quaternion.identity, "", 0.024f, Engraved, TextAlignmentOptions.Center, 0.19f, FontStyles.Bold, 4f);
-                    text.lineSpacing = -20f;
-                    finale.plaques[i] = text;
-                }
-                var cable = SpikeSceneBuilder.Throwable($"Cable {i + 1} ({Exhibits.Icon(Exhibits.Order[i])})", root, Vector3.zero, 0.06f, Look.Brass);
-                cable.InjectOptionalThrowWhenUnselected(false);
-                var body = cable.GetComponent<Rigidbody>();
-                body.isKinematic = true;
-                body.useGravity = false;
-                cable.GetComponent<MeshRenderer>().enabled = false;   // the sphere is just the grab volume
-                var visual = new GameObject("Plug").transform;
-                visual.SetParent(cable.transform, false);
-                visual.localScale = Vector3.one / 0.06f;                // back to metres
-                Look.Part("Pin", visual, Look.Mesh("PlugPin", MeshKit.Cylinder(0.006f, -0.03f, -0.01f, 12)), Look.Steel, Vector3.zero);
-                Look.Part("Body", visual, Look.Mesh("PlugBody", MeshKit.Lathe(new[] { new Vector2(0, -0.012f), new Vector2(0.017f, -0.012f), new Vector2(0.018f, -0.004f), new Vector2(0.015f, 0f),
-                    new Vector2(0.013f, 0.035f), new Vector2(0.009f, 0.045f), new Vector2(0, 0.046f) }, 20)), Look.Brass, Vector3.zero);
-                Look.Part("Grip", visual, Look.Mesh("PlugGrip", MeshKit.Cylinder(0.0145f, 0.006f, 0.028f, 20)), Look.Glow($"PlugBand{i}", FinaleExhibit.SocketColours[i] * 0.4f, 0.6f, 0.2f), Vector3.zero);
-                Look.Part("Lead", visual, Look.Mesh("PlugLead", MeshKit.Tube(new[] { new Vector3(0, 0.045f, 0), new Vector3(0, 0.07f, 0), new Vector3(0, 0.09f, 0.02f), new Vector3(0, 0.095f, 0.05f), new Vector3(0, 0.09f, 0.08f) }, 0.006f, 8)), Look.Black, Vector3.zero);
-                Look.Part("Emblem", visual, Look.Disc("PlugEmblem", 0.012f, 0.002f), Look.Medallion(EmblemOf(Exhibits.Order[i])), new Vector3(0, 0.017f, -0.015f));
-                finale.cables[i] = cable;
-            }
         }
 
         // ---------- The display cases ----------
@@ -997,7 +846,9 @@ namespace Bomboo.EditorTools
             }
             var mesh = new GameObject("Room Darkness").AddComponent<Meta.XR.MRUtilityKit.EffectMesh>();
             mesh.MeshMaterial = mat;
-            mesh.Colliders = false;
+            // Solid too: a dropped key lands on the real floor or table, and the cables lie on the floor and against
+            // the walls and furniture, instead of falling through the room.
+            mesh.Colliders = true;
             mesh.CastShadow = false;
             mesh.Labels = ~(Meta.XR.MRUtilityKit.MRUKAnchor.SceneLabels.DOOR_FRAME | Meta.XR.MRUtilityKit.MRUKAnchor.SceneLabels.WINDOW_FRAME
                             | Meta.XR.MRUtilityKit.MRUKAnchor.SceneLabels.WALL_ART | Meta.XR.MRUtilityKit.MRUKAnchor.SceneLabels.GLOBAL_MESH);
@@ -1024,15 +875,31 @@ namespace Bomboo.EditorTools
             Look.Part("Frame", face, Look.Mesh("MainMenuFrame", MeshKit.Sweep(MeshKit.Rect(W, H), new[] { new Vector2(0, 0f), new Vector2(0.005f, 0.006f), new Vector2(0.011f, 0f) })), Look.Brass, new Vector3(0, 0, 0.003f));
             menu.title = Look.Text("Title", face, new Vector3(0, 0.105f, 0), Quaternion.identity, "BOMBOO", 0.07f, new Color(0.93f, 0.76f, 0.38f), TextAlignmentOptions.Center, W - 0.04f, FontStyles.Bold, 12f);
             Look.Box("Rule", face, Look.Brass, new Vector3(0, 0.063f, -0.001f), new Vector3(0.22f, 0.002f, 0.002f), 0.0005f);
-            menu.body = Look.Text("Body", face, new Vector3(0, 0.0f, 0), Quaternion.identity, "", 0.016f, Cream, TextAlignmentOptions.Center, W - 0.06f, sans: true);
-            menu.body.rectTransform.sizeDelta = new Vector2(W - 0.06f, 0.11f);
+            // One short line under the title (the title page and the room-scan warning); never reaches the buttons.
+            menu.body = Look.Text("Body", face, new Vector3(0, 0.005f, 0), Quaternion.identity, "", 0.016f, Cream, TextAlignmentOptions.Center, W - 0.06f, sans: true);
+            menu.body.rectTransform.sizeDelta = new Vector2(W - 0.06f, 0.07f);
+            menu.body.enableAutoSizing = true;
+            menu.body.fontSizeMin = menu.body.fontSize * 0.6f;
+            menu.body.fontSizeMax = menu.body.fontSize;
+            // Push-buttons: a brass bezel with a glowing rim, and a domed black cap that sinks into it under a fingertip.
+            var bezelMesh = Look.Mesh("MenuButtonBezel", MeshKit.Sweep(MeshKit.Rect(0.114f, 0.05f), new[] { new Vector2(-0.001f, 0f), new Vector2(0f, 0.011f), new Vector2(0.006f, 0.011f), new Vector2(0.009f, 0f) }));
+            var rimMesh = Look.Mesh("MenuButtonRim", MeshKit.Sweep(MeshKit.Rect(0.108f, 0.045f), new[] { new Vector2(0f, 0.0112f), new Vector2(0.004f, 0.0112f) }));
+            var rimMat = Look.Glow("MenuButtonRim", new Color(0.98f, 0.72f, 0.3f), 0.9f, 1.5f);
             for (int i = 0; i < 4; i++)
             {
                 var x = -0.18f + i * 0.12f;
-                var b = Look.Box($"Button {i + 1}", face, Look.Black, new Vector3(x, -0.115f, -0.008f), new Vector3(0.105f, 0.042f, 0.014f), 0.005f);
+                var bezel = new GameObject($"Button {i + 1} Bezel").transform;
+                bezel.SetParent(face, false);
+                bezel.localPosition = new Vector3(x, -0.103f, 0.001f);
+                Look.Part("Bezel", bezel, bezelMesh, Look.Brass, Vector3.zero);
+                menu.rims[i] = Look.Part("Rim", bezel, rimMesh, rimMat, Vector3.zero).GetComponent<Renderer>();
+                var b = Look.Box($"Button {i + 1}", face, Look.Black, new Vector3(x, -0.103f, -0.008f), new Vector3(0.102f, 0.04f, 0.014f), 0.006f);
                 menu.buttons[i] = b;
-                menu.labels[i] = Look.Text($"Button {i + 1} Label", face, new Vector3(x, -0.115f, -0.0165f), Quaternion.identity, "", 0.013f, new Color(0.96f, 0.8f, 0.45f), TextAlignmentOptions.Center, 0.1f, FontStyles.Bold, sans: true);
+                menu.bezels[i] = bezel;
+                menu.labels[i] = Look.Text($"Button {i + 1} Label", face, new Vector3(x, -0.103f, -0.0165f), Quaternion.identity, "", 0.013f, new Color(0.96f, 0.8f, 0.45f), TextAlignmentOptions.Center, 0.1f, FontStyles.Bold, sans: true);
             }
+            menu.hint = Look.Text("Hint", face, new Vector3(0, -0.146f, -0.002f), Quaternion.identity, "Push a button with your fingertip", 0.0105f, Cream, TextAlignmentOptions.Center, W - 0.06f, FontStyles.Italic, sans: true);
+            MenuStatus(face, menu);
         }
 
         // ---------- The wrist menu ----------
@@ -1049,7 +916,10 @@ namespace Bomboo.EditorTools
             Look.Box("Background", panel, Look.Glass("MenuGlass", new Color(0.03f, 0.04f, 0.06f, 0.88f), 0.9f), new Vector3(0, 0, 0.004f), new Vector3(0.34f, 0.17f, 0.004f), 0.002f);
             Look.Part("Frame", panel, Look.Mesh("MenuFrame", MeshKit.Sweep(MeshKit.Rect(0.34f, 0.17f), new[] { new Vector2(0, 0.0f), new Vector2(0.003f, 0.004f), new Vector2(0.007f, 0f) })), Look.Brass, new Vector3(0, 0, 0.002f));
             menu.info = Look.Text("Info", panel, new Vector3(0, 0.03f, 0), Quaternion.identity, "", 0.011f, Cream, TextAlignmentOptions.TopLeft, 0.32f, sans: true);
-            menu.info.rectTransform.sizeDelta = new Vector2(0.32f, 0.1f);
+            menu.info.rectTransform.sizeDelta = new Vector2(0.32f, 0.085f);   // ends above the buttons
+            menu.info.enableAutoSizing = true;   // the debug page's longer text shrinks rather than running into them
+            menu.info.fontSizeMin = menu.info.fontSize * 0.6f;
+            menu.info.fontSizeMax = menu.info.fontSize;
             for (int i = 0; i < 4; i++)
             {
                 var x = -0.12f + i * 0.08f;

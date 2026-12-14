@@ -29,7 +29,7 @@ Shader "Bomboo/Room Darkness"
             #pragma multi_compile_instancing
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
-            #define POOLS 6
+            #define POOLS 10
             float _BombooDarkness;                  // 0 = lights on, 1 = pitch black
             float4 _BombooPoolMin[POOLS];           // xyz: a lit box's corner; w: its soft edge (m)
             float4 _BombooPoolMax[POOLS];           // xyz: the other corner; w: how lit (0–1)

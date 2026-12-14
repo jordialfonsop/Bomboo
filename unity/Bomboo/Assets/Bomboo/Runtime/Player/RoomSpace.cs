@@ -18,12 +18,19 @@ namespace Bomboo.Player
         public readonly List<MRUKAnchor> Doors = new List<MRUKAnchor>();
         public readonly float FloorY;
 
+        /// <summary>The room the museum was last placed in, or null (the Editor, no scan).</summary>
+        public static RoomSpace Current { get; private set; }
+
         public RoomSpace(MRUKRoom room)
         {
             Room = room;
+            Current = this;
             foreach (var a in room.Anchors)
             {
-                if (a.VolumeBounds.HasValue) Furniture.Add(a);
+                // Real furniture only: not the room-wide scanned mesh or the room's own surfaces, which can carry a volume too.
+                if (a.VolumeBounds.HasValue && !a.HasAnyLabel(MRUKAnchor.SceneLabels.GLOBAL_MESH | MRUKAnchor.SceneLabels.WALL_FACE |
+                        MRUKAnchor.SceneLabels.INVISIBLE_WALL_FACE | MRUKAnchor.SceneLabels.FLOOR | MRUKAnchor.SceneLabels.CEILING))
+                    Furniture.Add(a);
                 if (a.HasAnyLabel(MRUKAnchor.SceneLabels.DOOR_FRAME)) Doors.Add(a);
             }
             FloorY = room.FloorAnchors.Count > 0 ? room.FloorAnchors[0].transform.position.y : 0f;
@@ -59,6 +66,16 @@ namespace Bomboo.Player
 
         /// <summary>A walkable floor point: inside the room and clear of furniture.</summary>
         public bool Free(Vector3 floorPoint) => InRoom(floorPoint) && !InFurniture(floorPoint);
+
+        /// <summary>Free floor in a whole disc: the centre and 8 points round it are in the room and off furniture.</summary>
+        public bool ClearDisc(Vector3 centre, float r)
+        {
+            bool ok(Vector3 p) => InRoom(p) && !InFurniture(p, 0.05f);
+            if (!ok(centre)) return false;
+            for (int k = 0; k < 8; k++)
+                if (!ok(centre + Quaternion.Euler(0, k * 45f, 0) * Vector3.forward * r)) return false;
+            return true;
+        }
 
         /// <summary>How many points of a disc (radius r, centre included) are not walkable.</summary>
         public int BlockedInDisc(Vector3 centre, float r)

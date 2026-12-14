@@ -51,19 +51,18 @@ namespace Bomboo.Tests
         }
 
         [Test]
-        public void Out_of_turn_and_wrong_steps_go_back_to_memorise_with_the_same_sequences()
+        public void Out_of_turn_input_is_ignored_and_a_wrong_step_goes_back_to_memorise()
         {
             var s = new SequenceLogic(5);
             var code = s.ColourCode() + s.DirectionCode();
             s.Hide();
             Assert.AreEqual(SequenceLogic.StepResult.OutOfTurn, s.EnterDirection(s.Directions[0]), "the Defuser went first");
-            Assert.AreEqual(SequenceLogic.Phase.Memorise, s.State);
-            s.Hide();
+            Assert.AreEqual((SequenceLogic.Phase.Execute, 0, 0), (s.State, s.Step, s.Errors), "ignored: still the Explorer's turn");
             s.PokeColour(s.Colours[0]);
             Assert.AreEqual(SequenceLogic.StepResult.OutOfTurn, s.PokeColour(s.Colours[1]), "the Explorer went twice");
-            s.Hide();
-            Assert.AreEqual(SequenceLogic.StepResult.Wrong, s.PokeColour((s.Colours[0] + 1) % 4));
-            Assert.AreEqual((3, 0, code), (s.Errors, s.Step, s.ColourCode() + s.DirectionCode()));
+            Assert.AreEqual((SequenceLogic.Phase.Execute, 1, 0), (s.State, s.Step, s.Errors));
+            Assert.AreEqual(SequenceLogic.StepResult.Wrong, s.EnterDirection((s.Directions[0] + 1) % 4));
+            Assert.AreEqual((1, 0, SequenceLogic.Phase.Memorise, code), (s.Errors, s.Step, s.State, s.ColourCode() + s.DirectionCode()));
         }
 
         [Test]
@@ -75,7 +74,7 @@ namespace Bomboo.Tests
                 var s = new SequenceLogic(seed, Difficulty.Hard);
                 var code = s.ColourCode() + s.DirectionCode();
                 s.Hide();
-                s.EnterDirection(0);
+                s.PokeColour((s.Colours[0] + 1) % 4);       // the Explorer pokes the wrong gem
                 if (s.ColourCode() + s.DirectionCode() != code) changed++;
             }
             Assert.Greater(changed, 95);
@@ -106,6 +105,8 @@ namespace Bomboo.Tests
             c.Show("RB");
             c.Press(BombButton.Right, 900, 0, lines);       // memorising: nothing
             c.Hide();
+            c.Press(BombButton.Right, 900, 0, lines);       // the VR player's turn: ignored
+            c.Turn(false, 0, 8);
             c.Press(BombButton.Left, 900, 0, lines);        // ◀ does nothing with 2 buttons
             c.Press(BombButton.Right, 900, 0, lines);       // knob at 900: ▼
             c.Press(BombButton.Right, 100, 100, lines);     // locked out
@@ -156,7 +157,7 @@ namespace Bomboo.Tests
                     if (Protocol.TryParseDirection(m, out var d))
                     {
                         var r = seq.EnterDirection((int)d);
-                        if (r == SequenceLogic.StepResult.Wrong || r == SequenceLogic.StepResult.OutOfTurn) { penalties++; _link.SequenceError(); }
+                        if (r == SequenceLogic.StepResult.Wrong) { penalties++; _link.SequenceError(); }
                         else if (r == SequenceLogic.StepResult.Solved) _link.SequenceDone();
                         else Turn();
                     }
@@ -166,24 +167,19 @@ namespace Bomboo.Tests
             seq.Hide();
             _link.HideSequence();
             Turn();
-            Defuser(seq.Directions[0]);                      // out of turn: the Explorer goes first
-            Assert.AreEqual(1, penalties);
-            Assert.AreEqual("WRONG! RESTART  ", _fake.LcdRows()[0]);
-
-            _link.ShowSequence(seq.ColourCode());
-            seq.Hide();
-            _link.HideSequence();
-            Turn();
+            Defuser(seq.Directions[0]);                      // out of turn: the console ignores it
+            Assert.AreEqual(0, penalties);
+            StringAssert.StartsWith("VR", _fake.LcdRows()[0]);
             for (int i = 0; i < seq.Length; i++)
             {
-                Assert.AreEqual("VR TURN", _fake.LcdRows()[0].Substring(0, 7));
+                Assert.AreEqual("VR'S TURN", _fake.LcdRows()[0].Substring(0, 9));
                 seq.PokeColour(seq.Colours[i]);
                 Turn();
                 Assert.AreEqual("YOUR TURN", _fake.LcdRows()[0].Substring(0, 9));
                 Defuser(seq.Directions[i]);
             }
             Assert.IsTrue(seq.Solved);
-            Assert.AreEqual(1, penalties);
+            Assert.AreEqual(0, penalties);
             Assert.AreEqual("SEQUENCE DONE!  ", _fake.LcdRows()[0]);
         }
     }

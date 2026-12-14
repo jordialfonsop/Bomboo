@@ -58,7 +58,7 @@ namespace Bomboo.EditorTools.Art
         /// <summary>URP Lit with an optional texture set; <paramref name="tiling"/> scales the metre-based UVs.</summary>
         public static Material Lit(string name, Color tint, float metallic, float smoothness, TextureKit.Set tex = null, float normalScale = 1f, float tiling = 1f)
         {
-            var m = Asset(name, "Universal Render Pipeline/Lit");
+            var m = Asset(name, "Bomboo/Lit");   // URP Lit, hidden behind real people and things (environment depth)
             m.SetColor("_BaseColor", tint);
             m.SetFloat("_Metallic", metallic);
             m.SetFloat("_Smoothness", smoothness);
@@ -150,6 +150,8 @@ namespace Bomboo.EditorTools.Art
         public static Material Iron => Lit("Iron", Color.white, 0.8f, 0.45f, TextureKit.Iron("Iron"), 0.6f, 2f);
         public static Material Enamel => Lit("Enamel", Color.white, 0.1f, 0.75f, TextureKit.Enamel("Enamel"), 0.3f);
         public static Material Steel => Lit("Steel", new Color(0.75f, 0.77f, 0.8f), 1f, 0.7f, TextureKit.Brass("Brass"), 0.2f, 3f);
+        /// <summary>Cool grey brushed steel (the shutters, the wall safe, the cable boxes): reads as steel, not brass, under warm light.</summary>
+        public static Material BrushedSteel => Lit("BrushedSteel", new Color(0.6f, 0.63f, 0.68f), 0.6f, 0.55f);
         public static Material Papyrus => Lit("Papyrus", Color.white, 0f, 0.1f, TextureKit.Papyrus("Papyrus"), 0.5f, 1f);
         public static Material Velvet => Lit("Velvet", new Color(0.42f, 0.04f, 0.07f), 0f, 0.25f);
         public static Material Black => Lit("Ebony", new Color(0.03f, 0.03f, 0.035f), 0f, 0.6f);

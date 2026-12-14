@@ -16,10 +16,13 @@ namespace Bomboo.Player
         [SerializeField] float seconds = 0.3f;
         static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
         float _alpha;
+        Color _colour = Color.black;
 
         void Awake() => Set(0);
 
-        public Coroutine FadeOut() => StartCoroutine(To(1));
+        public Coroutine FadeOut() { _colour = Color.black; return StartCoroutine(To(1)); }
+        /// <summary>A flash of colour over the whole view (a fall: red), up to <paramref name="alpha"/>.</summary>
+        public Coroutine FadeOut(Color colour, float alpha) { _colour = colour; return StartCoroutine(To(alpha)); }
         public Coroutine FadeIn() => StartCoroutine(To(0));
 
         IEnumerator To(float target)
@@ -38,7 +41,7 @@ namespace Bomboo.Player
             _alpha = alpha;
             if (!quad) return;
             quad.enabled = alpha > 0.001f;
-            quad.material.SetColor(BaseColor, new Color(0, 0, 0, alpha));
+            quad.material.SetColor(BaseColor, new Color(_colour.r, _colour.g, _colour.b, alpha));
         }
     }
 }

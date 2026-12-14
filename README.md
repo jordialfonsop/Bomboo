@@ -225,7 +225,7 @@ When a light isn't green, its card and the banner say what to do (plug the conso
 >
 > **Defuser**, you have the bomb console: a screen, two knobs, a tilt sensor and two buttons. You can't see the museum.
 >
-> The screen shows the symbol of the wing to visit next. Describe it; the Explorer finds the matching wing. Solve its exhibit together, and a glass case opens. Open all four, then tell the Explorer which socket each cable goes in, and it's defused.
+> First help the Explorer find the painting that hides the safe: the buzzer beeps faster as they get closer. Then the screen shows the symbol of the wing to open next; describe it, and the Explorer opens that wing with the key. Solve all four exhibits, then tell the Explorer which socket each cable goes in, and it's defused.
 >
 > Mistakes cost time. Keep talking!
 
@@ -264,21 +264,35 @@ The timer shows on the bomb in the Main Hall and on the LCD. A wrong answer cost
 
 ### Step 1: The main menu and getting ready
 
-![The main menu in the headset](docs/screenshots/00_main_menu.png)
+| | |
+|---|---|
+| ![The main menu's title page](docs/screenshots/00_main_menu.png) | ![Getting ready: who is ready, as icons](docs/screenshots/00b_menu_ready.png) |
 
-When the app starts, the Explorer sees only their room and the **main menu** floating in front of them: the title, **START** and **QUIT**. The museum isn't there yet. Poke the buttons with a fingertip or the tip of a controller; if you turn away, the menu comes back in front of you after a moment.
+When the app starts, the Explorer sees only their room and the **main menu** floating in front of them: the title, **START** and **QUIT**. The museum isn't there yet. The buttons are raised brass keys that glow as a finger comes near; **push one in with a fingertip** (or the controller's tip) and it clicks at the bottom of its travel. If you turn away, the menu comes back in front of you after a moment.
 
-1. The Explorer pokes **START**. The menu looks for the laptop and the bomb console and says what it's waiting for ("Open Bomboo Control on the laptop", "plug the bomb console into the laptop"). If both are already there it goes straight on. **BACK** returns to the title.
-2. On the getting-ready page, the Explorer can change the difficulty (**EASY**, **NORMAL**, **HARD**, one poke each) and then pokes **READY**. If a game was interrupted, **RESUME** continues it instead.
+1. The Explorer pokes **START**. The menu looks for the laptop and the bomb console: a laptop icon and a console icon, each with a ring while it's missing and a green tick once found, and one line saying what to do. If both are already there it goes straight on. **BACK** returns to the title.
+2. On the getting-ready page, a headset icon (**YOU**) and a console icon (**DEFUSER**) show who is ready, each with a ring or a green tick. The Explorer can change the difficulty (the button cycles **EASY**, **NORMAL**, **HARD**) and then pokes **READY**. If a game was interrupted, **RESUME** continues it instead.
 3. The Defuser presses any button on the bomb console. The LCD shows `READY! WAIT VR..` until the Explorer is ready too.
+4. The menu shows a circle icon: **the Explorer walks into the glowing circle** on the floor and faces the way its arrow points. The circle is on the free floor nearest the middle of the room, clear of every exhibit and the furniture. The game starts once they've stood in it for a moment, so everyone starts from the same place, with the Main Hall and the bomb straight ahead.
 
 ![The console in the lobby](docs/screenshots/lcd_01_lobby.png)
 
-The menu has its own sounds (a soft click for each button, a chime as each player gets their tick) over the slow lobby theme. When both have a tick, the menu goes and **the museum appears around the Explorer** with a rising chord. A moment later a breaker clunks and **the lights go off**: the room goes dark except a pool of light on the first exhibit. The bomb arms and the countdown starts after a short intro. Each time a puzzle is solved, the light moves on to the next one; in the finale it's on the bomb and the four display cases. At the end of the game the lights come back on, the menu returns, and the museum goes until the next one. **QUIT** closes the app.
+The menu has its own sounds (a soft click for each button, a chime as each player gets their tick) over the slow lobby theme. Then **the museum appears around the Explorer** with a rising chord. A breaker clunks and **the lights go off**. The first exhibit, the Safe, is open straight away. Every other exhibit is **locked away**: each other wall wing behind a steel roller shutter, the Egyptian bridge under steel hatches, and the bomb under a glass cover. The first **key** is inside the safe. At the end of the game the lights come back on, the menu returns, and the museum goes until the next one. **QUIT** closes the app.
 
-![The museum with the lights off: only the exhibit in play is lit](docs/screenshots/13_lights_out.png)
+![The museum with the lights off](docs/screenshots/13_lights_out.png)
+
+### Hands, keys and locks
+
+- **Hands.** The Explorer sees their own **hands**, not controllers: skin-toned human hands whose fingers follow the buttons and triggers. The hands are solid, so they bump the balls and the cables.
+- **Grabbing.** Reach for anything you can pick up and it **blinks with a warm glow**. A small controller (4 cm) appears next to your hand with its **grip button lit**: squeeze it to grab, let go to drop or throw.
+- **The key.** It lies on a surface, glowing. Grab it and it sits in your hand **pointing forward**, like a key about to go into a door; look around and **every keyhole lights up gold**. The keyhole to use is the one on the wing whose **symbol the Defuser has on the LCD**; each shutter shows the same symbol, drawn in the LCD's own pixels. Bring the key's tip to that keyhole: it slides in and a **gold clockwise arrow** lights round the keyhole. **Keep holding and twist your wrist clockwise**: the key turns with a soft click every few degrees, and at a quarter turn the lock opens, the shutter rolls up and the wing's lights come on. Let go before that and it turns back, still in the lock; pull your hand away and it comes out with you. **The wrong keyhole** won't take it (it jiggles and pops back out, red) and costs 15 s. Drop the key anywhere and it falls onto the real floor or table below (the scanned room is solid to it), where you can pick it up again; it's never lost. Your hand stays on your real hand while you hold it.
+- **The next key.** Each exhibit, once solved, gives a key for the next: the Safe has the first one on its shelf inside, the Glass Wall drops one into a tray, the Prehistory case opens to show one on its cushion, and the Maat bridge has one on a small altar just past its last row. Take it and open the next wing.
 
 ### Step 2: Finding a wing
+
+![A locked wing: the shutter with the console's symbol and its keyhole](docs/screenshots/14_locked_wing.png)
+
+![The Maat bridge locked in its steel box, the pyramid symbol on each half](docs/screenshots/15_locked_maat.png)
 
 ![The console showing the next wing's symbol](docs/screenshots/lcd_02_nav.png)
 
@@ -286,45 +300,43 @@ Each of the four exhibits sits in its own **wing**, with a symbol:
 
 | # | Wing | Symbol on the LCD | Exhibit |
 |---|---|---|---|
-| 1 | Renaissance Art | a picture **frame** | The Safe |
+| 1 | Renaissance Art (no alcove: its paintings hang round the room) | none: it's open from the start | The Safe |
 | 2 | Natural History | an animal's **paw** | The Glass Wall |
 | 3 | Prehistory | a **fossil** spiral | The Alternating Sequence |
 | 4 | Ancient Egypt | a **pyramid** | The Trials of Maat |
 | 5 | Main Hall | the **bomb** | The Cable Defusal |
 
-The LCD shows `NEXT WING:` and the symbol. The Defuser describes it (shapes, not names: the Explorer only sees the matching medallion over each wing). The Explorer walks around the room and finds the wing whose medallion matches. Only the current wing is lit and awake; the others stay dim.
-
-When the Explorer **steps up to the right wing**, its lamps come on and the LCD switches to that exhibit's puzzle. Each exhibit, once solved, unlocks its **display case** (next to the wing), and the LCD shows the next wing's symbol.
+The Safe's wing is open from the start, so the LCD goes straight to the Safe's search. After that, the LCD shows `NEXT WING:` and the symbol. The Defuser describes it (shapes, not names). The Explorer finds the shutter showing the same symbol and opens it with the key. The LCD then switches to that exhibit's puzzle.
 
 ### Step 3: The Safe (Renaissance Art)
 
 | | |
 |---|---|
-| ![The safe behind the painting](docs/screenshots/02_safe.png) | ![The console during the Safe](docs/screenshots/lcd_03_safe.png) |
+| ![The digital safe found behind a painting](docs/screenshots/02_safe.png) | ![The console during the Safe](docs/screenshots/lcd_03_safe.png) |
 
-A landscape painting in a gold frame hangs in the wing. **The Explorer swings it open** like a door, revealing a green safe with a dial.
+The Safe has no alcove of its own: it's just **paintings hung round the room** (4 on Easy, 5 on Normal, 6 on Hard), in different places each game, and only one has the safe behind it. They're all gilt-framed with carved corners and a damask mount, in different shapes and pictures, and each stands in its own pool of light while the Safe is being played. They're never hung on a locked wing's shutter, its rails, or the Maat's box and gate.
 
-- The safe needs a **4-digit combination**, entered one slot at a time in any order. The LCD shows `SAFE   SLOT 2/4` over the digit and the slots, like `[7]  3___`.
-- **The Defuser turns the left knob** to choose a slot (min = slot 1, max = slot 4) and **the right knob** to choose its digit (min = 0, max = 9). The safe's dial in the museum turns with the right knob.
-- When the dial shows that slot's right digit, **a small lamp on the safe glows green**, which only the Explorer can see. The Explorer says "stop!".
-- **The Defuser presses ▶** to lock the digit in. A right digit stays in its slot; a wrong one costs 15 s.
+1. **Find it.** The LCD shows a quiet hint, `BEHIND ART?`, over a closeness bar, and the console's **buzzer beeps like a radar**: slowly when the Explorer is far from the right painting, faster and faster as they get close. The Defuser guides them.
+2. **Take the painting down.** The Explorer **grabs the painting** and lifts it off its hook (put it on the floor, or hang it back). Behind the right one is a steel **digital safe** with a display and no buttons.
+3. **Enter the code from the console.** The safe needs a **4-digit combination**, one slot at a time in any order. The LCD shows `SAFE   SLOT 2/4` over the digit and the slots, like `[7]  3___`.
+   - **The left knob** chooses the slot (min = slot 1, max = slot 4) and **the right knob** its digit (min = 0, max = 9). The safe's display follows them, the chosen slot blinking.
+   - When the slot shows its right digit, **that digit turns green and underlined on the safe's display, its status lamp glows green** and it gives a soft tick. Only the Explorer can see it. The Explorer says "stop!" and **the Defuser presses ▶**. A right digit stays; a wrong one costs 15 s.
+4. **Don't touch the safe.** It's alarmed: if the Explorer touches it (a hand or finger on or in front of its door), a siren sounds, the safe's red beacon flashes, the console beeps and shows `DON'T TOUCH IT!` on red, and it costs 15 s.
 
-After four digits the safe door swings open and the first display case unlocks.
+After four digits the display reads `OPEN`, the door swings open, and **the key is inside**.
 
 ### Step 4: The Glass Wall (Natural History)
 
 | | |
 |---|---|
-| ![The glass wall and the red button](docs/screenshots/03_glass_wall.png) | ![The console during the Glass Wall](docs/screenshots/lcd_04_glass_wall.png) |
+| ![The glass case and the nest on top](docs/screenshots/03_glass_wall.png) | ![The console during the Glass Wall](docs/screenshots/lcd_04_glass_wall.png) |
 
-A red button sits on the wall behind a pane of glass, with a gap in the glass. Marble balls wait on a stand beside it.
+A tall glass case stands in the wing with the **key inside it**, and on top a **nest** of twigs slides left and right on a brass rail. Marble balls wait on a stand behind the Explorer.
 
 - **The Defuser** sees a light sweeping back and forth across the LCD and the LED Bar, with a target zone marked `[ ]`. Pressing **any button while the light is inside the zone** is a HIT, and a new ball appears on the stand. A press outside the zone is a MISS (no time lost).
-- **The Explorer** grabs a ball and **throws it through the gap** to hit the red button. They must throw from **behind the brass line** on the floor, about 1 m from the glass.
-- Hit the button **3 times**. The sweep speeds up after each hit.
-- The gap stays open for about **2 minutes** and visibly narrows near the end. If it closes, the wall resets and the hit count goes back to 0.
-
-On the third hit the glass slides away and the second case unlocks.
+- **The Explorer** grabs a ball and **lobs it into the nest**, like a basketball shot, from **behind the brass line** on the floor. The nest moves faster on harder difficulties (a sweep every 6 s on Easy, 4 s on Normal, 2.8 s on Hard). A ball that misses **breaks** where it lands with a crack: its marble pieces scatter and roll on the floor, lie there about 5 s, then shrink away.
+- Each ball in the nest rolls into the **glass tube** at the back. **3 balls** in the tube: its gate opens, the balls drop into the case, knock the key off its perch, and the key slides out into the **tray** at the front.
+- The nest's opening stays wide for about **2 minutes** and narrows near the end. If it closes, a glass dome covers it, the balls in the tube vanish and the count goes back to 0.
 
 ### Step 5: The Alternating Sequence (Prehistory)
 
@@ -336,13 +348,13 @@ On the third hit the glass slides away and the second case unlocks.
 
 A carved black stone stands in the wing, with arrow carvings, an "eye" gem and four colour gems (red, blue, green, yellow) on a ledge.
 
-1. **Memorise.** The Explorer sees a sequence of **directions** carved on the stone (numbered 1, 2, 3…). The Defuser sees a sequence of **colours** on the LCD, also flashed by its backlight. Both read theirs aloud and memorise them. (3 of each on Easy, 4 on Normal, 5 on Hard.)
+1. **Memorise.** The Explorer sees a sequence of **directions** carved on the stone (numbered 1, 2, 3…). The Defuser sees a sequence of **colours** on the LCD, also flashed by its backlight. Both read theirs aloud and memorise them. The stone shows only as many carvings as the difficulty needs: **3 of each on Easy, 4 on Normal, 5 on Hard**. The row of progress jewels under the carvings has one jewel per step, so 8 on Normal (4 each) and 10 on Hard.
 2. **Hide.** When both are ready, the Explorer pokes **the eye**. The carvings fade and the LCD hides the colours.
-3. **Take turns.** The two sequences interleave: **colour 1, direction 1, colour 2, direction 2…**
-   - On the Explorer's turn (the stone's lamp glows blue; the LCD says `VR TURN`), the Defuser **calls out the colour** and the Explorer **pokes that gem**.
-   - On the Defuser's turn (amber; the LCD says `YOUR TURN`), the Explorer **calls out the direction** and the Defuser enters it: **turn the right knob** to the arrow and press **▶** (with 4 buttons, press that arrow).
+3. **Take turns.** The two sequences interleave: **colour 1, direction 1, colour 2, direction 2…** Whose turn it is is always clear on both sides:
+   - **Explorer's turn:** a blue `YOUR TURN` sign glows over the stone and the gems light up; the LCD says `VR'S TURN` / `WAIT...` on a blue backlight. The Defuser **calls out the colour** and the Explorer **pokes that gem**. The console's buttons do nothing.
+   - **Defuser's turn:** an amber `DEFUSER'S TURN` sign, the gems go dim and do nothing; the LCD says `YOUR TURN`. The Explorer **calls out the direction** and the Defuser enters it: **turn the right knob** to the arrow and press **▶**.
 
-A wrong step, or acting out of turn, costs 15 s and goes back to **Memorise** with the same sequences (new ones on Hard). The full chain powers the stone down and unlocks the third case.
+Acting out of turn is simply ignored. A wrong step costs 15 s and goes back to **Memorise** with the same sequences (new ones on Hard). The full chain powers the stone down, the case beside it opens, and the key is inside.
 
 ### Step 6: The Trials of Maat (Ancient Egypt)
 
@@ -352,16 +364,16 @@ A wrong step, or acting out of turn, costs 15 s and goes back to **Memorise** wi
 |---|---|
 | ![The console browsing answers](docs/screenshots/lcd_07_maat_browse.png) | |
 
-This wing is on the floor: a bridge of **5 rows of paired sandstone tiles** over a pit that seems sunk into your floor, ending at a platform with two obelisks and the fourth display case. In each row **one tile holds and the other crumbles**.
+This wing is on the floor, shut inside a **steel box** (two halves, with the pyramid symbol on the front); its keyhole is on the sandstone post beside the start. Turned, the box slides apart. Opened, it's a bridge of **5 rows of paired sandstone tiles** over a pit that seems sunk into your floor. In each row **one tile holds and the other crumbles**.
 
-1. A question floats over the next row on a papyrus tablet (`ROW 1 OF 5` and the question). **The Explorer reads it aloud.** They don't see the answers.
-2. **The Defuser tilts the sensor** one way or the other to see the two answers on the LCD, one per tile. Each shows its side, **L** or **R**. No button: the answer showing is the pick, and a faint marker lights its tile.
-3. When they agree on an answer, the Defuser tells the Explorer its side.
-4. **The Explorer steps onto that tile** ("left" is the Explorer's left, facing along the bridge).
+1. **Stand on the start platform** (it pulses blue). The trial begins only then.
+2. A question floats over the next row on a papyrus tablet (`ROW 1 OF 5` and the question). **The Explorer reads it aloud.** They don't see the answers, and nothing in the headset marks a tile.
+3. **The Defuser tilts the sensor** to see the two answers on the LCD, one per tile, each with its side, **L** or **R**: tilted left shows the left tile's answer, tilted right the right one's.
+4. When they agree, the Defuser tells the Explorer its side, and **the Explorer steps onto that tile** ("left" is the Explorer's left, facing along the bridge).
    - **Right tile:** it turns gold, and the next row's question appears.
-   - **Wrong tile:** it cracks, the view fades, and a lit path leads the Explorer back to the start. Rows already crossed stay solid; the failed row gets a new question. A fall costs no time, apart from the walk back.
+   - **Wrong tile:** the floor gives way with a crash, the view flashes red, and `YOU FELL!` shows; the LCD says `FELL! RESTART`. **The whole bridge starts again from row 1, with 5 new questions** drawn at random from a pool of over 120, so you can't learn the answers. A fall costs no time, apart from the walk back.
 
-Reaching the far platform unlocks the fourth case.
+Crossing row 5 finishes the trial straight away: there's no walk to the far side. The key appears ahead of the last row.
 
 > Please stay safe on the bridge: it's virtual, and your real floor is flat, but don't run, and keep the real furniture in mind.
 
@@ -369,19 +381,19 @@ Reaching the far platform unlocks the fourth case.
 
 | | |
 |---|---|
-| ![An open case with its cable and emblem plaque](docs/screenshots/09_case_plaque_cable.png) | ![The bomb's four sockets](docs/screenshots/07_bomb_sockets.png) |
+| ![A cable box on the wall, open, with its cable](docs/screenshots/09_cable_box.png) | ![The bomb's four sockets](docs/screenshots/07_bomb_sockets.png) |
 
 | | |
 |---|---|
 | ![The console showing a cable's socket](docs/screenshots/lcd_10_code_clue.png) | |
 
-All four display cases are open, and each has released its **cable**: a brass plug in its wing's colour, with its wing's symbol (the plaque shows the same emblem). The bomb has four sockets on top, numbered **I II III IV** in red, blue, green and yellow. There's no code to enter.
+The last key opens the **glass cover** over the bomb (its keyhole is on the brass post beside it). As it lifts, **four steel boxes on the walls spring open**, one beside each wing, in different places each game, and each holds a **black cable**, its plug standing inside on a reel. The cables all look the same: nothing on them says where they go. The bomb has four sockets on top, numbered **I II III IV**.
 
-1. **The Explorer takes a cable** from any case.
-2. The moment it's grabbed, **the LCD shows where it goes**, e.g. `# PAW -> III` over `CABLE 2`: that cable's emblem and its socket. Any button shows the hints found so far again.
-3. **The Defuser tells the Explorer** which socket. **The Explorer carries the cable** to the bomb and **pushes it into that socket**.
+1. **The Explorer takes a cable** out of its box and carries it towards the bomb. It reels out behind them like a real cable, drops to the floor and runs along it, and bumps into the room's walls and furniture and the museum's pieces (the bomb, its pedestal and lectern, the ball stand), along its whole length. Plugged in, the plug stays seated in its socket and the cable runs from it over the pedestal's edge down to the floor. **Let go of it anywhere but a socket** and it glides back into its box, reeling in.
+2. The moment it's grabbed, **the LCD shows where it goes**, e.g. `# PAW -> III` over `CABLE 2`: that cable's wing and its socket. Any button shows the hints found so far again.
+3. **The Defuser tells the Explorer** which socket, and **the Explorer pushes the plug into it**.
    - **Right socket:** it clicks in, and the socket's ring turns green.
-   - **Wrong socket:** sparks, the cable pops back out, and −15 s.
+   - **Wrong socket:** sparks, the cable pops back out and glides home to its box, and −15 s.
 
 ### Step 8: The end
 
@@ -390,7 +402,9 @@ All four display cases are open, and each has released its **cable**: a brass pl
 - **All four cables in:** the bomb is **DEFUSED**. The timer stops and turns green, and the LCD shows `*** DEFUSED ***`.
 - **Time runs out:** the bomb goes **BOOM**, and the LCD shows it too.
 
-After about 8 seconds the **results** show: the result, the time left and the number of mistakes. To play again, the Defuser presses **▶** on the console, or the Explorer picks **AGAIN** in the wrist menu. That goes back to the lobby, and a new game has new combinations, sequences, questions and codes.
+After about 8 seconds a **results panel** appears in front of the Explorer: congratulations (or the bomb went off), the time left, the time played, the puzzles solved, the mistakes and the difficulty, with a **MAIN MENU** button. To play again, the Explorer pushes **MAIN MENU**, or the Defuser presses **▶** on the console.
+
+![The results panel](docs/screenshots/00e_menu_results.png) That goes back to the lobby, and a new game has new combinations, sequences, questions and codes.
 
 **If the app crashes or is closed mid-game,** start it again: **RESUME** on the main menu's getting-ready page (or RESUME RUN in the wrist menu, or **Resume the interrupted game** in Bomboo Control) continues from the same exhibit with the same time.
 
@@ -409,7 +423,7 @@ After about 8 seconds the **results** show: the result, the time left and the nu
 Keep it open while you play: closing it stops the bridge, and the game pauses until it's back. Across the top are three lights, for the **bomb console**, the **Quest headset** and the **game**, and under them a banner with the one thing to do next. A green light means that part works; an amber or red one says what's wrong under it. If a game was interrupted (the app crashed or was closed), the banner offers **Resume the interrupted game**.
 
 - **Play:** the five puzzles with the current one lit, the time left, the mistakes and the difficulty for the next game. **Pause**/**Resume**, **+1 minute**, **−1 minute** and **Back to the lobby**. On the right, a copy of what the bomb console's screen shows.
-- **Puzzles** (for testing): **Jump to a puzzle** starts a fresh game straight at one of the five, with full time and the earlier display cases open; by default the Explorer is also put straight into that wing. **Solve it** and **Skip it** finish the current puzzle. **Act for the Explorer** has that puzzle's actions: throw a sphere at the button, poke the eye or a colour gem, step on a bridge tile, plug a cable into a socket. **Use an on-screen bomb console** swaps the real board for one in the window, with ◀ ▲ ▼ ▶ and a knob slider.
+- **Puzzles** (for testing): **Jump to a puzzle** starts a fresh game straight at one of the five, with full time and that puzzle's wing already open, ready to play (no key needed). **Solve it** and **Skip it** finish the current puzzle and open the next one's wing straight away, so it can be played at once. **Act for the Explorer** has that puzzle's actions: lift the safe's painting or touch the safe, throw a ball into the nest, poke the eye or a colour gem, stand on the Maat's start or step on a tile, plug a cable into a socket. **Use an on-screen bomb console** swaps the real board for one in the window, with ◀ ▲ ▼ ▶ and a knob slider.
 - **Bomb console:** the port, firmware, hardware and message statistics, and the firmware's settings from `Config.h`. **Check the bomb console** and **Upload firmware…** (§3.4).
 - **Calibration:** each control of the bomb console (right knob, left knob, tilt sensor) with a live bar. Move it to its lowest point and press **Set min here**, then to its highest and press **Set max here**. The ends are saved on the board, so every session and every laptop uses the same ones and play never changes them. **Reset** forgets them. Do it once for a new board, or if a control stops reaching its first or last value. Uncalibrated, a knob learns its ends from use and the tilt sensor uses ±45°.
 - **Log:** every message and event, live. **Open the log folder** shows the saved logs (`%LOCALAPPDATA%\Bomboo\logs`, one file a day).
@@ -433,8 +447,8 @@ Add `-- --virtual` for the virtual console (the arrow keys are the buttons, `[` 
 | `solve` | Solves the current exhibit as if the players had |
 | `goto 3` | Starts a fresh run straight at exhibit 1–5 |
 | `diff easy` | Difficulty for the next run: `easy`, `normal` or `hard` |
-| `enter` | Counts the Explorer as arrived at the current wing |
-| `poke eye` | Acts as if the Explorer poked part of the current exhibit: `hit` throws a sphere at the glass wall's button; `eye`, `R`, `B`, `G`, `Y` on the carved stone; on the bridge `L` or `R` steps on the live row's tile and `end` reaches the far platform; in the finale `P23` pushes cable 2 into socket III |
+| `enter` | Does the Explorer's next step: stands in the start circle, or opens the current wing with the key |
+| `poke eye` | Acts as if the Explorer poked part of the current exhibit: `reveal` takes down the safe's painting and `touch` touches the safe; `hit` lobs a ball into the glass case's nest; `eye`, `R`, `B`, `G`, `Y` on the carved stone; on the bridge `start` stands on the start platform and `L` or `R` steps on the live row's tile; in the finale `G2` grabs cable 2 and `P23` pushes it into socket III |
 | `restart` | Back to the lobby |
 | `lcd` | Shows what the LCD shows |
 | `quiet` / `verbose` | Hides or shows the message traffic (it always goes to the log) |

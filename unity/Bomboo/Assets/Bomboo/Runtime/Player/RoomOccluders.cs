@@ -19,15 +19,24 @@ namespace Bomboo.Player
 
         static Material _material;
 
+        /// <summary>The depth-only material that stands in for real surfaces (furniture, the floor round a pit).</summary>
+        public static Material Material
+        {
+            get
+            {
+                if (!_material)
+                {
+                    var shader = Resources.Load<Shader>("BombooRealOccluder");
+                    if (shader) _material = new Material(shader) { name = "Real Occluder", enableInstancing = true };
+                }
+                return _material;
+            }
+        }
+
         /// <summary>Adds (or rebuilds) the occluders for every furniture volume in the room. Returns how many.</summary>
         public static int Build(RoomSpace space)
         {
-            if (!_material)
-            {
-                var shader = Resources.Load<Shader>("BombooRealOccluder");
-                if (!shader) { Debug.LogWarning("[Bomboo] Occlusion: the occluder shader is missing"); return 0; }
-                _material = new Material(shader) { name = "Real Occluder", enableInstancing = true };
-            }
+            if (!Material) { Debug.LogWarning("[Bomboo] Occlusion: the occluder shader is missing"); return 0; }
             int n = 0;
             foreach (var anchor in space.Furniture)
             {
@@ -53,6 +62,7 @@ namespace Bomboo.Player
                 n++;
             }
             Debug.Log($"[Bomboo] Occlusion: {n} pieces of real furniture hide what's behind them");
+            FurnitureGuard.Build(space);
             return n;
         }
     }
