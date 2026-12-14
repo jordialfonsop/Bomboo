@@ -220,7 +220,7 @@ namespace Bomboo.EditorTools
             Shot(cam, "00_main_menu", eye, at, 50);
             menu.hint.gameObject.SetActive(false);
             // Getting ready: the Explorer has pushed READY, the Defuser hasn't pressed yet.
-            MenuPage(menu, "", "Defuser: press a button on the console", new[] { null, null, "RESUME", "BACK" },
+            MenuPage(menu, "", "Defuser: press a button on the console", new[] { null, null, null, "BACK" },
                      (1, "YOU", true), (2, "DEFUSER", false), false);
             Shot(cam, "00b_menu_ready", eye, at, 50);
             // Looking for the console.
@@ -465,8 +465,8 @@ namespace Bomboo.EditorTools
             var display = Object.FindAnyObjectByType<MainHallDisplay>();
             if (display)
             {
-                display.bombTimer.text = "14:59";
-                display.board.text = "EXHIBIT 5/5 · MAIN HALL\n14:59 left";
+                if (display.bombTimer) display.bombTimer.text = "14:59";
+                if (display.board) display.board.text = "EXHIBIT 5/5 · MAIN HALL\n14:59 left";
             }
         }
     }

@@ -130,7 +130,11 @@ for g in range(8):
     nav[g // 4][g % 4] = ICONS[1][g]
 draw("02_nav", nav, AMBER, "Navigation: the next wing's icon (here the paw: Natural History) and the bomb timer")
 
-draw("03_safe", screen("SAFE   DIGIT 3/4", "[7]  06__  14:32"), AMBER, "Exhibit 1, the Safe: the knob's digit in [ ], the digits found so far")
+draw("03_safe", screen("SAFE   SLOT 2/4", "[7]  0___  14:32"), AMBER,
+     "Exhibit 1, the Safe: the right knob sets the digit in [ ], the left knob the slot, > locks it in")
+meter = text("[#####....]14:51")
+draw("03b_safe_radar", [text("RADAR  far>near"), meter], AMBER,
+     "Exhibit 1, the hunt: a silent radar; the meter fills as the Explorer nears the painting that hides the safe")
 
 bar = text("------[ ]-------")
 bar[11] = FULL
@@ -144,15 +148,19 @@ for i, a in enumerate(ARROWS):
 exec_row[2], exec_row[4] = "[", "]"
 exec_row[11:16] = list("13:40")
 draw("06_sequence_turn", [text("YOUR TURN  4/8"), exec_row], AMBER,
-     "Exhibit 3, the Defuser's turn: the knob picks a direction ([ ]), > enters it (blue backlight in the Explorer's turn)")
+     "Exhibit 3, the Defuser's turn: the right knob picks a direction ([ ]), > enters it (blue backlight in the Explorer's turn)")
+hint_row = list(exec_row)
+draw("06b_sequence_hint", [text("RIGHT KNOB  >=OK"), hint_row], AMBER,
+     "Exhibit 3: for 2 s of every 5 the top row says how to play")
 
-draw("07_maat_browse", screen("> AMAZON       L", "OPT2/3 R3  12:10"), AMBER, "Exhibit 4, the Trials of Maat: the knob browses the options; each shows its tile")
-draw("08_maat_picked", screen("GO LEFT!", "OPT1/3 R3  12:08"), AMBER, "Exhibit 4 after >: the side to tell the Explorer")
+draw("07_maat_browse", screen("> NILE         L", "R3 T1:24   12:10"), AMBER,
+     "Exhibit 4, the Trials of Maat: tilting the console browses the 2 answers, each with its tile; T is the trial's 2:00")
+draw("08_maat_timeup", screen("TIME UP! RESTART", "FROM ROW 1 12:02"), AMBER,
+     "Exhibit 4: the 2 minutes ran out: back to row 1 with new questions")
 
-draw("09_code_entry", screen("SEGMENT 2 OF 4", "[4]  47_   10:05"), AMBER, "Exhibit 5, the Cable Defusal: entering a segment (knob + >, < deletes)")
-clue = text("  PAW -> III")
-clue[0] = EMBLEMS[1]
-draw("10_code_clue", [clue, text("CABLE2 OUT 10:01")], AMBER, "Exhibit 5: a valid segment gives that cable's port clue (emblem -> socket)")
-draw("11_penalty", screen("WRONG SEGMENT!", "-15s       09:46"), RED, "A wrong answer anywhere: -15s flashes red")
+draw("09_code_entry", screen("CABLE DEFUSAL", "GRAB CABLE 10:05"), AMBER, "Exhibit 5, the Cable Defusal: waiting for the Explorer to grab a cable")
+draw("10_code_clue", screen("TEETH BUT I", "NEVER BITE 10:01"), AMBER,
+     "Exhibit 5: the grabbed cable's riddle about the icon on its socket (any button shows the kept riddles again)")
+draw("11_penalty", screen("WRONG! RESTART", "-15s       09:46"), RED, "A wrong answer anywhere: the time penalty flashes red")
 draw("12_defused", screen("*** DEFUSED ***", "> = AGAIN  09:12"), GREEN, "The end: DEFUSED with the time left (or * * B O O M * * in red)")
 print("wrote", OUT)

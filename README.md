@@ -6,7 +6,7 @@ One player, the **Explorer**, wears a Meta Quest 3. They see their real room thr
 
 The other player, the **Defuser**, sits at a table with the **bomb console**: an Arduino box with a small screen, a knob and buttons. It plugs into a laptop that talks to the headset over Wi-Fi. The Defuser can't see the museum, and the Explorer can't see the console, so they have to talk to each other the whole time.
 
-Together they solve four exhibits, each of which opens a glass case holding a cable, then plug the four cables into the bomb before the timer runs out.
+Together they solve four exhibits, each of which gives the key to the next, then bring four cables from the walls and plug each into the right socket on the bomb before the timer runs out.
 
 | | |
 |---|---|
@@ -40,7 +40,7 @@ Together they solve four exhibits, each of which opens a glass case holding a ca
                                                               UDP 7778                           └──────────────────┘
 ```
 
-- **The Quest runs the whole game** as a standalone app. It reads the room you scanned in the headset's **Space Setup** (walls, doors, furniture) and fits the museum to it: each wing goes on a free stretch of real wall, the bridge on a strip of free floor, the bomb in the open, and the portal windows wherever there's wall left. Nothing is placed in front of furniture or doors, and the real furniture hides any virtual piece behind it (each scanned piece gets an invisible depth box).
+- **The Quest runs the whole game** as a standalone app. It reads the room you scanned in the headset's **Space Setup** (walls, doors, furniture) and fits the museum to it: each wing goes on a free stretch of real wall, the bridge on a strip of free floor, the bomb in the open, and the portal windows wherever there's wall left. Nothing is placed in front of furniture or doors, and real things hide the museum behind them: each scanned piece of furniture gets an invisible depth box, and the headset's live depth sensor hides the museum behind anything else standing in the room, chairs, people and the Explorer's own body included (the room's own walls and floor are left out of that, so wall pieces always show). Two exhibits, the Glass Wall and the Sequence, can also stand **on a table, dresser, bed or couch** when there's one with room in front of it, which keeps the floor clearer. Before a game starts, a layout check makes sure no floor piece touches a wall, furniture, the bridge or another piece.
 - **The laptop runs Bomboo Control**, a Windows app with the bridge inside it. The bridge finds the Arduino on its own, answers the headset's search on the network, relays messages both ways and writes a log of every session. The app shows whether the bomb console, the headset and the game are working, says what to do when they aren't, and has the operator's tools (§6). The bridge also runs on its own as **BombooBridge**, a console program.
 - **The Arduino runs the bomb console's firmware.** It draws each puzzle on the LCD, reads the knob and buttons, and judges anything timing-critical on the board itself, so Wi-Fi delay never matters.
 
@@ -48,7 +48,9 @@ Together they solve four exhibits, each of which opens a glass case holding a ca
 
 The museum is a night-time natural-history museum: marble, brass, dark walnut and glass cases, warm lamps in a moonlit blue gloom. The real room is dimmed and desaturated so the museum's lamps stand out, and during a game **the lights go off**: the real room goes dark apart from a soft pool of light on the exhibit in play (and a dim glow around the Explorer's feet, to walk safely), so the lit exhibit is also where to go. The museum's light is **baked**: each exhibit, the Main Hall and each portal gallery gets its soft bounce light, contact shadows and the glow of its light strips, and the galleries their lamps' full light and shadows. The lamps' direct light stays live, as they switch with the game. Each exhibit stands in a damask-lined niche over a walnut dado, with a museum runner rug in front (and a larger rug under the bomb). Every model, texture and painting is made in code and is an original design. The lettering is **EB Garamond** (SIL Open Font License, its licence is `unity/Bomboo/Assets/Bomboo/Art/Fonts/EBGaramond-OFL.txt`). The headset renders the museum at the Quest 3 panel's own resolution (2100 × 2200 per eye, 4× anti-aliasing) and holds 90 fps throughout.
 
-The sound is made in code too: a quiet theme on celesta, pad and plucked bass that changes with the game (lobby, exploring, the last minute, defused, exploded), and a soft room sound at each wing that only carries a few metres. Its loudness is the headset's own volume, set on the Quest itself.
+The sound is made in code too: a quiet theme on celesta, pad and plucked bass that changes with the game (lobby, exploring, the last minute, defused, exploded) and **grows with the run**, getting fuller and busier with each exhibit solved, and a soft room sound at each wing that only carries a few metres. Its loudness is the headset's own volume, set on the Quest itself.
+
+Small things keep the Explorer safe and oriented: a faint gold ring on the floor marks where they stand, and when they come within 0.6 m of a piece of real furniture its outline lights amber with a small "REAL FURNITURE — mind your step" plaque above it.
 
 ### Repository layout
 
@@ -57,8 +59,10 @@ unity/Bomboo/      Unity 6.3 project: the Quest 3 app (Android, OpenXR, Meta XR 
 bridge/            BombooControl (the operator's Windows app), BombooBridge (the Quest ⇄ Arduino relay) and its tests
 firmware/          Arduino sketches: BombooBomb/ (the game firmware), conformance.txt, probe/, tests/, spikes/
 docs/              design plans, hardware notes, setup guide, screenshots, the Game Design Document
-tools/             docs-pdf (builds the plan PDF), lcd-icons (LCD pixel art), lcd-preview (LCD screen pictures)
+tools/             docs-pdf (builds the plan PDF), lcd-icons (LCD pixel art), lcd-preview (LCD screen pictures), release, robustness
 ```
+
+How the code fits together, file by file, is in **[docs/TECHNICAL.md](docs/TECHNICAL.md)**.
 
 ---
 
@@ -68,7 +72,7 @@ tools/             docs-pdf (builds the plan PDF), lcd-icons (LCD pixel art), lc
 |---|---|
 | **Meta Quest 3** and its 2 controllers | With **Developer Mode** on (needs a Meta developer account) |
 | **Windows laptop** | Runs Bomboo Control; plugged into power |
-| **Bomb console** | Arduino Uno + Seeed Grove Base Shield with a Grove LCD RGB Backlight (16×2, on an I2C port), two rotary knobs (ports A0 and A3), a 3-axis accelerometer for tilt (on an I2C port), 2 buttons (D6, D7), a Grove LED Bar (D8), 2 LEDs (D3, D5) and a buzzer (D4, muted by default). Wiring below. The game adapts to what the board reports |
+| **Bomb console** | Arduino Uno + Seeed Grove Base Shield with a Grove LCD RGB Backlight (16×2, on an I2C port), two rotary knobs (ports A0 and A3), a 3-axis accelerometer for tilt (on an I2C port), 2 buttons (D6, D7), a Grove LED Bar (D8), 2 LEDs (D3, D5) and a buzzer (D4). Wiring below. The game adapts to what the board reports |
 | USB cable | Arduino to laptop |
 | **Wi-Fi the laptop and Quest share** | A laptop hotspot or a small travel router is best: shared or public Wi-Fi often blocks devices from talking to each other |
 | **A room** | At least **3 × 3 m of free floor** (4 × 4 m is better), scanned in the headset's Space Setup **with its furniture**. Plus a table and chair for the Defuser |
@@ -86,7 +90,7 @@ tools/             docs-pdf (builds the plan PDF), lcd-icons (LCD pixel art), lc
 | **D7** | **Button 2** = ▶ | Active HIGH |
 | **D3** | **LED 1** | HIGH = on |
 | **D5** | **LED 2** | HIGH = on |
-| **D4** | **Buzzer** | Muted in the firmware (`BUZ_ENABLED 0`) |
+| **D4** | **Buzzer** | The bomb's clock beeps and the safe's alarm. `BUZ_ENABLED 0` in `Config.h` silences it |
 | *free: D2, A2 port* | *(optional) 2 more buttons* | For the ▲ ▼ of a D-pad; set `BTN_COUNT 4` and their pins in `Config.h`. Nothing needs them |
 
 - Set the shield's **VCC switch to 5V**.
@@ -140,7 +144,7 @@ Build the Quest app:
 
 > Don't apply the Meta Project Setup Tool's fix *"Disable hand pinch detection through OVRInput"*: it crashes Unity 6.3 on startup. **Bomboo → Setup → Apply Known Workarounds** undoes it.
 
-`Bomboo Control.exe` in the repository's top folder is the same app as in the release, but it needs the **.NET 8 Desktop Runtime** (installed with the .NET 8 SDK; otherwise Windows offers the download the first time). §8 explains how to make it again, and how to make a release zip.
+`Bomboo Control.exe` in the repository's top folder is the same app as in the release, and needs nothing installed. §8 explains how to make it again, and how to make a release zip.
 
 ### 3.2 Install the Quest app
 
@@ -164,7 +168,7 @@ The first time you open it, **Windows Firewall** asks about network access: allo
 
 Skip this if you play with the on-screen console, or if the board already shows `BOMBOO v2` when plugged in. **Arduino IDE 2** must be installed, with the **Arduino AVR Boards** (Tools → Board → Boards Manager): Bomboo Control uses its `arduino-cli` to upload.
 
-1. Check `firmware/BombooBomb/Config.h` matches your board: `BTN_COUNT` (2 or 4), `HAS_STRIP` (0 or 1). `BUZ_ENABLED 0` keeps the console silent. Bomboo Control's **Bomb console** tab shows these values.
+1. Check `firmware/BombooBomb/Config.h` matches your board: `BTN_COUNT` (2 or 4), `HAS_STRIP` (0 or 1). `BUZ_ENABLED 0` silences the buzzer. Bomboo Control's **Bomb console** tab shows these values.
 2. Unplug the buzzer's Grove cable while uploading: it can sound while the board resets.
 3. Plug the board in, open Bomboo Control, go to the **Bomb console** tab, pick its port and press **Upload firmware…**. (Or upload `firmware/BombooBomb/BombooBomb.ino` from Arduino IDE 2 as an **Arduino Uno**, then close the IDE: its Serial Monitor locks the port. The Adafruit NeoPixel library is needed only with an LED strip.)
 4. Press **Check the bomb console**. It talks to the board directly, goes through every screen and answer, and must end with `PASSED: all 18 checks`.
@@ -219,15 +223,15 @@ When a light isn't green, its card and the banner say what to do (plug the conso
 - [ ] Bomb console plugged in; its check passed after any firmware change (§3.4)
 - [ ] Arduino IDE closed; Bomboo Control open with all three lights green and **Ready to play!**
 
-**First time?** Pick **Easy** in Bomboo Control (or the wrist menu), and read the rules card below aloud to both players.
+**First time?** Pick **Easy** in Bomboo Control (or the hand menu), and read the rules card below aloud to both players.
 
 > **Explorer**, you're inside a museum at night. A bomb is ticking in the Main Hall. The museum's exhibits are in this room: walk to them for real. You can grab, throw and press things, but you can't see the bomb console.
 >
 > **Defuser**, you have the bomb console: a screen, two knobs, a tilt sensor and two buttons. You can't see the museum.
 >
-> First help the Explorer find the painting that hides the safe: the buzzer beeps faster as they get closer. Then the screen shows the symbol of the wing to open next; describe it, and the Explorer opens that wing with the key. Solve all four exhibits, then tell the Explorer which socket each cable goes in, and it's defused.
+> First help the Explorer find the painting that hides the safe: the radar on your screen fills up as they get closer. Then the screen shows the symbol of the wing to open next; describe it, and the Explorer opens that wing with the key. Solve all four exhibits, then read the Explorer the riddle for each cable they grab: it describes the symbol on its socket.
 >
-> Mistakes cost time. Keep talking!
+> The bomb beeps as each minute passes, more often as time runs down, and ticks through the last minute. Mistakes cost time. Keep talking!
 
 ---
 
@@ -239,7 +243,7 @@ When a light isn't green, its card and the banner say what to do (plug the conso
 - **Poke** buttons and gems with a fingertip (or the controller's tip).
 - **Grab** with the grip button or by pinching; let go to drop or throw.
 - **Walk** for real. Exhibits react when you stand at them.
-- **Wrist menu:** the menu button on the left controller opens it above your left wrist. In the lobby it picks the difficulty (**EASY**, **NORMAL**, **HARD**) and offers **RESUME RUN** after a crash. During a run it has **PAUSE**. It also shows the connection status.
+- **Hand menu:** the menu button (☰) on the left controller, or the left hand's menu pinch, opens a small panel in front of you; poke its buttons with either hand, and press ☰ again to close it. On the main menu it shows **DIFFICULTY** (**EASY**, **NORMAL**, **HARD**, the chosen one in brackets) and **QUIT**. During a game it pauses the game and shows **PAUSED** with **RESUME** and **QUIT GAME** (back to the main menu).
 
 **Defuser (on the bomb console).**
 - **Right knob:** picks a digit (the Safe) or a direction (the Sequence). Its lowest point is the smallest value, its highest the largest.
@@ -259,6 +263,8 @@ When a light isn't green, its card and the banner say what to do (plug the conso
 
 The timer shows on the bomb in the Main Hall and on the LCD. A wrong answer costs **15 s**, shown on both sides at once (a red flash on the LCD, a red "−15" in the museum). In the last minute the timer turns red.
 
+The console's buzzer keeps time too. Each time a minute passes it beeps: once in the first third of the run, twice in the second, three times in the last (the thirds follow each difficulty's full time). Through the last minute it beeps every second, faster in the last 5 s and faster still in the last 2. It's quiet while the game is paused.
+
 ![The console after a wrong answer](docs/screenshots/lcd_11_penalty.png)
  If it reaches 0:00, the bomb explodes and the run is lost.
 
@@ -271,7 +277,7 @@ The timer shows on the bomb in the Main Hall and on the LCD. A wrong answer cost
 When the app starts, the Explorer sees only their room and the **main menu** floating in front of them: the title, **START** and **QUIT**. The museum isn't there yet. The buttons are raised brass keys that glow as a finger comes near; **push one in with a fingertip** (or the controller's tip) and it clicks at the bottom of its travel. If you turn away, the menu comes back in front of you after a moment.
 
 1. The Explorer pokes **START**. The menu looks for the laptop and the bomb console: a laptop icon and a console icon, each with a ring while it's missing and a green tick once found, and one line saying what to do. If both are already there it goes straight on. **BACK** returns to the title.
-2. On the getting-ready page, a headset icon (**YOU**) and a console icon (**DEFUSER**) show who is ready, each with a ring or a green tick. The Explorer can change the difficulty (the button cycles **EASY**, **NORMAL**, **HARD**) and then pokes **READY**. If a game was interrupted, **RESUME** continues it instead.
+2. On the getting-ready page, a headset icon (**YOU**) and a console icon (**DEFUSER**) show who is ready, each with a ring or a green tick. The Explorer can change the difficulty (the button cycles **EASY**, **NORMAL**, **HARD**) and then pokes **READY**.
 3. The Defuser presses any button on the bomb console. The LCD shows `READY! WAIT VR..` until the Explorer is ready too.
 4. The menu shows a circle icon: **the Explorer walks into the glowing circle** on the floor and faces the way its arrow points. The circle is on the free floor nearest the middle of the room, clear of every exhibit and the furniture. The game starts once they've stood in it for a moment, so everyone starts from the same place, with the Main Hall and the bomb straight ahead.
 
@@ -312,11 +318,11 @@ The Safe's wing is open from the start, so the LCD goes straight to the Safe's s
 
 | | |
 |---|---|
-| ![The digital safe found behind a painting](docs/screenshots/02_safe.png) | ![The console during the Safe](docs/screenshots/lcd_03_safe.png) |
+| ![The digital safe found behind a painting](docs/screenshots/02_safe.png) | ![The console's radar while hunting](docs/screenshots/lcd_03b_safe_radar.png) ![The console during the Safe](docs/screenshots/lcd_03_safe.png) |
 
-The Safe has no alcove of its own: it's just **paintings hung round the room** (4 on Easy, 5 on Normal, 6 on Hard), in different places each game, and only one has the safe behind it. They're all gilt-framed with carved corners and a damask mount, in different shapes and pictures, and each stands in its own pool of light while the Safe is being played. They're never hung on a locked wing's shutter, its rails, or the Maat's box and gate.
+The Safe has no alcove of its own: it's just **paintings hung round the room** (4 on Easy, 5 on Normal, 6 on Hard), in different places each game, and only one has the safe behind it. They're all gilt-framed with carved corners and a damask mount, in different shapes and pictures, and each stands in its own pool of light while the Safe is being played. They hang only on bare wall: never behind or above furniture, never on a locked wing's shutter or its rails, never on a cable box.
 
-1. **Find it.** The LCD shows a quiet hint, `BEHIND ART?`, over a closeness bar, and the console's **buzzer beeps like a radar**: slowly when the Explorer is far from the right painting, faster and faster as they get close. The Defuser guides them.
+1. **Find it.** The LCD shows a silent **radar**, `RADAR  far>near` over a meter that fills as the Explorer's head gets closer to the right painting. It makes no sound, so only the Defuser knows; they guide the Explorer ("warmer… colder…").
 2. **Take the painting down.** The Explorer **grabs the painting** and lifts it off its hook (put it on the floor, or hang it back). Behind the right one is a steel **digital safe** with a display and no buttons.
 3. **Enter the code from the console.** The safe needs a **4-digit combination**, one slot at a time in any order. The LCD shows `SAFE   SLOT 2/4` over the digit and the slots, like `[7]  3___`.
    - **The left knob** chooses the slot (min = slot 1, max = slot 4) and **the right knob** its digit (min = 0, max = 9). The safe's display follows them, the chosen slot blinking.
@@ -331,10 +337,10 @@ After four digits the display reads `OPEN`, the door swings open, and **the key 
 |---|---|
 | ![The glass case and the nest on top](docs/screenshots/03_glass_wall.png) | ![The console during the Glass Wall](docs/screenshots/lcd_04_glass_wall.png) |
 
-A tall glass case stands in the wing with the **key inside it**, and on top a **nest** of twigs slides left and right on a brass rail. Marble balls wait on a stand behind the Explorer.
+A tall glass case stands in the wing (or on a table) with the **key inside it**, and on top a **nest** of twigs slides left and right on a brass rail. Marble balls appear on a **ball stand** on the floor nearby, always on clear floor outside the throw ring.
 
 - **The Defuser** sees a light sweeping back and forth across the LCD and the LED Bar, with a target zone marked `[ ]`. Pressing **any button while the light is inside the zone** is a HIT, and a new ball appears on the stand. A press outside the zone is a MISS (no time lost).
-- **The Explorer** grabs a ball and **lobs it into the nest**, like a basketball shot, from **behind the brass line** on the floor. The nest moves faster on harder difficulties (a sweep every 6 s on Easy, 4 s on Normal, 2.8 s on Hard). A ball that misses **breaks** where it lands with a crack: its marble pieces scatter and roll on the floor, lie there about 5 s, then shrink away.
+- **The Explorer** grabs a ball and **lobs it into the nest**, like a basketball shot, from **any side**, as long as they let go of it **outside the glowing amber ring** of dashes round the case (90 cm from it). A ball thrown from inside the ring doesn't count, and the case says "Throw from outside the ring!". The nest moves faster on harder difficulties (a sweep every 6 s on Easy, 4 s on Normal, 2.8 s on Hard). A ball that misses **breaks** where it lands with a crack: its marble pieces scatter and roll on the floor, lie there about 5 s, then shrink away.
 - Each ball in the nest rolls into the **glass tube** at the back. **3 balls** in the tube: its gate opens, the balls drop into the case, knock the key off its perch, and the key slides out into the **tray** at the front.
 - The nest's opening stays wide for about **2 minutes** and narrows near the end. If it closes, a glass dome covers it, the balls in the tube vanish and the count goes back to 0.
 
@@ -344,15 +350,15 @@ A tall glass case stands in the wing with the **key inside it**, and on top a **
 
 | | |
 |---|---|
-| ![The console while memorising](docs/screenshots/lcd_05_sequence_memorise.png) | ![The console during the turns](docs/screenshots/lcd_06_sequence_turn.png) |
+| ![The console while memorising](docs/screenshots/lcd_05_sequence_memorise.png) | ![The console during the turns](docs/screenshots/lcd_06_sequence_turn.png) ![The console's knob hint](docs/screenshots/lcd_06b_sequence_hint.png) |
 
-A carved black stone stands in the wing, with arrow carvings, an "eye" gem and four colour gems (red, blue, green, yellow) on a ledge.
+A carved black stone stands in the wing (or, smaller, on a table), with arrow carvings, an "eye" gem and four colour gems (red, blue, green, yellow) on a ledge.
 
 1. **Memorise.** The Explorer sees a sequence of **directions** carved on the stone (numbered 1, 2, 3…). The Defuser sees a sequence of **colours** on the LCD, also flashed by its backlight. Both read theirs aloud and memorise them. The stone shows only as many carvings as the difficulty needs: **3 of each on Easy, 4 on Normal, 5 on Hard**. The row of progress jewels under the carvings has one jewel per step, so 8 on Normal (4 each) and 10 on Hard.
 2. **Hide.** When both are ready, the Explorer pokes **the eye**. The carvings fade and the LCD hides the colours.
 3. **Take turns.** The two sequences interleave: **colour 1, direction 1, colour 2, direction 2…** Whose turn it is is always clear on both sides:
    - **Explorer's turn:** a blue `YOUR TURN` sign glows over the stone and the gems light up; the LCD says `VR'S TURN` / `WAIT...` on a blue backlight. The Defuser **calls out the colour** and the Explorer **pokes that gem**. The console's buttons do nothing.
-   - **Defuser's turn:** an amber `DEFUSER'S TURN` sign, the gems go dim and do nothing; the LCD says `YOUR TURN`. The Explorer **calls out the direction** and the Defuser enters it: **turn the right knob** to the arrow and press **▶**.
+   - **Defuser's turn:** an amber `DEFUSER'S TURN` sign, the gems go dim and do nothing; the LCD says `YOUR TURN`. The Explorer **calls out the direction** and the Defuser enters it: **turn the right knob** to the arrow and press **▶**. For 2 s of every 5 the LCD's top row reminds them: `RIGHT KNOB  >=OK`.
 
 Acting out of turn is simply ignored. A wrong step costs 15 s and goes back to **Memorise** with the same sequences (new ones on Hard). The full chain powers the stone down, the case beside it opens, and the key is inside.
 
@@ -362,18 +368,19 @@ Acting out of turn is simply ignored. A wrong step costs 15 s and goes back to *
 
 | | |
 |---|---|
-| ![The console browsing answers](docs/screenshots/lcd_07_maat_browse.png) | |
+| ![The console browsing answers](docs/screenshots/lcd_07_maat_browse.png) | ![The console when the time runs out](docs/screenshots/lcd_08_maat_timeup.png) |
 
-This wing is on the floor, shut inside a **steel box** (two halves, with the pyramid symbol on the front); its keyhole is on the sandstone post beside the start. Turned, the box slides apart. Opened, it's a bridge of **5 rows of paired sandstone tiles** over a pit that seems sunk into your floor. In each row **one tile holds and the other crumbles**.
+This wing is on the floor, shut under **steel floor plates** (two halves, with the pyramid symbol on each). Its keyhole is on the sandstone post touching the front of the start platform, facing it, with a large pyramid icon tilted up on top so it reads from standing height. Turned, the plates slide apart. Opened, it's a bridge of **5 rows of paired sandstone tiles** over a pit that seems sunk into your floor, with narrow stone strips between the rows, kept apart from the tiles by a gap. In each row **one tile holds and the other crumbles**.
 
-1. **Stand on the start platform** (it pulses blue). The trial begins only then.
+1. **Stand on the start platform** (it pulses blue). The trial begins only then, and so does its **2-minute countdown**, shown over the question and on the LCD (`T1:59`), red in the last 20 s.
 2. A question floats over the next row on a papyrus tablet (`ROW 1 OF 5` and the question). **The Explorer reads it aloud.** They don't see the answers, and nothing in the headset marks a tile.
-3. **The Defuser tilts the sensor** to see the two answers on the LCD, one per tile, each with its side, **L** or **R**: tilted left shows the left tile's answer, tilted right the right one's.
+3. **The Defuser tilts the console** to see the **two answers** on the LCD, one per tile, each with its side, **L** or **R**: tilted left shows the left tile's answer, tilted right the right one's.
 4. When they agree, the Defuser tells the Explorer its side, and **the Explorer steps onto that tile** ("left" is the Explorer's left, facing along the bridge).
    - **Right tile:** it turns gold, and the next row's question appears.
    - **Wrong tile:** the floor gives way with a crash, the view flashes red, and `YOU FELL!` shows; the LCD says `FELL! RESTART`. **The whole bridge starts again from row 1, with 5 new questions** drawn at random from a pool of over 120, so you can't learn the answers. A fall costs no time, apart from the walk back.
+   - **The 2 minutes run out:** `TIME'S UP!`, the LCD shows `TIME UP! RESTART`, and the trial starts again from row 1 with new questions, as after a fall. Each new attempt gets a fresh 2:00.
 
-Crossing row 5 finishes the trial straight away: there's no walk to the far side. The key appears ahead of the last row.
+Crossing row 5 finishes the trial straight away: there's no walk to the far side. The pit, tiles and strips fade away, and the key lies on the floor ahead of the last row.
 
 > Please stay safe on the bridge: it's virtual, and your real floor is flat, but don't run, and keep the real furniture in mind.
 
@@ -387,13 +394,13 @@ Crossing row 5 finishes the trial straight away: there's no walk to the far side
 |---|---|
 | ![The console showing a cable's socket](docs/screenshots/lcd_10_code_clue.png) | |
 
-The last key opens the **glass cover** over the bomb (its keyhole is on the brass post beside it). As it lifts, **four steel boxes on the walls spring open**, one beside each wing, in different places each game, and each holds a **black cable**, its plug standing inside on a reel. The cables all look the same: nothing on them says where they go. The bomb has four sockets on top, numbered **I II III IV**.
+The last key opens the **glass cover** over the bomb (its keyhole is on the brass post beside it). As it lifts, **four steel boxes on the walls spring open**, one beside each wing, in different places each game, and each holds a **black cable**, its plug standing inside on a reel. The cables all look the same: nothing on them says where they go. The bomb has four sockets on top, each marked with a **symbol** (a moon, a sun, a key, a fish…), 4 drawn at random each game from 12.
 
 1. **The Explorer takes a cable** out of its box and carries it towards the bomb. It reels out behind them like a real cable, drops to the floor and runs along it, and bumps into the room's walls and furniture and the museum's pieces (the bomb, its pedestal and lectern, the ball stand), along its whole length. Plugged in, the plug stays seated in its socket and the cable runs from it over the pedestal's edge down to the floor. **Let go of it anywhere but a socket** and it glides back into its box, reeling in.
-2. The moment it's grabbed, **the LCD shows where it goes**, e.g. `# PAW -> III` over `CABLE 2`: that cable's wing and its socket. Any button shows the hints found so far again.
-3. **The Defuser tells the Explorer** which socket, and **the Explorer pushes the plug into it**.
+2. The moment it's grabbed, **the LCD shows a riddle** about the symbol on its socket, e.g. `TEETH BUT I` / `NEVER BITE` (the key). Each symbol has two riddles, picked at random. Any button shows the riddles found so far again. The Explorer can hold one cable at a time.
+3. **The Defuser reads the riddle out**, they work out the symbol together, and **the Explorer pushes the plug into that socket**.
    - **Right socket:** it clicks in, and the socket's ring turns green.
-   - **Wrong socket:** sparks, the cable pops back out and glides home to its box, and −15 s.
+   - **Wrong socket:** sparks and −15 s. The cable stays in your hand; pull it away and try another socket. Dropped into a wrong socket, it pops out and glides home to its box.
 
 ### Step 8: The end
 
@@ -406,7 +413,9 @@ After about 8 seconds a **results panel** appears in front of the Explorer: cong
 
 ![The results panel](docs/screenshots/00e_menu_results.png) That goes back to the lobby, and a new game has new combinations, sequences, questions and codes.
 
-**If the app crashes or is closed mid-game,** start it again: **RESUME** on the main menu's getting-ready page (or RESUME RUN in the wrist menu, or **Resume the interrupted game** in Bomboo Control) continues from the same exhibit with the same time.
+Going back to the main menu ends the game completely: the next one starts with a fresh museum.
+
+**If the app crashes or is closed mid-game,** start it again and press **Resume the interrupted game** in Bomboo Control: it continues from the same exhibit with the same time.
 
 ### Packing up
 
@@ -423,7 +432,7 @@ After about 8 seconds a **results panel** appears in front of the Explorer: cong
 Keep it open while you play: closing it stops the bridge, and the game pauses until it's back. Across the top are three lights, for the **bomb console**, the **Quest headset** and the **game**, and under them a banner with the one thing to do next. A green light means that part works; an amber or red one says what's wrong under it. If a game was interrupted (the app crashed or was closed), the banner offers **Resume the interrupted game**.
 
 - **Play:** the five puzzles with the current one lit, the time left, the mistakes and the difficulty for the next game. **Pause**/**Resume**, **+1 minute**, **−1 minute** and **Back to the lobby**. On the right, a copy of what the bomb console's screen shows.
-- **Puzzles** (for testing): **Jump to a puzzle** starts a fresh game straight at one of the five, with full time and that puzzle's wing already open, ready to play (no key needed). **Solve it** and **Skip it** finish the current puzzle and open the next one's wing straight away, so it can be played at once. **Act for the Explorer** has that puzzle's actions: lift the safe's painting or touch the safe, throw a ball into the nest, poke the eye or a colour gem, stand on the Maat's start or step on a tile, plug a cable into a socket. **Use an on-screen bomb console** swaps the real board for one in the window, with ◀ ▲ ▼ ▶ and a knob slider.
+- **Puzzles** (for testing): **Jump to a puzzle** starts a fresh game straight at one of the five, with full time and that puzzle's wing already open, ready to play (no key needed). Tick **Start at the key** first to leave the wing locked instead, with its key waiting where the puzzle before leaves it, to try the key and lock too. **Solve it** and **Skip it** finish the current puzzle and open the next one's wing straight away, so it can be played at once. **Act for the Explorer** has that puzzle's actions: lift the safe's painting or touch the safe, throw a ball into the nest, poke the eye or a colour gem, stand on the Maat's start or step on a tile, plug a cable into a socket. **Use an on-screen bomb console** swaps the real board for one in the window, with ◀ ▲ ▼ ▶ and a knob slider.
 - **Bomb console:** the port, firmware, hardware and message statistics, and the firmware's settings from `Config.h`. **Check the bomb console** and **Upload firmware…** (§3.4).
 - **Calibration:** each control of the bomb console (right knob, left knob, tilt sensor) with a live bar. Move it to its lowest point and press **Set min here**, then to its highest and press **Set max here**. The ends are saved on the board, so every session and every laptop uses the same ones and play never changes them. **Reset** forgets them. Do it once for a new board, or if a control stops reaching its first or last value. Uncalibrated, a knob learns its ends from use and the tilt sensor uses ±45°.
 - **Log:** every message and event, live. **Open the log folder** shows the saved logs (`%LOCALAPPDATA%\Bomboo\logs`, one file a day).
@@ -462,18 +471,19 @@ With `--virtual` there are also `press U`/`L`/`R`/`D`, `knob +64`/`knob -64`, an
 
 | Problem | Fix |
 |---|---|
-| Wrist menu: **Laptop: X** | Is Bomboo Control open? Are the Quest and laptop on the same Wi-Fi (the app's top right shows the laptop's address)? Was the firewall allowed on Private networks? On shared Wi-Fi, switch to the laptop hotspot |
+| The main menu keeps looking for the **laptop** | Is Bomboo Control open? Are the Quest and laptop on the same Wi-Fi (the app's top right shows the laptop's address)? Was the firewall allowed on Private networks? On shared Wi-Fi, switch to the laptop hotspot |
 | Bomboo Control: **Can't listen on TCP 7777**, or opening it just brings another copy to the front | Another Bomboo Control or the BombooBridge console window is already open on this laptop. Use that one, or close it and press **Retry** |
 | Bomb console light red: **Not found** | Check the USB cable. Close the Arduino IDE or any other serial monitor (it locks the port). Device Manager → Ports should list the Arduino Uno |
 | Bomb console light amber: **The screen isn't detected** | The board can't reach the LCD on the I2C bus, and the hint under the light says what it found there instead. Plug the LCD's Grove cable into an I2C port (not a D or A port), push it fully home at both ends, and set the shield's VCC switch to 5V. The board looks for the screen every 2 s, so it appears without a restart. (Firmware from before 12 Dec 2026 only looked once, at power-on: update it from the **Bomb console** tab.) | cable |
-| The museum doesn't appear, or the wrist menu says it's waiting for the room layout | Run **Space Setup** in the headset (§3.5), and make sure the app was allowed to use space data (Settings → Privacy → Permissions) |
-| Pieces sit in the wrong place, or in furniture | Redo Space Setup with the furniture marked, then restart the app |
+| The museum doesn't appear, or the menu says it's waiting for the room layout | Run **Space Setup** in the headset (§3.5), and make sure the app was allowed to use space data (Settings → Privacy → Permissions) |
+| Pieces sit in the wrong place, or in furniture | Redo Space Setup with the furniture marked, then restart the app. The headset's log (`adb logcat -s Unity`) has the layout check and a top-down map of the room |
+| A real chair or person doesn't hide the museum | Live depth needs light: turn on more room lights. Things closer than about 20 cm to a wall count as the wall |
 | No portal windows, or only one | They need free wall; a crowded room may not have space. That's expected |
 | LCD shows `LINK LOST` | Bomboo Control was closed or the laptop slept. Open it again; the run resumes |
 | Run paused: "Bomb console disconnected" | The USB cable was bumped. Re-seat it; the run resumes by itself |
 | A button or the knob does nothing | Re-seat its Grove cable. Check `BTN_COUNT` in `Config.h` |
 | The headset went to sleep mid-game | Put it back on; the run is paused while the headset is off |
-| The Explorer feels unwell | **Pause** in Bomboo Control or the wrist menu, and take the headset off for a minute |
+| The Explorer feels unwell | **Pause** in Bomboo Control or with the hand menu (☰), and take the headset off for a minute |
 | Can't find a wing | Describe the symbol's shape, not its name. On a 4-button console, hold ▼ to see it again |
 | The buzzer chirps when the bridge starts | The board was reset (for example after an upload). It goes quiet after about a second; if not, flash the firmware again (§3.4) |
 | LED Bar dark, stuck, or all on | Check its Grove cable is on **D8**, and `HAS_STRIP 1` in `Config.h`. Random segments before the game starts are normal: it shows them at power-up until the board sends its first frame |
@@ -489,10 +499,10 @@ With `--virtual` there are also `press U`/`L`/`R`/`D`, `knob +64`/`knob -64`, an
 dotnet test bridge
 ```
 
-The bridge tests cover Bomboo Control's bridge too. To work on the app, open `bridge/BombooBridge.sln` (BombooBridge, its tests and BombooControl) or run `dotnet run --project bridge/BombooControl`. Then make `Bomboo Control.exe` in the top folder again, from the repository folder:
+The bridge tests cover Bomboo Control's bridge too. To work on the app, open `bridge/BombooBridge.sln` (BombooBridge, its tests and BombooControl) or run `dotnet run --project bridge/BombooControl`. Then make `Bomboo Control.exe` in the top folder again, from the repository folder (self-contained, with its native libraries bundled, or it won't open):
 
 ```powershell
-dotnet publish bridge/BombooControl -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:DebugType=none -o bridge/publish
+dotnet publish bridge/BombooControl -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -o bridge/publish
 ```
 
 ```powershell
@@ -506,7 +516,7 @@ The Unity project's EditMode tests run from **Window → General → Test Runner
 - **Setup → Create P2 Museum Scene:** rebuilds the game scene and all its art from code (`Editor/MuseumSceneBuilder.cs`, `Editor/Art/`).
 - **Setup → Portal Windows and Lamps:** the layer, the URP render feature and the light settings the portal windows need (the scene builder runs it too).
 - **Link → Fake Bomb Console:** an in-editor console and bridge, so Play mode works without the laptop bridge or the board.
-- **Capture Showcase Pictures:** renders the pictures in `docs/screenshots`.
+- **Capture Showcase Pictures:** renders the pictures in `docs/screenshots` (`ShowcaseCapture.Capture`, `CaptureLightsOut` and `CaptureMainMenu` in batch mode). The LCD pictures come from `python tools/lcd-preview/draw_lcd.py`.
 - **Build → Quest APK (dev)** and **Build → Quest APK (release)** (§ "Making a release").
 - **Export Sound Previews:** saves the music and room sounds as WAV files in `unity/Bomboo/Builds/Sounds`, to listen to on the laptop. They're made in code by `Runtime/Core/AudioSynth.cs`.
 
