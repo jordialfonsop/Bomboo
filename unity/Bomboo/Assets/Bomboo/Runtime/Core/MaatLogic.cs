@@ -98,5 +98,15 @@ namespace Bomboo.Core
             for (int r = 0; r < Rows; r++) _rows[r] = MakeRow();
             return StepResult.Fell;
         }
+
+        /// <summary>The trial's time ran out: back to row 1 with new questions (counts as a fall).</summary>
+        public void TimeUp()
+        {
+            if (AllCrossed) return;
+            Picked = -1;
+            Falls++;
+            Current = 0;
+            for (int r = 0; r < Rows; r++) _rows[r] = MakeRow();
+        }
     }
 }

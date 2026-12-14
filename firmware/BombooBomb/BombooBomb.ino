@@ -153,6 +153,10 @@ void handleQuest(char *msg) {
     Quiz::crossed(atoi(f[2]));
   } else if (!strcmp(k, "QUIZ") && n >= 3 && !strcmp(f[1], "FALL")) {
     Quiz::fell(atoi(f[2]));
+  } else if (!strcmp(k, "QUIZ") && n >= 3 && !strcmp(f[1], "TIME")) {
+    Quiz::timeLeft(atol(f[2]));
+  } else if (!strcmp(k, "QUIZ") && n >= 3 && !strcmp(f[1], "TOUT")) {
+    Quiz::timeUp(atoi(f[2]));
   } else if (!strcmp(k, "SAFE") || !strcmp(k, "PULSE") || !strcmp(k, "HITS") || !strcmp(k, "QOPT") || !strcmp(k, "SEQ") || !strcmp(k, "QUIZ") || !strcmp(k, "CODE")) {
     // Exhibit messages: their handlers come with the exhibits (P4).
   } else {

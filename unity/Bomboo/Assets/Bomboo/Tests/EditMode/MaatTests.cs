@@ -13,6 +13,18 @@ namespace Bomboo.Tests
         static readonly IReadOnlyList<MaatQuestion> Bank = QuestionBank.Defaults;
 
         [Test]
+        public void TimeUpSendsTheTrialBackToRowOne()
+        {
+            var maat = new MaatLogic(7, Bank);
+            Assert.AreEqual(MaatLogic.StepResult.Crossed, maat.Step(0, maat.Live.SolidLeft));
+            maat.TimeUp();
+            Assert.AreEqual(0, maat.Current);
+            Assert.AreEqual(1, maat.Falls);
+            Assert.AreEqual("QUIZ,TIME,120", Protocol.QuizTime(120));
+            Assert.AreEqual("QUIZ,TOUT,2", Protocol.QuizTimeUp(2));
+        }
+
+        [Test]
         public void The_default_bank_is_big_enough_and_every_question_fits_the_lcd()
         {
             Assert.GreaterOrEqual(Bank.Count, QuestionBank.Minimum);

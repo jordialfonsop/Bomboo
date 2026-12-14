@@ -9,7 +9,7 @@ namespace Bomboo.Museum
     /// Exhibit 1, the Safe (GAMEPLAY_PLAN §4.1). Once its key opens the Renaissance wing, its alcove shows an
     /// empty frame: the masterpiece has been hidden among the paintings hung round the room (4–6 by difficulty,
     /// at random free wall spots each run), and one of them hides a digital wall safe. The bomb console's buzzer
-    /// is a radar: it beeps faster the closer the Explorer's head is to that painting (SAFE,HUNT, then SAFE,NEAR).
+    /// is a radar: its LCD meter fills the closer the Explorer's head is to that painting (SAFE,HUNT, then SAFE,NEAR); it makes no sound.
     /// The Explorer lifts paintings off the wall; behind the right one the safe shows and the console switches to
     /// the code (SAFE,START): knob A0 sets the digit, knob A1 the slot, ▶ locks it in (SAFE,TRY): wrong −15 s.
     /// The safe has no buttons: it must not be touched. A hand on it sets off its alarm (a siren, a red strobe,
@@ -98,7 +98,7 @@ namespace Bomboo.Museum
             if (Revealed) Bomb?.StartSafe(Logic.Combination.Length, Logic.EnteredDigits());
             else { Bomb?.SafeHunt(); _near = -1; }
             ShowLabel(Revealed ? "Renaissance Art\nThe Defuser enters the code" :
-                "Renaissance Art\nOne painting hides the safe.\nThe Defuser's radar beeps\nfaster as you get close.");
+                "Renaissance Art\nOne painting hides the safe.\nThe Defuser's radar\nknows which one.");
         }
 
         protected override void OnReset()
@@ -116,6 +116,17 @@ namespace Bomboo.Museum
 
         protected override void OnFinished()
         {
+            // Skipped (an operator jump past it): the safe still shows, open, with the next key in it.
+            if (!Revealed)
+            {
+                if (!Real) HangPaintings();
+                if (Real)
+                {
+                    Real.Hide();
+                    Revealed = true;
+                    if (safeRoot) safeRoot.gameObject.SetActive(true);
+                }
+            }
             ShowLabel("Renaissance Art\nSolved");
         }
 

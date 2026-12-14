@@ -52,6 +52,9 @@ namespace Bomboo.Museum
         Walk _walk;
         bool _falling;
         float _dwell, _rowAt = -1, _completeAt = -1, _crack = -1, _redUntil = -1;
+        /// <summary>The trial's time limit, from stepping off the start platform's wait to the far side.</summary>
+        public const float TrialSeconds = 120f;
+        float _trialLeft = -1, _timeUpUntil = -1;
         int _dwellTile = -1, _cracked = -1;
         bool _pending = true;   // the live row's question hasn't gone to the console yet (at the start, after a cross or a fall)
         bool _begun;            // the Explorer has stood on the start platform (after the key, or after a fall)
@@ -179,6 +182,7 @@ namespace Bomboo.Museum
             _pending = true;
             _begun = false;
             _rowAt = _completeAt = _crack = -1;
+            _trialLeft = _timeUpUntil = -1;
             _cracked = -1;
             ResetTiles();
             Debug.Log($"[Bomboo] Maat: pitch {Pitch:F2} m; row 1: \"{Logic.Live.Question.text}\" solid {(Logic.Live.SolidLeft ? "LEFT" : "RIGHT")}");
@@ -195,6 +199,7 @@ namespace Bomboo.Museum
         {
             Logic = null;
             _rowAt = _completeAt = -1;
+            _trialLeft = _timeUpUntil = -1;
             _begun = false;
             ResetTiles();
         }
@@ -204,6 +209,7 @@ namespace Bomboo.Museum
             var row = Logic.Live;
             _pending = false;
             Bomb?.ShowQuizRow(Logic.Current, row.Question.options, row.Left);
+            if (_trialLeft > 0) Bomb?.QuizTime(Mathf.CeilToInt(_trialLeft));   // keeps the console's countdown in step
             Debug.Log($"[Bomboo] Maat: row {Logic.Current + 1} live: \"{row.Question.text}\" ({string.Join(" / ", row.Question.options)}), solid {(row.SolidLeft ? "LEFT" : "RIGHT")}");
         }
 
@@ -220,6 +226,11 @@ namespace Bomboo.Museum
             if (Logic != null && State == ExhibitState.Engaged && !Run.IsPaused)
             {
                 if (_begun && !Logic.AllCrossed && _pending && _rowAt >= 0 && Time.time >= _rowAt) SendRow();
+                if (_begun && !_falling && !Logic.AllCrossed && _trialLeft > 0)
+                {
+                    _trialLeft -= Time.deltaTime;
+                    if (_trialLeft <= 0) TimeUp();
+                }
                 if (!_falling) Watch();
             }
             if (_completeAt > 0 && Time.time >= _completeAt)
@@ -249,7 +260,9 @@ namespace Bomboo.Museum
                 _begun = true;
                 if (_walk == Walk.Returning) { _walk = Walk.Ready; ResetTiles(); }
                 _rowAt = Time.time;
-                Debug.Log("[Bomboo] Maat: on the start platform; the trial begins");
+                _trialLeft = TrialSeconds;
+                Bomb?.QuizTime((int)TrialSeconds);
+                Debug.Log($"[Bomboo] Maat: on the start platform; the trial begins ({TrialSeconds:F0} s)");
                 return;
             }
             _onStart = 0;
@@ -286,14 +299,30 @@ namespace Bomboo.Museum
             else if (result == MaatLogic.StepResult.Fell)
             {
                 Bomb?.QuizFell(r);
+                _trialLeft = -1;   // a fresh 2:00 from the start platform
                 _pending = true;
                 _begun = false;   // back to the start platform, then row 1 with new questions
                 StartCoroutine(Fall(r * 2 + (left ? 0 : 1), walkBack, $"row {r + 1}, the {(left ? "LEFT" : "RIGHT")} tile cracked"));
             }
         }
 
+        /// <summary>The 2 minutes ran out: back to the start platform, row 1 with new questions.</summary>
+        void TimeUp()
+        {
+            int r = Logic.Current;
+            Logic.TimeUp();
+            Bomb?.QuizTimeUp(r);
+            _trialLeft = -1;
+            _pending = true;
+            _begun = false;
+            _timeUpUntil = Time.time + 3f;
+            StartCoroutine(Fall(-1, true, "the 2 minutes ran out"));
+        }
+
         void Reached()
         {
+            _trialLeft = -1;
+            Bomb?.QuizTime(0);
             Debug.Log("[Bomboo] Maat: every row crossed; Maat finds you true");
             _completeAt = Time.time + 1.2f;
         }
@@ -383,18 +412,27 @@ namespace Bomboo.Museum
                 questionBoard.localPosition = Vector3.Lerp(questionBoard.localPosition, target, Time.deltaTime * 3f);
                 if (question)
                     question.text = !engaged ? "" : Logic.AllCrossed ? "Maat finds you true.\nTake the key!" :
-                        show ? $"ROW {Logic.Current + 1} OF 5\n{Wrap(Logic.Live.Question.text, 26)}" : "";
+                        show ? $"ROW {Logic.Current + 1} OF 5   {Clock()}\n{Wrap(Logic.Live.Question.text, 26)}" : "";
             }
 
             if (!label) return;
             if (State == ExhibitState.Done) label.text = "Egypt\nSolved";
             else if (!engaged) label.text = State == ExhibitState.Awake ? "Egypt\nThe Trials of Maat" : "";
+            else if (Time.time < _timeUpUntil) label.text = "<color=#FF4030>TIME'S UP!</color>\nBack to the start:\nnew questions";
             else if (Time.time < _redUntil) label.text = "<color=#FF4030>YOU FELL!</color>\nBack to the start:\nnew questions";
             else if (_walk == Walk.Returning || !_begun) label.text = _walk == Walk.Returning
                 ? "Walk back to the start\nplatform on the blue path"
                 : "Stand on the glowing\nstart platform to begin";
             else if (Logic.AllCrossed) label.text = "Maat finds you true!";
-            else label.text = "Read the question aloud.\nStep on the tile\nthe Defuser names.";
+            else label.text = $"{Clock()}\nRead the question aloud.\nStep on the tile\nthe Defuser names.";
+        }
+
+        /// <summary>The trial's countdown, amber, red in the last 20 s.</summary>
+        string Clock()
+        {
+            if (_trialLeft < 0) return "";
+            int t = Mathf.CeilToInt(_trialLeft);
+            return $"<color={(t <= 20 ? "#FF4030" : "#FFC860")}>TIME {t / 60}:{t % 60:00}</color>";
         }
 
         /// <summary>Breaks a question into lines for the floating board (kept short and centred).</summary>

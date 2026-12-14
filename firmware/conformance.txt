@@ -110,7 +110,7 @@
 > #48,SAFE,NEAR,4
 < ACK,48
 > LCD?
-< LCD,0,BEHIND ART?
+< LCD,0,RADAR  far>near
 < LCD,1,[####.....]10:00
 > #49,SAFE,ALARM
 < ACK,49

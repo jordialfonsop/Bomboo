@@ -948,7 +948,12 @@ namespace Bomboo.EditorTools
             post.localPosition = new Vector3(-0.42f, 0, -MaatExhibit.Platform / 2 - 0.075f);   // against the start platform's front edge, beside the way on
             post.localRotation = Quaternion.Euler(0, 180f, 0);   // its keyhole faces the start platform
             Look.Box("Column", post, Look.Sandstone, new Vector3(0, 0.5f, 0), new Vector3(0.14f, 1.0f, 0.14f), 0.01f);
-            Look.Part("Cap", post, Look.Mesh("Pyramidion", MeshKit.Frustum(new Vector2(0.042f, 0.042f), new Vector2(0.001f, 0.001f), 0.08f, false)), Look.Glow("ObeliskTip", new Color(1f, 0.78f, 0.4f), 0.7f, 0.6f), new Vector3(0, 1.0f, 0));
+            // A sloped lectern head on top with a big pyramid icon tilted up: it reads from standing height and from afar.
+            Look.Box("Head", post, Look.CarvedSandstone, new Vector3(0, 1.03f, 0), new Vector3(0.26f, 0.06f, 0.26f), 0.01f);
+            var tilt = Quaternion.Euler(60f, 0, 0);   // the icon's face points up and toward the start platform
+            var iconAt = new Vector3(0, 1.115f, 0.01f);
+            Look.Box("Lectern", post, Look.Sandstone, iconAt + tilt * new Vector3(0, 0, 0.03f), new Vector3(0.24f, 0.21f, 0.04f), 0.006f).localRotation = tilt;
+            IconPlate("Top Icon", post, NavIcon.Pyramid, iconAt, 0.2f, tilt);
             IconPlate("Icon", post, NavIcon.Pyramid, new Vector3(0, 0.82f, -0.072f), 0.12f);
             KeyLock("Keyhole", post, maat, new Vector3(0, 0.62f, -0.072f));
             // The key comes out on a small sandstone altar on the end platform, within reach of the last row.

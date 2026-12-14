@@ -21,7 +21,7 @@ namespace Bomboo.Net
         public readonly OperatorKind Kind;
         /// <summary>For <see cref="OperatorKind.Time"/>: seconds to add (negative removes). For <see cref="OperatorKind.Goto"/>: the exhibit, 1–5.</summary>
         public readonly int Seconds;
-        /// <summary>For <see cref="OperatorKind.Poke"/>: what the Explorer pokes ("eye", "R", …), for testing from the laptop. For <see cref="OperatorKind.Difficulty"/>: EASY, NORMAL or HARD.</summary>
+        /// <summary>For <see cref="OperatorKind.Poke"/>: what the Explorer pokes ("eye", "R", …), for testing from the laptop. For <see cref="OperatorKind.Difficulty"/>: EASY, NORMAL or HARD. For <see cref="OperatorKind.Goto"/>: "KEY" to start at the wing's key (locked) instead of open.</summary>
         public readonly string Target;
         public OperatorCommand(OperatorKind kind, int seconds = 0, string target = null) { Kind = kind; Seconds = seconds; Target = target; }
         public override string ToString() => Kind switch
@@ -178,6 +178,10 @@ namespace Bomboo.Net
         public static string QuizRow(int row) => Line("QUIZ", "ROW", row);
         public static string QuizOk(int row) => Line("QUIZ", "OK", row);
         public static string QuizFall(int row) => Line("QUIZ", "FALL", row);
+        /// <summary>The Maat trial's countdown: seconds left (0: none).</summary>
+        public static string QuizTime(int seconds) => Line("QUIZ", "TIME", seconds);
+        /// <summary>The Maat trial's countdown ran out on this row.</summary>
+        public static string QuizTimeUp(int row) => Line("QUIZ", "TOUT", row);
 
         /// <summary>"QUIZ,PICK,1": ▶ on option 1.</summary>
         public static bool TryParseQuizPick(Message m, out int option) => m.Is("QUIZ", "PICK") & m.TryInt(2, out option);
@@ -231,7 +235,7 @@ namespace Bomboo.Net
                 case "ENTER": command = new OperatorCommand(OperatorKind.Enter); return true;
                 case "POKE" when m[2].Length > 0: command = new OperatorCommand(OperatorKind.Poke, 0, m[2]); return true;
                 case "TIME" when m.TryInt(2, out var s) && s != 0: command = new OperatorCommand(OperatorKind.Time, s); return true;
-                case "GOTO" when m.TryInt(2, out var n) && n >= 1 && n <= 5: command = new OperatorCommand(OperatorKind.Goto, n); return true;
+                case "GOTO" when m.TryInt(2, out var n) && n >= 1 && n <= 5: command = new OperatorCommand(OperatorKind.Goto, n, m.Count > 3 && m[3] == "KEY" ? "KEY" : null); return true;
                 case "DIFF" when m[2] == "EASY" || m[2] == "NORMAL" || m[2] == "HARD": command = new OperatorCommand(OperatorKind.Difficulty, 0, m[2]); return true;
                 case "SOLVE": command = new OperatorCommand(OperatorKind.Solve); return true;
                 default: return false;

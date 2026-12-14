@@ -176,6 +176,8 @@ namespace Bomboo.Net
         }
         public bool QuizCrossed(int row) => Send(Protocol.QuizOk(row));
         public bool QuizFell(int row) => Send(Protocol.QuizFall(row));
+        public bool QuizTime(int seconds) => Send(Protocol.QuizTime(seconds));
+        public bool QuizTimeUp(int row) => Send(Protocol.QuizTimeUp(row));
 
         public bool StartCode(int length, int count) => Send(Protocol.CodeStart(length, count));
         public bool CodeOk(int cable, string hint, int socket) => Send(Protocol.CodeOk(cable, hint, socket));

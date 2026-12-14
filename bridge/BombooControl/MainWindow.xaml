@@ -135,6 +135,8 @@
             <TextBlock Style="{StaticResource Small}" Margin="0,0,0,8"
                        Text="Starts a fresh game straight at that puzzle, with full time and the earlier display cases open. For trying one puzzle without playing the others."/>
             <WrapPanel x:Name="JumpButtons"/>
+            <CheckBox x:Name="JumpWithKey" Margin="0,8,0,0"
+                      Content="Start at the key: the wing stays locked and its key waits where the puzzle before leaves it (puzzles 2-5)"/>
 
             <TextBlock Text="The current puzzle" Style="{StaticResource Heading}" Margin="0,18,0,6"/>
             <TextBlock x:Name="CurrentPuzzle" Margin="0,0,0,8"/>

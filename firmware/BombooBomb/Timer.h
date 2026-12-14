@@ -8,12 +8,14 @@ namespace Timer {
 bool valid = false;     // a time has been received since the last reset
 bool running = false;
 long msLeft = 0;
+long total = 0;         // the longest time received since the last reset: the run's full length (per difficulty)
 unsigned long last = 0;
 
-void reset() { valid = running = false; msLeft = 0; }
+void reset() { valid = running = false; msLeft = 0; total = 0; }
 
 void sync(long ms) {
   msLeft = ms < 0 ? 0 : ms;
+  if (msLeft > total) total = msLeft;
   valid = running = true;
   last = millis();
 }

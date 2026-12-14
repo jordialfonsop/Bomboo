@@ -69,6 +69,15 @@ public sealed class VirtualBoard : IBoardConnection
     public string QuizPhase { get; private set; } = "WAIT";   // WAIT, BROWSE, CROSSED, FELL
     public int QuizCount { get; private set; }
     public int QuizRow { get; private set; }
+    DateTime? _quizUntil;   // QUIZ,TIME: the trial's deadline
+
+    /// <summary>"T1:59" while the Maat trial's countdown runs, else "".</summary>
+    string QuizClock()
+    {
+        if (_quizUntil is not { } until) return "";
+        int s = Math.Max(0, (int)Math.Ceiling((until - DateTime.UtcNow).TotalSeconds));
+        return $"T{s / 60}:{s % 60:00}";
+    }
     private readonly string[] _quizOpts = new string[4];
     private readonly bool[] _quizLeft = new bool[4];
     private int _quizPicked = -1;
@@ -234,7 +243,7 @@ public sealed class VirtualBoard : IBoardConnection
                 SafeDigits = 0; SafeEntered = ""; _safeTriedSlot = _safeTriedDigit = -1;   // any new screen: the radar and alarm stop
                 SafeHunting = false; SafeNear = 0; _safeAlarmUntil = long.MinValue;
                 if (Mode == "SEQ") { SeqPhase = "WAIT"; SeqColours = ""; }
-                if (Mode == "QUIZ") { QuizPhase = "WAIT"; QuizCount = 0; }
+                if (Mode == "QUIZ") { QuizPhase = "WAIT"; QuizCount = 0; _quizUntil = null; }
                 if (Mode == "CODE") Code.Reset();
                 if (Mode == "PULSE") { PulseConfigured = PulseRunning = false; PulseHits = 0; _gapS = 0; _flashUntil = long.MinValue; }
                 return true;
@@ -289,7 +298,12 @@ public sealed class VirtualBoard : IBoardConnection
                 Say($"QUIZ,PICK,{_quizPicked}");
                 return true;
             case "QUIZ" when f.Length > 2 && f[1] == "OK": QuizRow = ParseInt(f[2]); QuizPhase = "CROSSED"; return true;
-            case "QUIZ" when f.Length > 2 && f[1] == "FALL": QuizRow = ParseInt(f[2]); QuizPhase = "FELL"; return true;
+            case "QUIZ" when f.Length > 2 && f[1] == "FALL": QuizRow = ParseInt(f[2]); QuizPhase = "FELL"; _quizUntil = null; return true;
+            case "QUIZ" when f.Length > 2 && f[1] == "TIME":
+                int secs = ParseInt(f[2]);
+                _quizUntil = secs > 0 ? DateTime.UtcNow.AddSeconds(secs) : null;
+                return true;
+            case "QUIZ" when f.Length > 2 && f[1] == "TOUT": QuizRow = ParseInt(f[2]); QuizPhase = "TIMEUP"; _quizUntil = null; return true;
             case "QUIZ" or "QOPT": return false;
             case "SEQ" when f.Length > 2 && f[1] == "SHOW":
                 SeqColours = f[2].Length > 8 ? f[2][..8] : f[2];
@@ -515,9 +529,10 @@ public sealed class VirtualBoard : IBoardConnection
                     {
                         case "BROWSE":
                             Row(0, $"> {(_quizOpts[qo] ?? "").PadRight(12)} {(_quizLeft[qo] ? 'L' : 'R')}");
-                            Text(0, 1, $"OPT{qo + 1}/{QuizCount} R{QuizRow + 1}");
+                            Text(0, 1, QuizClock() is { Length: > 0 } qc ? $"R{QuizRow + 1} {qc}" : $"OPT{qo + 1}/{QuizCount} R{QuizRow + 1}");
                             break;
-                        case "CROSSED": Row(0, $"ROW {QuizRow + 1} CROSSED!"); break;
+                        case "CROSSED": Row(0, $"ROW {QuizRow + 1} CROSSED!"); Text(0, 1, QuizClock()); break;
+                        case "TIMEUP": Row(0, "TIME UP! RESTART"); Text(0, 1, "FROM ROW 1"); break;
                         case "FELL": Row(0, "FELL! RESTART"); Text(0, 1, "FROM ROW 1"); break;
                         default: Row(0, "TRIALS OF MAAT"); Text(0, 1, "WAITING VR"); break;
                     }
@@ -562,7 +577,7 @@ public sealed class VirtualBoard : IBoardConnection
                     Time();
                     break;
                 case "SAFE" when SafeHunting:
-                    Row(0, "BEHIND ART?");
+                    Row(0, "RADAR  far>near");
                     Text(0, 1, "[" + new string('#', SafeNear).PadRight(9, '.') + "]");
                     Time();
                     break;

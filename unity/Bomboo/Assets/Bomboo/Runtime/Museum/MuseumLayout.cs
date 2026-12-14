@@ -52,8 +52,10 @@ namespace Bomboo.Museum
             public float PortalGap;
             /// <summary>Furniture or a door in front: hard to reach.</summary>
             public bool Blocked;
-            /// <summary>Blocked only by furniture in front (a desk under it): still fine for a painting, which hangs above it.</summary>
+            /// <summary>Blocked only by furniture in front (a desk under it).</summary>
             public bool OnlyFurniture;
+            /// <summary>Bare wall: no furniture anywhere in front of a painting's width, from the wall out to 0.5 m.</summary>
+            public bool Empty;
             public Vector3 Right => Rot * Vector3.right;
             /// <summary>A real spot (a plan's unfilled entry is all zeros).</summary>
             public bool Valid => Rot.x != 0 || Rot.y != 0 || Rot.z != 0 || Rot.w != 0;
@@ -125,7 +127,7 @@ namespace Bomboo.Museum
             // Paintings: clear of every steel shutter (its half-width + a painting's), then looser spacing if short.
             foreach (var (extra, spacing) in new[] { (0.2f, 1.0f), (0.1f, 0.8f), (0f, 0.7f) })
             {
-                var pool = free.FindAll(w => (!HasShutter(w.NearWing) || w.WingGap > ShutterClearS + 0.35f + extra) && used.TrueForAll(u => Vector3.Distance(u, w.Pos) > 0.9f));
+                var pool = free.FindAll(w => w.Empty && (!HasShutter(w.NearWing) || w.WingGap > ShutterClearS + 0.35f + extra) && used.TrueForAll(u => Vector3.Distance(u, w.Pos) > 0.9f));
                 for (int k = pool.Count - 1; k > 0; k--) { int j = rng.Next(k + 1); (pool[k], pool[j]) = (pool[j], pool[k]); }
                 foreach (var w in pool)
                 {
@@ -134,13 +136,13 @@ namespace Bomboo.Museum
                 }
                 if (plan.Paintings.Count >= paintings) break;
             }
-            // A crowded room: the paintings must still hang (the Safe can't be played without them). Over furniture
-            // too (a painting above a desk), nearer the windows and the cable boxes, never on a puzzle.
+            // A crowded room: the paintings must still hang (the Safe can't be played without them): nearer the windows,
+            // the cable boxes and the wings' shutters, but always on bare wall (never behind furniture), never on a puzzle.
             if (plan.Paintings.Count < paintings)
             {
-                var more = WallSpots.FindAll(w => (!w.Blocked || w.OnlyFurniture) && w.PortalGap > 0.6f && ClearOfPieces(w)
-                                                  && (!HasShutter(w.NearWing) || w.WingGap > ShutterClearS + 0.3f));
-                foreach (var (spacing, fromBox) in new[] { (0.8f, 0.7f), (0.65f, 0.5f) })
+                var more = WallSpots.FindAll(w => w.Empty && w.PortalGap > 0.6f && ClearOfPieces(w)
+                                                  && (!HasShutter(w.NearWing) || w.WingGap > ShutterClearS + 0.2f));
+                foreach (var (spacing, fromBox) in new[] { (0.8f, 0.7f), (0.65f, 0.5f), (0.55f, 0.4f) })
                 {
                     for (int k = more.Count - 1; k > 0; k--) { int j = rng.Next(k + 1); (more[k], more[j]) = (more[j], more[k]); }
                     foreach (var w in more)
@@ -927,6 +929,10 @@ namespace Bomboo.Museum
                     bool hard = space.NearDoor(pos, 0.35f) || onBridge(front) || onBridge(pos + normal * 0.15f);
                     spot.Blocked = hard || !space.Free(front);
                     spot.OnlyFurniture = spot.Blocked && !hard;
+                    spot.Empty = !hard;
+                    foreach (float o in new[] { 0.08f, 0.25f, 0.5f })
+                    foreach (float x in new[] { -0.35f, 0f, 0.35f })
+                        if (space.InFurniture(pos + normal * o + right * x, 0.05f)) spot.Empty = false;
                     WallSpots.Add(spot);
                 }
             }

@@ -1,11 +1,14 @@
-// The buzzer (D4) and the two single LEDs (D3, D5), used only by the Safe (GAMEPLAY_PLAN §4.1):
-//   - the radar while the Explorer looks for the painting that hides the safe (SAFE,NEAR,<1-9>): a short beep,
-//     slow when far (1.4 s apart at 1), fast when close (0.2 s apart at 9); 0 = quiet;
-//   - the alarm when the Explorer touches the safe (SAFE,ALARM): 2.5 s of a pulsing buzz with both LEDs flashing.
+// The buzzer (D4) and the two single LEDs (D3, D5):
+//   - the Safe's radar (SAFE,NEAR,<1-9>) is silent: only the LCD's meter shows it, so the Explorer hears no hint;
+//   - the alarm when the Explorer touches the safe (SAFE,ALARM): 2.5 s of a pulsing buzz with both LEDs flashing;
+//   - the bomb's clock: each minute that passes, 1 short beep in the run's first third, 2 in the second, 3 in the
+//     last (thirds of the run's full length, so every difficulty gets the same build-up); in the last minute a beep
+//     every second, every 0.22 s in the last 5 s and every 0.11 s in the last 2. Quiet while the timer is stopped.
 // Nothing else ever sounds (SND is still ignored). With BUZ_ENABLED 0 the buzzer stays silent and the LEDs still flash.
 // Driven with digitalWrite only (the Grove buzzer sounds while its pin is HIGH), so Timer2 stays free.
 #pragma once
 #include "Config.h"
+#include "Timer.h"
 
 namespace Buzzer {
 
@@ -42,7 +45,40 @@ void silence() {
   leds(false);
 }
 
-uint16_t interval() { return 1400 - (uint16_t)(level - 1) * 150; }
+long lastMinute = -1;               // the bomb clock's whole minutes left at the last look (-1: not started)
+uint8_t pips = 0;                   // minute beeps still to sound
+unsigned long nextPip = 0;
+
+/// The bomb clock's beeps (see the top). Called only when no alarm sounds.
+void clockBeeps(unsigned long now) {
+  if (!Timer::valid || !Timer::running || Timer::msLeft <= 0) { lastMinute = -1; pips = 0; return; }
+  long ms = Timer::msLeft;
+  if (ms <= 60000L) {
+    uint16_t gap = ms > 5000 ? 1000 : ms > 2000 ? 220 : 110;
+    if (!sounding && (long)(now - nextBeep) >= 0) {
+      out(true);
+      beepOff = now + (ms > 5000 ? 45 : 30);
+      nextBeep = now + gap;
+    }
+    lastMinute = 0;
+    return;
+  }
+  long m = (ms + 59999L) / 60000L;
+  if (lastMinute < 0 || m > lastMinute) { lastMinute = m; return; }   // a new run, or time given back
+  if (m < lastMinute) {
+    lastMinute = m;
+    long total = Timer::total > 0 ? Timer::total : ms;
+    long gone = total - ms;
+    pips = gone * 3 < total ? 1 : gone * 3 < total * 2 ? 2 : 3;
+    nextPip = now;
+  }
+  if (pips && !sounding && (long)(now - nextPip) >= 0) {
+    out(true);
+    beepOff = now + 60;
+    nextPip = now + 220;
+    pips--;
+  }
+}
 
 void update() {
   unsigned long now = millis();
@@ -52,17 +88,9 @@ void update() {
     leds(on);
     return;
   }
-  if (alarmUntil) { alarmUntil = 0; leds(false); }
-  if (level > 0) {
-    if (sounding && now >= beepOff) out(false);
-    if (!sounding && (long)(now - nextBeep) >= 0) {
-      out(true);
-      beepOff = now + BEEP_MS;
-      nextBeep = now + interval();
-    }
-    return;
-  }
-  if (sounding) out(false);
+  if (alarmUntil) { alarmUntil = 0; leds(false); out(false); }
+  if (sounding && (long)(now - beepOff) >= 0) out(false);
+  clockBeeps(now);
 }
 
 }  // namespace Buzzer

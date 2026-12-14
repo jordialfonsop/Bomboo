@@ -1,6 +1,6 @@
 // Exhibit 1, the Safe (GAMEPLAY_PLAN §4.1). First the hunt (SAFE,HUNT): the Explorer looks for the painting that
 // hides the safe; SAFE,NEAR,<0-9> sets the buzzer's radar (Buzzer.h), and the LCD shows how close they are:
-//   BEHIND ART?
+//   RADAR  far>near   (silent: no beeps)
 //   [#####....] 14:59
 // SAFE,ALARM (the Explorer touched the safe): 2.5 s of "DON'T TOUCH IT!" in red, the alarm and the LEDs flashing.
 // Then the digits (SAFE,START): two knobs. The right knob picks the digit (10 bands with hysteresis),
@@ -107,7 +107,7 @@ void draw() {
     return;
   }
   if (hunting) {
-    Lcd::textP(0, 0, F("BEHIND ART?"));
+    Lcd::textP(0, 0, F("RADAR  far>near"));   // the meter: how close the Explorer is to the safe
     char bar[12];
     bar[0] = '[';
     for (uint8_t i = 0; i < 9; i++) bar[1 + i] = i < Buzzer::level ? '#' : '.';

@@ -16,6 +16,7 @@ public sealed record OperatorCommand(OperatorKind Kind, string? QuestLine = null
           skip             Skip the current exhibit (in the lobby: start a run)
           solve            Solve the current exhibit, as if the players had
           goto 3           Start a fresh run straight at exhibit 1-5 (debugging one puzzle)
+          goto 3 key       The same, but the wing stays locked: its key waits where the puzzle before leaves it
           diff easy        Difficulty for the next run: easy, normal or hard
           enter            Count the Explorer as in the current wing
           poke eye         Poke a part of the current exhibit (testing: eye, R, B, G, Y, hit, L, end, P23, …)
@@ -43,7 +44,8 @@ public sealed record OperatorCommand(OperatorKind Kind, string? QuestLine = null
             case "solve": return new(OperatorKind.ToQuest, "OP,SOLVE");
             case "goto":
                 if (arg is null || !int.TryParse(arg, out var n) || n < 1 || n > 5) return new(OperatorKind.Error, Error: "Usage: goto 1..5 (1 Safe, 2 Glass Wall, 3 Sequence, 4 Maat, 5 Finale)");
-                return new(OperatorKind.ToQuest, $"OP,GOTO,{n}");
+                bool key = parts.Length > 2 && parts[2].Equals("key", StringComparison.OrdinalIgnoreCase);
+                return new(OperatorKind.ToQuest, key && n > 1 ? $"OP,GOTO,{n},KEY" : $"OP,GOTO,{n}");
             case "diff" or "difficulty":
                 var level = arg?.ToUpperInvariant();
                 if (level is not ("EASY" or "NORMAL" or "HARD")) return new(OperatorKind.Error, Error: "Usage: diff easy|normal|hard");

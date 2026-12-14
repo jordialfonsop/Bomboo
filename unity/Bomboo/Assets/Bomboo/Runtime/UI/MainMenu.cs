@@ -150,7 +150,6 @@ namespace Bomboo.UI
                     if (!run.ExplorerReady) Button(0, "READY", game.ExplorerPressedStart);   // once pushed, the tick on YOU says so
                     if (!run.ExplorerReady)
                         Button(1, run.Difficulty.ToString().ToUpperInvariant(), () => game.SetDifficulty(Next(run.Difficulty)));
-                    if (game.PendingResume != null) Button(2, "RESUME", game.ResumeSaved);
                     Button(3, "BACK", () => { _page = Page.Title; Play(UiSound.Back); });
                     break;
             }

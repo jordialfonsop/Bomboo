@@ -536,7 +536,9 @@ public partial class MainWindow : Window
         int n = (int)((FrameworkElement)sender).Tag;
         var s = _bridge.Host?.GameState;
         if (s?.IsRunning == true && MessageBox.Show(this, $"End the current game and start a new one at puzzle {n}, {QuestState.Exhibits[n - 1].Title}?", "Bomboo Control", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
-        Say(_bridge.Command($"goto {n}"));   // the game opens that puzzle's wing by itself, ready to play
+        // The game opens that puzzle's wing by itself, ready to play; or, with "Start at the key", leaves it locked and
+        // puts its key where the puzzle before leaves it, to try the key and the lock too.
+        Say(_bridge.Command(JumpWithKey.IsChecked == true && n > 1 ? $"goto {n} key" : $"goto {n}"));
     }
 
     private void Plug_Click(object sender, RoutedEventArgs e) =>

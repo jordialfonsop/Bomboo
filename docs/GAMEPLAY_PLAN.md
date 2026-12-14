@@ -88,7 +88,7 @@ All LCD mockups are exactly 16 characters. `ⓘ` = custom glyph, `14:59` = the t
 | | Detail |
 |---|---|
 | Puzzle | **4 digits, 0–9** (*default*), generated from the seed, no repeats next to each other |
-| The hunt | No alcove: just the paintings (the hint `BEHIND ART?` is on the console's LCD). **4/5/6 paintings** (Easy/Normal/Hard) hang on the room's walls at random places from the seed, kept clear of the wings, the bridge, the hall and each other; only one hides the safe. All look alike (gilt frames, carved corners, a damask mount) in varied shapes and pictures, each in its own pool of light while the Safe is played. The console's **buzzer is a radar** (`SAFE,NEAR,<0-9>` by the head's distance to that painting): a beep every ~1.2 s far away down to ~0.12 s in front of it, with a closeness bar on the LCD |
+| The hunt | No alcove: just the paintings (the console's LCD shows a silent radar, `RADAR  far>near` over a closeness meter). **4/5/6 paintings** (Easy/Normal/Hard) hang on the room's walls at random places from the seed, kept clear of the wings, the bridge, the hall and each other; only one hides the safe. All look alike (gilt frames, carved corners, a damask mount) in varied shapes and pictures, each in its own pool of light while the Safe is played. The console's **buzzer is a radar** (`SAFE,NEAR,<0-9>` by the head's distance to that painting): a beep every ~1.2 s far away down to ~0.12 s in front of it, with a closeness bar on the LCD |
 | Explorer | **Grabs a painting** and lifts it off its hook (it stays where it's let go). Behind the right one: a steel **digital safe** with a display and no buttons. The display follows the knobs (the chosen slot blinks). When the slot shows the right digit, **that digit turns green on the display, the status lamp glows green** and it ticks (only the Explorer sees it). They call "stop!" |
 | Alarm | Touching the safe (a hand or fingertip from 5 cm in front of its door to inside it) → **−15 s**, siren, red beacon in VR; `SAFE,ALARM` → the LCD shows `DON'T TOUCH IT!` / `SAFE ALARM` on red, LEDs flash, the buzzer sounds. Then 3 s grace |
 | Defuser | Two knobs: the **left knob picks the slot** (1–4, min to max) and the **right knob the digit** (0–9, min to max); the digit changes on the LCD and in VR at once. Presses **▶** to lock that slot's digit in. Slots go in any order |
@@ -106,7 +106,7 @@ SAFE   DIGIT 2/4         ← after 2 correct: "37" shown in the code field
 
 | Message | Direction | Meaning |
 |---|---|---|
-| `SAFE,HUNT` | Q→A | The hunt: `BEHIND ART?` over the closeness bar, the radar starts |
+| `SAFE,HUNT` | Q→A | The hunt: `RADAR  far>near` over the closeness meter (silent) |
 | `SAFE,NEAR,<0-9>` | Q→A | The radar's level (0 = silent) |
 | `SAFE,ALARM` | Q→A | The safe was touched |
 | `SAFE,START,4` | Q→A | The safe is found: enter safe mode, 4 digits (after a reconnect: `SAFE,START,4,37` with the digits already entered); the board answers with `DIAL` |

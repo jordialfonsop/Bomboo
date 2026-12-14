@@ -630,18 +630,6 @@ namespace Bomboo.EditorTools
             for (int s = 0; s < 4; s++) { finale.sockets[s] = sockets[s]; finale.socketLamps[s] = socketLamps[s]; }
             finale.socketIcons = socketIcons;
 
-            // The status board on a brass stand behind the bomb.
-            Look.Part("Board Stand", hall, Look.Mesh("BoardStand", MeshKit.Cylinder(0.01f, 0.92f, 1.34f, 12)), Look.Brass, new Vector3(0, 0, 0.19f));
-            var board = new GameObject("Status Board").transform;
-            board.SetParent(hall, false);
-            board.localPosition = new Vector3(0, 1.48f, 0.19f);
-            Look.Box("Glass", board, Look.Glass("BoardGlass", new Color(0.03f, 0.04f, 0.06f, 0.82f), 0.9f), Vector3.zero, new Vector3(0.62f, 0.28f, 0.01f), 0.003f);
-            Look.Part("Frame", board, Look.Mesh("BoardFrame", MeshKit.Sweep(MeshKit.Rect(0.62f, 0.28f), new[] { new Vector2(0, 0.0f), new Vector2(0.006f, 0.01f), new Vector2(0.014f, 0.012f), new Vector2(0.02f, 0f) })),
-                Look.Brass, new Vector3(0, 0, -0.005f));
-            display.board = Look.Text("Status Text", board, new Vector3(0, 0, -0.007f), Quaternion.identity, "", 0.019f, Cream, TextAlignmentOptions.Center, 0.58f);
-            display.board.rectTransform.sizeDelta = new Vector2(0.58f, 0.26f);
-            display.board.overflowMode = TextOverflowModes.Truncate;
-
             Rug("Hall Rug", hall, Vector3.zero, 1.7f, 1.7f);
             var hallLight = Spot("Hall Spotlight", hall, new Vector3(0, 2.4f, -0.35f), Quaternion.Euler(78f, 0, 0), 46f, new Color(1f, 0.82f, 0.6f));
             hallLight.intensity = 2.5f;
@@ -904,33 +892,32 @@ namespace Bomboo.EditorTools
 
         // ---------- The wrist menu ----------
 
-        /// <summary>The wrist menu on the left hand anchor (controller or hand): dark glass in a brass frame, brass buttons.</summary>
+        /// <summary>
+        /// The hand menu (☰ on the left controller or the left hand's menu pinch): a small panel that opens in front
+        /// of the Explorer, dark glass in a brass frame, a title and four brass buttons (see WristMenu).
+        /// </summary>
         static void BuildWristMenu(OVRCameraRig rig)
         {
-            var root = new GameObject("Wrist Menu");
+            var root = new GameObject("Pause Menu");
             root.transform.SetParent(rig.leftHandAnchor, false);
             var menu = root.AddComponent<Bomboo.UI.WristMenu>();
             var panel = new GameObject("Panel").transform;
             panel.SetParent(root.transform, false);
             menu.panel = panel;
-            Look.Box("Background", panel, Look.Glass("MenuGlass", new Color(0.03f, 0.04f, 0.06f, 0.88f), 0.9f), new Vector3(0, 0, 0.004f), new Vector3(0.34f, 0.17f, 0.004f), 0.002f);
-            Look.Part("Frame", panel, Look.Mesh("MenuFrame", MeshKit.Sweep(MeshKit.Rect(0.34f, 0.17f), new[] { new Vector2(0, 0.0f), new Vector2(0.003f, 0.004f), new Vector2(0.007f, 0f) })), Look.Brass, new Vector3(0, 0, 0.002f));
-            menu.info = Look.Text("Info", panel, new Vector3(0, 0.03f, 0), Quaternion.identity, "", 0.011f, Cream, TextAlignmentOptions.TopLeft, 0.32f, sans: true);
-            menu.info.rectTransform.sizeDelta = new Vector2(0.32f, 0.085f);   // ends above the buttons
-            menu.info.enableAutoSizing = true;   // the debug page's longer text shrinks rather than running into them
-            menu.info.fontSizeMin = menu.info.fontSize * 0.6f;
-            menu.info.fontSizeMax = menu.info.fontSize;
+            Look.Box("Background", panel, Look.Glass("MenuGlass", new Color(0.03f, 0.04f, 0.06f, 0.9f), 0.9f), new Vector3(0, 0, 0.004f), new Vector3(0.3f, 0.16f, 0.004f), 0.002f);
+            Look.Part("Frame", panel, Look.Mesh("PauseFrame", MeshKit.Sweep(MeshKit.Rect(0.3f, 0.16f), new[] { new Vector2(0, 0.0f), new Vector2(0.003f, 0.004f), new Vector2(0.007f, 0f) })), Look.Brass, new Vector3(0, 0, 0.002f));
+            menu.info = Look.Text("Title", panel, new Vector3(0, 0.042f, 0), Quaternion.identity, "PAUSED", 0.026f, Cream, TextAlignmentOptions.Center, 0.28f);
+            menu.info.rectTransform.sizeDelta = new Vector2(0.28f, 0.05f);
+            // Four brass buttons: EASY / NORMAL / HARD / QUIT on the main menu, RESUME and QUIT GAME (the outer two) in a game.
+            menu.buttons = new Transform[4];
+            menu.labels = new TMPro.TMP_Text[4];
             for (int i = 0; i < 4; i++)
             {
-                var x = -0.12f + i * 0.08f;
-                var b = Look.Box($"Button {i + 1}", panel, Look.Brass, new Vector3(x, -0.058f, -0.006f), new Vector3(0.068f, 0.03f, 0.012f), 0.004f);
+                var x = -0.105f + i * 0.07f;
+                var b = Look.Box($"Button {i + 1}", panel, Look.Brass, new Vector3(x, -0.03f, -0.008f), new Vector3(0.064f, 0.05f, 0.016f), 0.005f);
                 menu.buttons[i] = b;
-                menu.labels[i] = Look.Text($"Button {i + 1} Label", panel, new Vector3(x, -0.058f, -0.0125f), Quaternion.identity, "", 0.0085f, Ink, TextAlignmentOptions.Center, 0.066f, FontStyles.Bold, sans: true);
+                menu.labels[i] = Look.Text($"Button {i + 1} Label", panel, new Vector3(x, -0.03f, -0.0165f), Quaternion.identity, "", 0.0085f, Ink, TextAlignmentOptions.Center, 0.062f, FontStyles.Bold, sans: true);
             }
-            var corner = new GameObject("Secret Corner").transform;
-            corner.SetParent(panel, false);
-            corner.localPosition = new Vector3(0.16f, 0.075f, -0.005f);
-            menu.secretCorner = corner;
         }
     }
 }

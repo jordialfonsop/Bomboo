@@ -3,7 +3,8 @@
 //     RED BLU GRN YEL
 //     MEMORISE!  14:59
 //   Execute (SEQ,HIDE, then SEQ,TURN,<VR|ARD>,<step>,<total>): whose turn and the step; the directions below.
-//     With 4 buttons each press is a direction; with 2 (today) the right knob picks one, shown in [ ], and ▶ enters it.
+//     With 4 buttons each press is a direction; with 2 (today) the right knob picks one, shown in [ ], and ▶ enters it;
+//     the top row then says so ("RIGHT KNOB  >=OK") for 2 s of every 5.
 //     YOUR TURN    4/8
 //      ▲[◀]▶ ▼   14:59
 //   In the Explorer's turn the buttons do nothing and the arrows are replaced by "WAIT...":
@@ -36,6 +37,7 @@ const uint8_t ARROW_GLYPHS[8][8] PROGMEM = {
 Phase phase = WAIT;
 char colours[MAX_LEN + 1] = "";
 bool vrTurn = true;
+unsigned long turnAt = 0;           // when the Defuser's turn began (the knob hint comes and goes after it)
 uint8_t step = 0, total = 0;
 unsigned long shownAt = 0, lastEntry = 0;
 bool everEntered = false;
@@ -64,6 +66,7 @@ void hide() {
 
 void turn(bool vr, int s, int t) {
   if (phase != EXEC) hide();
+  if (vr != vrTurn || s != step) turnAt = millis();
   vrTurn = vr;
   step = s;
   total = t;
@@ -121,7 +124,11 @@ void draw(uint8_t &r, uint8_t &g, uint8_t &b) {
     }
     case EXEC: {
       char row[17];
-      if (total > 0) snprintf(row, sizeof row, "%-11s%d/%d", vrTurn ? "VR'S TURN" : "YOUR TURN", step + 1, total);
+      // In the Defuser's turn the top row shows how to play for 2 s of every 5 (after the first 3 s): the right
+      // knob picks the arrow, ▶ enters it.
+      bool hint = !vrTurn && BTN_COUNT < 4 && millis() - turnAt >= 3000 && (millis() - turnAt) % 5000 >= 3000;
+      if (hint) strcpy(row, "RIGHT KNOB  >=OK");
+      else if (total > 0) snprintf(row, sizeof row, "%-11s%d/%d", vrTurn ? "VR'S TURN" : "YOUR TURN", step + 1, total);
       else strcpy(row, vrTurn ? "VR'S TURN" : "YOUR TURN");
       Lcd::text(0, 0, row);
       if (vrTurn) { Lcd::textP(0, 1, F("WAIT...")); r = 0; g = 60; b = 255; break; }

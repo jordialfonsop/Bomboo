@@ -177,10 +177,11 @@ namespace Bomboo.Core
             if (cmd.Kind == OperatorKind.Goto)
             {
                 if (Logic.Phase == RunPhase.Connecting) { Debug.Log("[Bomboo] Run: can't jump to a puzzle before the bomb console is connected"); return; }
-                Debug.Log($"[Bomboo] Run: operator jumps to exhibit {cmd.Seconds} ({Exhibits.Order[cmd.Seconds - 1]})");
+                bool withKey = cmd.Target == "KEY" && cmd.Seconds > 1;
+                Debug.Log($"[Bomboo] Run: operator jumps to exhibit {cmd.Seconds} ({Exhibits.Order[cmd.Seconds - 1]}){(withKey ? ", locked: its key waits where the one before leaves it" : "")}");
                 PendingResume = null;
                 foreach (var e in exhibits) if (e != null) e.ResetExhibit();
-                _openNext = true;
+                _openNext = !withKey;
                 Logic.JumpTo(cmd.Seconds - 1);
                 return;
             }

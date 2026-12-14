@@ -351,12 +351,12 @@ public class VirtualBoardTests
         b.WriteLine("#4,SAFE,HUNT");
         b.WriteLine("#5,SAFE,NEAR,7");
         Assert.Equal(7, b.SafeNear);
-        Assert.Equal(["BEHIND ART?     ", "[#######..]10:00"], b.LcdRows());
+        Assert.Equal(["RADAR  far>near ", "[#######..]10:00"], b.LcdRows());
         b.WriteLine("#6,SAFE,ALARM");
         Assert.Equal(["DON'T TOUCH IT! ", "SAFE ALARM 10:00"], b.LcdRows());
         Assert.Equal((255, 0, 0), b.Backlight);
         now = 2600;                                      // the alarm lasts 2.5 s
-        Assert.Equal("BEHIND ART?     ", b.LcdRows()[0]);
+        Assert.Equal("RADAR  far>near ", b.LcdRows()[0]);
         b.WriteLine("#7,SAFE,START,4");                  // found: the radar stops, the digits start
         Assert.False(b.SafeHunting);
         Assert.Equal(0, b.SafeNear);

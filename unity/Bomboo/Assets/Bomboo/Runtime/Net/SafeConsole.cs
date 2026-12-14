@@ -99,7 +99,7 @@ namespace Bomboo.Net
         public string[] Rows(string timer, long nowMs = long.MinValue)
         {
             if (Alarm(nowMs)) return new[] { "DON'T TOUCH IT! ", "SAFE ALARM".PadRight(11) + timer };
-            if (Hunting) return new[] { "BEHIND ART?     ", ("[" + new string('#', Near).PadRight(9, '.') + "]").PadRight(11) + timer };
+            if (Hunting) return new[] { "RADAR  far>near ", ("[" + new string('#', Near).PadRight(9, '.') + "]").PadRight(11) + timer };
             var top = Done ? "SAFE   OPEN!" : $"SAFE   SLOT {Slot + 1}/{Digits}";
             var bottom = $"[{(Digit < 0 ? " " : Digit.ToString())}]  {Entered}".PadRight(11).Substring(0, 11) + timer;
             return new[] { top.PadRight(16).Substring(0, 16), bottom.PadRight(16).Substring(0, 16) };
