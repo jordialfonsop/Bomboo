@@ -50,6 +50,7 @@ public sealed class BridgeService : IDisposable
         try
         {
             _host = new BridgeHost(TcpPort, DiscoveryPort, connect, _log, board);
+            _host.Relay.Muted = BuzzerMuted;
             StartError = null;
             _log.Event($"Bomboo Control: bridge started ({(board is null ? "looking for the bomb console on the USB ports" : "on-screen console")}). This laptop: {string.Join(", ", LocalAddresses())}");
             return true;
@@ -63,6 +64,26 @@ public sealed class BridgeService : IDisposable
             return false;
         }
     }
+
+    /// <summary>The bomb console's buzzer muted (kept between runs of Bomboo Control).</summary>
+    public bool BuzzerMuted
+    {
+        get => File.Exists(MuteFile);
+        set
+        {
+            try
+            {
+                if (value) { Directory.CreateDirectory(Path.GetDirectoryName(MuteFile)!); File.WriteAllText(MuteFile, "muted"); }
+                else if (File.Exists(MuteFile)) File.Delete(MuteFile);
+            }
+            catch (IOException) { /* still muted for this session */ }
+            _host?.Relay.SetMuted(value);
+            _log.Event(value ? "Bomboo Control: buzzer muted." : "Bomboo Control: buzzer on.");
+        }
+    }
+
+    private static readonly string MuteFile =
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Bomboo", "buzzer-muted");
 
     public void Stop()
     {

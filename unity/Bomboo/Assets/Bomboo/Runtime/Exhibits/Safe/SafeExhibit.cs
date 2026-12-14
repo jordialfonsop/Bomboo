@@ -74,7 +74,7 @@ namespace Bomboo.Museum
                 {
                     paintings[i].transform.SetParent(layout.OnWalls, true);   // on the real wall, whatever the wing does
                     var spot = plan.Paintings[i];
-                    paintings[i].Hang(spot.Pos + Vector3.up * hookHeight, spot.Rot);
+                    paintings[i].Hang(spot.Pos + Vector3.up * (hookHeight + spot.Lift), spot.Rot);
                     hung++;
                 }
                 else paintings[i].Hide();

@@ -4,6 +4,7 @@
 //   - the bomb's clock: each minute that passes, 1 short beep in the run's first third, 2 in the second, 3 in the
 //     last (thirds of the run's full length, so every difficulty gets the same build-up); in the last minute a beep
 //     every second, every 0.22 s in the last 5 s and every 0.11 s in the last 2. Quiet while the timer is stopped.
+// MUTE,1 from Bomboo Control silences the buzzer (the LEDs still flash) until MUTE,0 or a reset.
 // Nothing else ever sounds (SND is still ignored). With BUZ_ENABLED 0 the buzzer stays silent and the LEDs still flash.
 // Driven with digitalWrite only (the Grove buzzer sounds while its pin is HIGH), so Timer2 stays free.
 #pragma once
@@ -18,10 +19,11 @@ const uint8_t BEEP_MS = 35;
 uint8_t level = 0;                  // radar: 0 = off, 1 (far) - 9 (close)
 unsigned long alarmUntil = 0, nextBeep = 0, beepOff = 0;
 bool sounding = false;
+bool muted = false;                 // MUTE,1 (Bomboo Control): never sound
 
 void out(bool on) {
   sounding = on;
-  digitalWrite(PIN_BUZZER, on && BUZ_ENABLED ? HIGH : LOW);
+  digitalWrite(PIN_BUZZER, on && BUZ_ENABLED && !muted ? HIGH : LOW);
 }
 
 void leds(bool on) {
@@ -36,6 +38,12 @@ void radar(int l) { level = l < 0 ? 0 : l > 9 ? 9 : l; }
 
 /// SAFE,ALARM
 void alarm() { alarmUntil = millis() + ALARM_MS; }
+
+/// MUTE,<0|1>
+void mute(bool on) {
+  muted = on;
+  if (on) digitalWrite(PIN_BUZZER, LOW);
+}
 
 /// Leaving the Safe (a new mode, the safe found or opened): quiet at once.
 void silence() {

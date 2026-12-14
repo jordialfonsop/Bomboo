@@ -222,6 +222,7 @@ public sealed class VirtualBoard : IBoardConnection
                     if (line.Length == 9 || line[10..] == CalNames[c]) { _calEnds[c, 0] = 0; _calEnds[c, 1] = 1023; _calFixed[c] = false; Say(CalLine(c)); }
             }
             else if (line == "LCD?") { var rows = LcdRows(); Say($"LCD,0,{rows[0]}"); Say($"LCD,1,{rows[1]}"); }
+            else if (line.StartsWith("MUTE,", StringComparison.Ordinal)) Say($"MUTED,{(line.EndsWith('1') ? 1 : 0)}");   // no buzzer to mute
             else if (line.Length > 0) Say($"ERR,UNKNOWN,{line}");
         }
         if (changed) DisplayChanged?.Invoke();

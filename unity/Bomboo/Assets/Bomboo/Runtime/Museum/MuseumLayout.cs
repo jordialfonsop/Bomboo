@@ -56,6 +56,12 @@ namespace Bomboo.Museum
             public bool OnlyFurniture;
             /// <summary>Bare wall: no furniture anywhere in front of a painting's width, from the wall out to 0.5 m.</summary>
             public bool Empty;
+            /// <summary>Nothing in front that reaches a painting's bottom edge: low furniture (a couch, a desk) is fine.</summary>
+            public bool Visible;
+            /// <summary>A door, or the Maat's bridge, in front.</summary>
+            public bool Hard;
+            /// <summary>Metres off the usual hanging height: a salon-style pair, one painting over another.</summary>
+            public float Lift;
             public Vector3 Right => Rot * Vector3.right;
             /// <summary>A real spot (a plan's unfilled entry is all zeros).</summary>
             public bool Valid => Rot.x != 0 || Rot.y != 0 || Rot.z != 0 || Rot.w != 0;
@@ -83,40 +89,85 @@ namespace Bomboo.Museum
         /// </summary>
         public WallPlan Plan(int seed, int paintings)
         {
-            if (_plan != null && _plan.Seed == seed && _plan.Paintings.Count >= Mathf.Min(paintings, _plan.Paintings.Count)) return _plan;
+            if (_plan != null && _plan.Seed == seed) return _plan;   // one plan per run: the cable boxes and paintings stay put
+            return _plan = Build(seed, paintings);
+        }
+
+        /// <summary>A painting's bottom edge is above this (m): furniture lower than it can stand under a painting.</summary>
+        const float PaintingBottom = 0.85f;
+        /// <summary>A salon-hung pair (m from the usual height): frames up to 0.62 m tall, a 4 cm gap, the lower one clear of low furniture.</summary>
+        const float SalonLow = -0.26f, SalonHigh = 0.40f;
+
+        /// <summary>The wall plan; on a crowded wall, the cable boxes stacked in pairs when that leaves room for more paintings.</summary>
+        WallPlan Build(int seed, int paintings)
+        {
+            var plan = Build(seed, paintings, false);
+            if (plan.Paintings.Count >= paintings) return plan;
+            var stacked = Build(seed, paintings, true);
+            return stacked.Paintings.Count > plan.Paintings.Count ? stacked : plan;
+        }
+
+        WallPlan Build(int seed, int paintings, bool pairBoxes)
+        {
             var rng = new System.Random(seed ^ 0x5AFE);
             var plan = new WallPlan { Seed = seed };
-            var free = WallSpots.FindAll(w => !w.Blocked && w.PortalGap > 1.0f);
-            if (free.Count == 0) free = new List<WallSpot>(WallSpots);
             // Never inside or against a puzzle: every wing's pieces, the hall and the bridge's lock post.
             GatherPieces();
-            int before = free.Count;
-            free = free.FindAll(ClearOfPieces);
-            Debug.Log($"[Bomboo] Museum: {free.Count} of {before} wall spots clear of the puzzles");
+            var clear = WallSpots.Select(ClearOfPieces).ToArray();
+            var free = new List<WallSpot>();
+            for (int k = 0; k < WallSpots.Count; k++) if (clear[k] && !WallSpots[k].Blocked && WallSpots[k].PortalGap > 1.0f) free.Add(WallSpots[k]);
+            Debug.Log($"[Bomboo] Museum: {free.Count} of {WallSpots.Count} wall spots free and clear of the puzzles");
             var used = new List<Vector3>();
+            bool Unused(WallSpot w) => used.TrueForAll(u => Vector3.Distance(u, w.Pos) > 0.8f);
+            List<WallSpot> Nearest(System.Func<WallSpot, bool, bool> ok, Vector3 to, int n)
+            {
+                var l = new List<WallSpot>();
+                for (int k = 0; k < WallSpots.Count; k++) if (ok(WallSpots[k], clear[k])) l.Add(WallSpots[k]);
+                l.Sort((x, y) => Vector3.Distance(x.Pos, to).CompareTo(Vector3.Distance(y.Pos, to)));
+                if (l.Count > n) l.RemoveRange(n, l.Count - n);
+                return l;
+            }
+            var stacked = new int[4];   // per wing: the wing whose box it shares a wall spot with, +1 (0: its own spot)
+            // Box i on the nearest earlier box's spot that holds fewer than `max` boxes.
+            bool StackOnto(int i, Vector3 at, int max)
+            {
+                int best = -1;
+                for (int k = 0; k < i; k++)
+                {
+                    if (!plan.Cables[k].Valid || stacked[k] != 0) continue;
+                    int load = 1; for (int m = 0; m < i; m++) if (stacked[m] == k + 1) load++;
+                    if (load >= max) continue;
+                    if (best < 0 || Vector3.Distance(plan.Cables[k].Pos, at) < Vector3.Distance(plan.Cables[best].Pos, at)) best = k;
+                }
+                if (best < 0) return false;
+                plan.Cables[i] = plan.Cables[best];
+                stacked[i] = best + 1;
+                return true;
+            }
             for (int i = 0; i < 4 && i < wings.Length; i++)
             {
                 var wing = wings[i];
+                var at = wing ? wing.position : Vector3.zero;
+                if (pairBoxes && StackOnto(i, at, 2)) continue;
                 List<WallSpot> pick;
                 if (wing && wing.GetComponent<MaatExhibit>())
-                {
-                    pick = free.FindAll(w => used.TrueForAll(u => Vector3.Distance(u, w.Pos) > 0.8f));
-                    pick.Sort((x, y) => Vector3.Distance(x.Pos, wing.position).CompareTo(Vector3.Distance(y.Pos, wing.position)));
-                    if (pick.Count > 4) pick.RemoveRange(4, pick.Count - 4);
-                }
+                    pick = Nearest((w, c) => c && !w.Blocked && w.PortalGap > 1.0f && Unused(w), at, 4);
                 else
                 {
                     // Beside the wing's steel shutter (2.1 m wide + its rails), never on it.
                     float near = HasShutter(i) ? ShutterClearS + 0.12f : 0.5f;
-                    pick = free.FindAll(w => w.NearWing == i && w.WingGap >= near && w.WingGap <= near + 0.75f);
-                    if (pick.Count == 0) pick = free.FindAll(w => w.NearWing == i && w.WingGap >= near && w.WingGap <= near + 1.6f);
-                    if (pick.Count == 0 && wing)
-                    {
-                        pick = new List<WallSpot>(free);
-                        pick.Sort((x, y) => Vector3.Distance(x.Pos, wing.position).CompareTo(Vector3.Distance(y.Pos, wing.position)));
-                        pick.RemoveAll(w => w.WingGap < (HasShutter(w.NearWing) ? ShutterClearS + 0.12f : 0.5f));
-                        if (pick.Count > 3) pick.RemoveRange(3, pick.Count - 3);
-                    }
+                    pick = free.FindAll(w => Unused(w) && w.NearWing == i && w.WingGap >= near && w.WingGap <= near + 0.75f);
+                    if (pick.Count == 0) pick = free.FindAll(w => Unused(w) && w.NearWing == i && w.WingGap >= near && w.WingGap <= near + 1.6f);
+                }
+                bool ShutterFree(WallSpot w) => w.WingGap >= (HasShutter(w.NearWing) ? ShutterClearS + 0.12f : 0.5f);
+                // Always on a real wall: the nearest free wall, then one above low furniture, then any wall clear of the puzzles.
+                if (pick.Count == 0) pick = Nearest((w, c) => c && !w.Blocked && ShutterFree(w) && Unused(w), at, 3);
+                if (pick.Count == 0) pick = Nearest((w, c) => c && !w.Hard && w.Visible && ShutterFree(w) && Unused(w), at, 3);
+                if (pick.Count == 0) pick = Nearest((w, c) => c && !w.Hard && ShutterFree(w) && Unused(w), at, 3);
+                if (pick.Count == 0)
+                {
+                    if (StackOnto(i, at, 3)) continue;        // no wall left: on the nearest box with room, one over the other
+                    pick = Nearest((w, c) => true, at, 1);   // the very last resort: the nearest wall of all
                 }
                 if (pick.Count == 0) continue;
                 var spot = pick[rng.Next(pick.Count)];
@@ -124,38 +175,73 @@ namespace Bomboo.Museum
                 plan.CableHeight[i] = 0.6f + (float)rng.NextDouble() * 0.7f;
                 used.Add(spot.Pos);
             }
-            // Paintings: clear of every steel shutter (its half-width + a painting's), then looser spacing if short.
-            foreach (var (extra, spacing) in new[] { (0.2f, 1.0f), (0.1f, 0.8f), (0f, 0.7f) })
+            // A stack: the boxes one over another, 0.55 m apart (a door swinging open clears the box below).
+            for (int k = 0; k < 4; k++)
             {
-                var pool = free.FindAll(w => w.Empty && (!HasShutter(w.NearWing) || w.WingGap > ShutterClearS + 0.35f + extra) && used.TrueForAll(u => Vector3.Distance(u, w.Pos) > 0.9f));
-                for (int k = pool.Count - 1; k > 0; k--) { int j = rng.Next(k + 1); (pool[k], pool[j]) = (pool[j], pool[k]); }
+                var group = new List<int> { k };
+                for (int m = 0; m < 4; m++) if (stacked[m] == k + 1) group.Add(m);
+                if (group.Count < 2 || stacked[k] != 0) continue;
+                for (int g = 0; g < group.Count; g++) plan.CableHeight[group[g]] = 0.65f + 0.55f * g;
+                Debug.Log($"[Bomboo] Museum: cable boxes {string.Join(", ", group.Select(x => x + 1))} stacked on one wall spot");
+            }
+            // Paintings, best spots first: bare wall away from everything, then nearer the windows, the cable boxes and
+            // the shutters, then above low furniture (a couch, a desk: still in plain sight), and last any wall clear of
+            // the puzzles. Never behind anything tall. The Safe can't be played without them, so they always hang.
+            bool ShutterOk(WallSpot w, float m) => !HasShutter(w.NearWing) || w.WingGap > ShutterClearS + m;
+            var tiers = new (System.Func<WallSpot, bool, bool> ok, float spacing, float fromBox, string what)[]
+            {
+                ((w, c) => c && w.Empty && !w.Blocked && w.PortalGap > 1.0f && ShutterOk(w, 0.55f), 1.0f, 0.9f, "bare wall"),
+                ((w, c) => c && w.Empty && !w.Blocked && w.PortalGap > 1.0f && ShutterOk(w, 0.45f), 0.8f, 0.9f, "bare wall"),
+                ((w, c) => c && w.Empty && !w.Blocked && w.PortalGap > 1.0f && ShutterOk(w, 0.35f), 0.7f, 0.9f, "bare wall"),
+                ((w, c) => c && w.Empty && w.PortalGap > 0.6f && ShutterOk(w, 0.2f), 0.8f, 0.7f, "bare wall, closer"),
+                ((w, c) => c && w.Empty && w.PortalGap > 0.6f && ShutterOk(w, 0.2f), 0.7f, 0.4f, "bare wall, closer"),
+                ((w, c) => c && w.Visible && w.PortalGap > 0.6f && ShutterOk(w, 0.2f), 0.8f, 0.6f, "above low furniture"),
+                ((w, c) => c && w.Visible && w.PortalGap > 0.45f && ShutterOk(w, 0.1f), 0.7f, 0.4f, "above low furniture"),
+                ((w, c) => c && w.Visible && ShutterOk(w, 0f), 0.7f, 0.3f, "in sight, beside a window or shutter"),
+                ((w, c) => c && !w.Hard, 0.7f, 0.35f, "LAST RESORT: any wall clear of the puzzles"),
+                ((w, c) => true, 0.7f, 0.3f, "LAST RESORT: any wall"),
+            };
+            string reached = "";
+            // Short on a crowded wall: hang salon-style, a second row over paintings that are in plain sight.
+            void Salon()
+            {
+                for (int k = 0, n = plan.Paintings.Count; k < n && plan.Paintings.Count < paintings; k++)
+                {
+                    var below = plan.Paintings[k];
+                    if (!below.Visible || below.Lift != 0) continue;
+                    below.Lift = SalonLow;              // the pair centred on the usual height: one a little lower,
+                    plan.Paintings[k] = below;
+                    below.Lift = SalonHigh;             // one above it (top about 2.1 m)
+                    plan.Paintings.Add(below);
+                    reached = "salon hang (a second row)";
+                }
+            }
+            bool salonDone = false;
+            foreach (var (ok, spacing, fromBox, what) in tiers)
+            {
+                if (what.StartsWith("LAST") && !salonDone) { Salon(); salonDone = true; }   // pairs in sight before anything hidden
+                // Never behind tall furniture just to reach the difficulty's count: only to get the Safe's playable 3.
+                int cap = what.StartsWith("LAST") ? Mathf.Min(3, paintings) : paintings;
+                if (plan.Paintings.Count >= cap) continue;
+                var pool = new List<WallSpot>();
+                for (int k = 0; k < WallSpots.Count; k++)
+                    if (ok(WallSpots[k], clear[k]) && used.TrueForAll(u => Vector3.Distance(u, WallSpots[k].Pos) > fromBox)) pool.Add(WallSpots[k]);
+                for (int k = pool.Count - 1; k > 0; k--) { int j2 = rng.Next(k + 1); (pool[k], pool[j2]) = (pool[j2], pool[k]); }
+                // Within a tier, the least hidden first.
+                pool = pool.OrderBy(w => (w.Empty ? 0 : 1) + (w.Visible ? 0 : 2)).ToList();
+                int had = plan.Paintings.Count;
                 foreach (var w in pool)
                 {
-                    if (plan.Paintings.Count >= paintings) break;
+                    if (plan.Paintings.Count >= cap) break;
                     if (plan.Paintings.TrueForAll(p => Vector3.Distance(p.Pos, w.Pos) >= spacing)) plan.Paintings.Add(w);
                 }
-                if (plan.Paintings.Count >= paintings) break;
+                if (plan.Paintings.Count > had) reached = what;
             }
-            // A crowded room: the paintings must still hang (the Safe can't be played without them): nearer the windows,
-            // the cable boxes and the wings' shutters, but always on bare wall (never behind furniture), never on a puzzle.
-            if (plan.Paintings.Count < paintings)
-            {
-                var more = WallSpots.FindAll(w => w.Empty && w.PortalGap > 0.6f && ClearOfPieces(w)
-                                                  && (!HasShutter(w.NearWing) || w.WingGap > ShutterClearS + 0.2f));
-                foreach (var (spacing, fromBox) in new[] { (0.8f, 0.7f), (0.65f, 0.5f), (0.55f, 0.4f) })
-                {
-                    for (int k = more.Count - 1; k > 0; k--) { int j = rng.Next(k + 1); (more[k], more[j]) = (more[j], more[k]); }
-                    foreach (var w in more)
-                    {
-                        if (plan.Paintings.Count >= paintings) break;
-                        if (used.TrueForAll(u => Vector3.Distance(u, w.Pos) > fromBox) && plan.Paintings.TrueForAll(p => Vector3.Distance(p.Pos, w.Pos) >= spacing)) plan.Paintings.Add(w);
-                    }
-                    if (plan.Paintings.Count >= paintings) break;
-                }
-                if (plan.Paintings.Count < 2) Debug.LogWarning($"[Bomboo] Museum: only {plan.Paintings.Count} wall spot(s) for the Safe's paintings in this room");
-            }
-            Debug.Log($"[Bomboo] Museum: wall plan for seed {seed}: {plan.Paintings.Count} painting(s), cable boxes beside the wings");
-            return _plan = plan;
+            Salon();
+            if (plan.Paintings.Count < paintings) Debug.LogWarning($"[Bomboo] Museum: only {plan.Paintings.Count} of {paintings} painting spots in this room ({WallSpots.Count} wall spots)");
+            else if (reached.StartsWith("LAST")) Debug.LogWarning($"[Bomboo] Museum: paintings needed the {reached}");
+            Debug.Log($"[Bomboo] Museum: wall plan for seed {seed}: {plan.Paintings.Count}/{paintings} painting(s), last tier used: {reached}; {plan.Paintings.Count(w => !w.Visible)} behind tall furniture; cable boxes on {plan.Cables.Count(c => c.Valid)}/4 walls");
+            return plan;
         }
         readonly List<(Transform t, Bounds b)> _pieces = new List<(Transform, Bounds)>();
 
@@ -368,6 +454,11 @@ namespace Bomboo.Museum
                      (floor.IsBelowMinimum ? "; ROOM BELOW 3 x 3 m" : "");
             Debug.Log("[Bomboo] " + Status);
             CheckPlacements(space, onBridge);
+            foreach (int seed in new[] { 12345, 777, 4242 })
+            {
+                var check = Build(seed, 6);
+                Debug.Log($"[Bomboo] Layout check: {check.Cables.Count(c => c.Valid)}/4 cable boxes on walls, {check.Paintings.Count}/6 painting spots, {check.Paintings.Count(w => !w.Visible)} behind tall furniture ({WallSpots.Count(w => w.Empty)} bare, {WallSpots.Count(w => w.Visible)} in-sight wall spots)");
+            }
             for (int i = 0; i < slots.Count; i++)
                 Debug.Log($"[Bomboo] Museum: wing {i + 1} at {slots[i].Stand:F2} yaw {slots[i].Facing.eulerAngles.y:F0} (wall {slots[i].Wall}, {slots[i].Along:F2} m along, {slots[i].Blocked} blocked)");
         }
@@ -929,10 +1020,16 @@ namespace Bomboo.Museum
                     bool hard = space.NearDoor(pos, 0.35f) || onBridge(front) || onBridge(pos + normal * 0.15f);
                     spot.Blocked = hard || !space.Free(front);
                     spot.OnlyFurniture = spot.Blocked && !hard;
+                    spot.Hard = hard;
                     spot.Empty = !hard;
+                    spot.Visible = !hard;
                     foreach (float o in new[] { 0.08f, 0.25f, 0.5f })
                     foreach (float x in new[] { -0.35f, 0f, 0.35f })
-                        if (space.InFurniture(pos + normal * o + right * x, 0.05f)) spot.Empty = false;
+                    {
+                        var q = pos + normal * o + right * x;
+                        if (space.InFurniture(q, 0.05f)) spot.Empty = false;
+                        if (space.FurnitureAbove(q, PaintingBottom)) spot.Visible = false;
+                    }
                     WallSpots.Add(spot);
                 }
             }

@@ -164,6 +164,8 @@ The app is then in the headset's **Library → Unknown Sources** as **Bomboo**. 
 
 The first time you open it, **Windows Firewall** asks about network access: allow it on **Private networks** (or allow TCP 7777 and UDP 7778 inbound by hand). Windows may also warn that the app is from an unknown publisher (it isn't signed): choose **More info → Run anyway**.
 
+**Mute the buzzer** (top right, always visible) silences the bomb console's buzzer at once; its lights still flash. It stays muted, even after the console reconnects or Bomboo Control restarts, until you untick it.
+
 ### 3.4 Flash the bomb console
 
 Skip this if you play with the on-screen console, or if the board already shows `BOMBOO v2` when plugged in. **Arduino IDE 2** must be installed, with the **Arduino AVR Boards** (Tools → Board → Boards Manager): Bomboo Control uses its `arduino-cli` to upload.
@@ -320,7 +322,7 @@ The Safe's wing is open from the start, so the LCD goes straight to the Safe's s
 |---|---|
 | ![The digital safe found behind a painting](docs/screenshots/02_safe.png) | ![The console's radar while hunting](docs/screenshots/lcd_03b_safe_radar.png) ![The console during the Safe](docs/screenshots/lcd_03_safe.png) |
 
-The Safe has no alcove of its own: it's just **paintings hung round the room** (4 on Easy, 5 on Normal, 6 on Hard), in different places each game, and only one has the safe behind it. They're all gilt-framed with carved corners and a damask mount, in different shapes and pictures, and each stands in its own pool of light while the Safe is being played. They hang only on bare wall: never behind or above furniture, never on a locked wing's shutter or its rails, never on a cable box.
+The Safe has no alcove of its own: it's just **paintings hung round the room** (4 on Easy, 5 on Normal, 6 on Hard), in different places each game, and only one has the safe behind it. They're all gilt-framed with carved corners and a damask mount, in different shapes and pictures, and each stands in its own pool of light while the Safe is being played. They prefer bare wall, may hang above low furniture such as a couch or desk, and on a crowded wall hang salon-style, one over another. Never behind anything tall, never on a locked wing's shutter or its rails, never on a cable box, and every room gets them.
 
 1. **Find it.** The LCD shows a silent **radar**, `RADAR  far>near` over a meter that fills as the Explorer's head gets closer to the right painting. It makes no sound, so only the Defuser knows; they guide the Explorer ("warmer… colder…").
 2. **Take the painting down.** The Explorer **grabs the painting** and lifts it off its hook (put it on the floor, or hang it back). Behind the right one is a steel **digital safe** with a display and no buttons.
@@ -394,7 +396,7 @@ Crossing row 5 finishes the trial straight away: there's no walk to the far side
 |---|---|
 | ![The console showing a cable's socket](docs/screenshots/lcd_10_code_clue.png) | |
 
-The last key opens the **glass cover** over the bomb (its keyhole is on the brass post beside it). As it lifts, **four steel boxes on the walls spring open**, one beside each wing, in different places each game, and each holds a **black cable**, its plug standing inside on a reel. The cables all look the same: nothing on them says where they go. The bomb has four sockets on top, each marked with a **symbol** (a moon, a sun, a key, a fish…), 4 drawn at random each game from 12.
+The last key opens the **glass cover** over the bomb (its keyhole is on the brass post beside it). As it lifts, **four steel boxes on the walls spring open**, one beside each wing, in different places each game (always on a real wall; on a crowded wall two share a spot, one over the other), and each holds a **black cable**, its plug standing inside on a reel. The cables all look the same: nothing on them says where they go. The bomb has four sockets on top, each marked with a **symbol** (a moon, a sun, a key, a fish…), 4 drawn at random each game from 12.
 
 1. **The Explorer takes a cable** out of its box and carries it towards the bomb. It reels out behind them like a real cable, drops to the floor and runs along it, and bumps into the room's walls and furniture and the museum's pieces (the bomb, its pedestal and lectern, the ball stand), along its whole length. Plugged in, the plug stays seated in its socket and the cable runs from it over the pedestal's edge down to the floor. **Let go of it anywhere but a socket** and it glides back into its box, reeling in.
 2. The moment it's grabbed, **the LCD shows a riddle** about the symbol on its socket, e.g. `TEETH BUT I` / `NEVER BITE` (the key). Each symbol has two riddles, picked at random. Any button shows the riddles found so far again. The Explorer can hold one cable at a time.

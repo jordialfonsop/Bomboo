@@ -53,6 +53,20 @@ namespace Bomboo.Player
             return false;
         }
 
+        /// <summary>Furniture over this floor point that reaches <paramref name="fromY"/> m above the floor or higher (a shelf, a wardrobe; not a couch or a desk).</summary>
+        public bool FurnitureAbove(Vector3 floorPoint, float fromY, float margin = 0.05f)
+        {
+            var p0 = OnFloor(floorPoint);
+            foreach (var a in Furniture)
+            {
+                var b = a.VolumeBounds.Value;
+                b.Expand(margin * 2);
+                for (float h = fromY; h < 2.2f; h += 0.15f)
+                    if (b.Contains(a.transform.InverseTransformPoint(p0 + Vector3.up * h))) return true;
+            }
+            return false;
+        }
+
         public bool NearDoor(Vector3 point, float margin)
         {
             foreach (var d in Doors)

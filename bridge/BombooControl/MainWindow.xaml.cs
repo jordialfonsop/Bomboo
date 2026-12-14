@@ -39,6 +39,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        MuteBuzzer.IsChecked = _bridge.BuzzerMuted;
         BuildSteps();
         BuildJumpButtons();
         RefreshPorts();
@@ -655,6 +656,8 @@ public partial class MainWindow : Window
     }
 
     // ---------- Buttons: log, retry ----------
+
+    private void MuteBuzzer_Click(object sender, RoutedEventArgs e) => _bridge.BuzzerMuted = MuteBuzzer.IsChecked == true;
 
     private void ShowTraffic_Click(object sender, RoutedEventArgs e) => _bridge.ShowTraffic = ShowTraffic.IsChecked == true;
 

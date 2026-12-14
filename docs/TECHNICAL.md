@@ -158,7 +158,7 @@ Overrides: `OnWake`, `OnEngage`, `OnBombMessage(Message)` for console input, `On
 2. **The Main Hall** (the bomb's pedestal) and the **start spot**, on open floor near the room's middle.
 3. **Wall spots**: it walks every wall in 0.1 m steps and records each spot's free floor in front, whether furniture stands in front of it (`Empty`), and how far it is from doors and windows.
 4. **The three wall wings** on the best spots, at least 1.8 m apart, falling back to 1.2 m in a crowded room. The Glass Wall and the Sequence may instead go **on furniture** (`Museum/TableMode.cs`): a table, dresser, bed or couch seat 0.3–0.9 m high with a long enough edge and clear floor in front. The Glass Wall also needs its **throw ring** (0.9 m) and a ball stand on clear floor outside it.
-5. **Paintings** for the Safe on bare wall only (`Empty` spots), then the **cable boxes** and **portal windows** in what's left.
+5. **Paintings** for the Safe, in tiers (`MuseumLayout.Build`): bare wall (`Empty`), then above low furniture (`Visible`: nothing in front reaching 0.85 m), then salon-hung pairs over in-sight paintings; tall-furniture spots only to reach the playable 3. The **cable boxes** always go on a real wall: beside their wing, else the nearest free wall, then above low furniture, then stacked on another box (0.55 m apart); if that leaves the paintings short, the plan is rebuilt with the boxes in pairs. Then the **portal windows** in what's left. The layout check logs `Layout check: n/6 painting spots, k behind tall furniture` for three seeds.
 
 After placing, it runs a **layout check** of every floor piece (each standing spot, the ball stand, the start spot, the bomb pedestal) against walls, furniture, the bridge and each other, and logs the result plus an ASCII top-down map of the room (`adb logcat -s Unity`, lines starting `[Bomboo] Layout`).
 
@@ -221,6 +221,7 @@ The full message list is in [GAMEPLAY_PLAN §5](GAMEPLAY_PLAN.md#5-protocol-v2) 
 | Maat | `QOPT,<row>,<i>,<text>,<side>`, `QUIZ,ROW,<n>`, `QUIZ,PICK,<i>`, `QUIZ,FALL`, `QUIZ,TIME,<s>`, `QUIZ,TOUT,<row>` | both |
 | Finale | `CODE,START,…`, `CODE,OK,<n>,<hint>,<socket>`, `CODE,CLUE,…`, `CODE,IN,<n>`, `CODE,DROP,<n>` | Q→A |
 | Calibration | `CAL?`, `CAL,MIN,<DIGIT\|SLOT\|TILT>`, `CAL,MAX,…`, `CAL,RESET`, `PINS?` | B⇄A |
+| Buzzer mute | `MUTE,1` / `MUTE,0` (Bomboo Control's "Mute the buzzer"; `LinkRelay.Muted` re-sends it on every connect) | B→A |
 | Operator | `OP,SKIP`, `OP,SOLVE`, `OP,GOTO,<n>[,KEY]`, `OP,TIME,±s`, `OP,PAUSE`, `OP,RESUME`, `OP,RESTART`, `OP,DIFF,<d>`, `OP,ENTER`, `OP,POKE,<target>` | B→Q |
 | Status | `STATE,<phase>,<exhibit>,<id>,<state>,<secs>,<difficulty>,…` | Q→B (kept by the bridge) |
 

@@ -102,6 +102,16 @@ public sealed class LinkRelay : IDisposable
         return true;
     }
 
+    /// <summary>The buzzer muted from Bomboo Control: sent again each time the board (re)connects.</summary>
+    public volatile bool Muted;
+
+    /// <summary>Mutes or unmutes the console's buzzer now (MUTE,1 / MUTE,0) and on every later connect.</summary>
+    public void SetMuted(bool on)
+    {
+        Muted = on;
+        SendDirect(on ? "MUTE,1" : "MUTE,0");
+    }
+
     /// <summary>A bridge-own line for the board, sent as is (no "#seq", no ACK): e.g. "LCD?".</summary>
     public bool SendDirect(string line)
     {
@@ -126,6 +136,7 @@ public sealed class LinkRelay : IDisposable
             int generation = Interlocked.Increment(ref _generation);
             Hello = board.Hello;
             _board = board;
+            if (Muted) _events.Add(new Ev(Kind.Direct, "MUTE,1", generation));
             var pump = new Thread(() => Pump(board, generation, ct)) { IsBackground = true, Name = $"pump-{board.Name}" };
             pump.Start();
             _log.Event($"Arduino UP on {board.Name}: {board.Hello}");
@@ -265,7 +276,8 @@ public sealed class LinkRelay : IDisposable
     public static bool IsBridgeAnswer(string line) =>
         line.StartsWith("LCD,", StringComparison.Ordinal) || line.StartsWith("CAL,", StringComparison.Ordinal) ||
         line.StartsWith("ERR,CAL", StringComparison.Ordinal) || line.StartsWith("PINS,", StringComparison.Ordinal) ||
-        line.StartsWith("I2C", StringComparison.Ordinal) || line.StartsWith("SLOW,", StringComparison.Ordinal);
+        line.StartsWith("I2C", StringComparison.Ordinal) || line.StartsWith("SLOW,", StringComparison.Ordinal) ||
+        line.StartsWith("MUTED,", StringComparison.Ordinal);
 
     private void ToQuest(string line, bool log = true)
     {
