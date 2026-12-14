@@ -243,7 +243,7 @@ Note anything that went wrong and roughly when; the run log and the bridge log (
 
 ## P8 — Release (≈ 1–2 days)
 
-- [x] Signed APK + Bomboo Control (published as one folder with the firmware) + `BombooBridge.exe`, attached to a GitHub release `v1.0`. *Released 14 Dec 2026: https://github.com/jordialfonsop/Bomboo/releases/tag/v1.0 (tag `v1.0` on commit 41df06a), with `Bomboo-1.0.0.zip` (206 MB, made by `tools/release/make_release.sh 1.0.0`): the release APK (1.0.0, debug-signed for sideloading), Bomboo Control and the console bridge as self-contained exes, the firmware and its conformance script, `Bomboo guide.pdf` and the font licence.*
+- [x] Signed APK + Bomboo Control (published as one folder with the firmware) + `BombooBridge.exe`, attached to a GitHub release `v1.0`. *Released 15 Dec 2026 (replacing a first upload of 14 Dec): https://github.com/jordialfonsop/Bomboo/releases/tag/v1.0 (tag `v1.0` on main as of 15 Dec, with the wall placement and buzzer mute fixes), with `Bomboo-1.0.0.zip` (206 MB, made by `tools/release/make_release.sh 1.0.0`): the release APK (1.0.0, debug-signed for sideloading), Bomboo Control and the console bridge as self-contained exes, the firmware and its conformance script, `Bomboo guide.pdf` and the font licence.*
 - [x] SETUP_GUIDE updated for the release zip and Bomboo Control; PDF rebuilt.
 
 ✅ **Done when:** someone else sets up and plays using only the setup guide.
@@ -259,4 +259,4 @@ Note anything that went wrong and roughly when; the run log and the bridge log (
 - [ ] Passthrough MR throughout: the museum places itself in any scanned room from 3 × 3 m of floor, every exhibit in reach, safe falls, no Guardian.
 - [ ] Final visuals in the agreed style, at 90 Hz.
 - [x] The hardware complete (4 buttons, LED strip), or the fallbacks documented. *(12 Dec 2026: 2 buttons (the documented 2-button fallback) and a Grove LED Bar for the timing bar and time gauge; HARDWARE §1–2.)*
-- [x] Setup guide, APK, bridge and firmware released. *(GitHub release v1.0, 14 Dec 2026.)*
+- [x] Setup guide, APK, bridge and firmware released. *(GitHub release v1.0, 15 Dec 2026.)*
