@@ -243,7 +243,7 @@ Note anything that went wrong and roughly when; the run log and the bridge log (
 
 ## P8 — Release (≈ 1–2 days)
 
-- [ ] Signed APK + Bomboo Control (published as one folder with the firmware) + `BombooBridge.exe`, attached to a GitHub release `v1.0`. *Prepared 12 Dec 2026, rebuilt 13 Dec 2026 with everything since (the controls, menu, lights off, calibration and the light bake): `tools/release/make_release.sh 1.0.0` makes `dist/Bomboo-1.0.0.zip` (184 MB): the release APK (version 1.0.0, code 10000), Bomboo Control and the console bridge as self-contained exes (no .NET on the laptop), the firmware and its conformance script, `Bomboo guide.pdf` (the README rendered with its pictures) and the font licence. Checked from a fresh folder: the APK installs and runs on the Quest as 1.0.0, the bridge reports 1.0.0 and lists the ports, Bomboo Control finds the firmware and `arduino-cli`. Signed with Unity's debug key (enough to sideload); `BOMBOO_KEYSTORE` and friends sign with your own key. Found and fixed on the way: a second Bomboo Control crashed silently on the locked log file; now one copy per laptop (a second brings the first to the front) and the log falls back to `bridge-<date>-2.log`. The release copy from a fresh unzip, alone on the laptop, connected to the board and the Quest (app 1.0.0, 90 Hz, lobby ready). Still to do: your own signing key if wanted, and publishing the GitHub release.*
+- [x] Signed APK + Bomboo Control (published as one folder with the firmware) + `BombooBridge.exe`, attached to a GitHub release `v1.0`. *Released 14 Dec 2026: https://github.com/jordialfonsop/Bomboo/releases/tag/v1.0 (tag `v1.0` on commit 41df06a), with `Bomboo-1.0.0.zip` (206 MB, made by `tools/release/make_release.sh 1.0.0`): the release APK (1.0.0, debug-signed for sideloading), Bomboo Control and the console bridge as self-contained exes, the firmware and its conformance script, `Bomboo guide.pdf` and the font licence.*
 - [x] SETUP_GUIDE updated for the release zip and Bomboo Control; PDF rebuilt.
 
 ✅ **Done when:** someone else sets up and plays using only the setup guide.
@@ -259,4 +259,4 @@ Note anything that went wrong and roughly when; the run log and the bridge log (
 - [ ] Passthrough MR throughout: the museum places itself in any scanned room from 3 × 3 m of floor, every exhibit in reach, safe falls, no Guardian.
 - [ ] Final visuals in the agreed style, at 90 Hz.
 - [x] The hardware complete (4 buttons, LED strip), or the fallbacks documented. *(12 Dec 2026: 2 buttons (the documented 2-button fallback) and a Grove LED Bar for the timing bar and time gauge; HARDWARE §1–2.)*
-- [ ] Setup guide, APK, bridge and firmware released.
+- [x] Setup guide, APK, bridge and firmware released. *(GitHub release v1.0, 14 Dec 2026.)*
